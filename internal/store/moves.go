@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/db"
-	"github.com/stronk-dev/akkoord/internal/invite"
 )
 
 // Moving a band to another Akkoord server (V09/V10, DESIGN §9f "Moving a
@@ -233,6 +232,10 @@ type MoveRelease struct {
 // A rerun with the same receipt changes nothing and returns the stored
 // release.
 func (s *Store) ReleaseMove(ctx context.Context, r MoveRelease) (BandMoveRec, error) {
+	var derived []keptLink
+	if m, err := s.BandMoveByID(ctx, r.Move); err == nil && m.Workspace != 0 {
+		derived = s.derivedLinks(ctx, m.Workspace) // outside the transaction: the MAC secret may be made
+	}
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		m, err := scanBandMove(tx.QueryRowContext(ctx, `SELECT `+bandMoveCols+` FROM band_moves WHERE move = ?`, r.Move))
 		if err != nil {
@@ -275,6 +278,12 @@ func (s *Store) ReleaseMove(ctx context.Context, r MoveRelease) (BandMoveRec, er
 				slug, r.Move, name, public, target, at+int64(MovePublicFor/time.Second), members, at+int64(MoveSlugFor/time.Second)); err != nil {
 				return err
 			}
+		}
+		// The band's old links explain where it went, also after the wipe:
+		// their hashes stay for the public or the members' period.
+		pubUntil, memUntil := movedLinkPeriods(at)
+		if err := keepMovedLinksTx(ctx, tx, m.Workspace, r.Move, pubUntil, memUntil, derived); err != nil {
+			return err
 		}
 		// Followers by e-mail (rule 5, e-mail): one last mail each with the
 		// band's new public page, then the address is deleted; addresses
@@ -515,6 +524,9 @@ type MovedTo struct {
 	Target   string `json:"target,omitempty"` // named only when the viewer may know it
 	Resolver string `json:"resolver,omitempty"`
 	Band     string `json:"band,omitempty"`
+	// Members: an old link only members held (MovedLink): Target is the
+	// new server whatever the public-redirect tick.
+	Members bool `json:"-"`
 }
 
 // MovedFor is the move of the band with this slug when account held a seat
@@ -535,27 +547,6 @@ func (s *Store) MovedFor(ctx context.Context, slug string, account int64) (Moved
 	return mv, true
 }
 
-// MovedBand is the release of band ws on this (source) server, with the
-// public target only (empty unless the band chose public redirects; the
-// target's resolver decides what is public there). False while the band is not released or
-// after the members' period.
-func (s *Store) MovedBand(ctx context.Context, ws int64) (MovedTo, bool) {
-	var mv MovedTo
-	var target sql.NullString
-	var until int64
-	err := s.DB.QueryRowContext(ctx, `SELECT m.move, w.name, t.target_origin, t.public_until FROM band_moves m JOIN workspaces w ON w.id = m.workspace_id
-		JOIN band_tombstones t ON t.move = m.move
-		WHERE m.workspace_id = ? AND m.role = 'source' AND m.state = 'released' AND t.members_until > ?`, ws, s.clock()).Scan(&mv.Move, &mv.Band, &target, &until)
-	if err != nil {
-		return mv, false
-	}
-	if target.Valid && until > s.clock() {
-		mv.Target = target.String
-		mv.Resolver = "/verhuisd/" + mv.Move
-	}
-	return mv, true
-}
-
 // MovedPublic answers a public path /p/{slug} of a band that moved away,
 // until public_until: Target and Resolver are set while the public
 // redirect runs (the band chose it);
@@ -572,52 +563,6 @@ func (s *Store) MovedPublic(ctx context.Context, slug string) (MovedTo, bool) {
 		mv.Target, mv.Resolver = target.String, "/verhuisd/"+mv.Move
 	}
 	return mv, true
-}
-
-// Link kinds a moved band's old secret links are looked up by.
-const (
-	LinkInvite   = "invite"
-	LinkShare    = "share"
-	LinkLesson   = "lesbrief"
-	LinkGig      = "optreden"
-	LinkPlot     = "podiumplan"
-	LinkCalendar = "cal"
-	LinkWatch    = "kijken"
-	LinkSecret   = "geheim" // a release's secret listening link
-)
-
-// MovedLink is the release of the band an old secret link belongs to:
-// such a link answers the moved page and grants nothing.
-func (s *Store) MovedLink(ctx context.Context, kind, token string) (MovedTo, bool) {
-	var q string
-	arg := any(HashToken(token))
-	switch kind {
-	case LinkInvite:
-		token, _ = invite.Canon(token)
-		arg = HashToken(token)
-		q = `SELECT workspace_id FROM invites WHERE token_hash = ?`
-	case LinkShare:
-		q = `SELECT workspace_id FROM share_links WHERE token_hash = ?`
-	case LinkLesson:
-		q = `SELECT workspace_id FROM lesson_brief_links WHERE token_hash = ?`
-	case LinkGig:
-		q = `SELECT workspace_id FROM event_brief_links WHERE token_hash = ?`
-	case LinkPlot:
-		q = `SELECT workspace_id FROM stage_plot_links WHERE token_hash = ?`
-	case LinkCalendar:
-		q = `SELECT workspace_id FROM calendar_feeds WHERE token_hash = ?`
-	case LinkSecret:
-		q = `SELECT r.workspace_id FROM release_links_secret l JOIN releases r ON r.id = l.release_id WHERE l.token_hash = ?`
-	case LinkWatch:
-		q, arg = `SELECT e.workspace_id FROM watch_links l JOIN events e ON e.id = l.event_id WHERE l.key = ?`, token
-	default:
-		return MovedTo{}, false
-	}
-	var ws int64
-	if token == "" || s.DB.QueryRowContext(ctx, q, arg).Scan(&ws) != nil || ws == 0 {
-		return MovedTo{}, false
-	}
-	return s.MovedBand(ctx, ws)
 }
 
 // BandMove is a band's move as its members see it (the read-only bar).
@@ -702,9 +647,63 @@ func (s *Store) WipeMovedBand(ctx context.Context, move string) (Wiped, error) {
 // ordinary 404.
 func (s *Store) SweepMoveTombstones(ctx context.Context) error {
 	now := s.clock()
+	if err := sweepMovedLinks(ctx, s.DB, now); err != nil {
+		return err
+	}
 	_, err := s.DB.ExecContext(ctx, `DELETE FROM band_move_map WHERE move IN (SELECT move FROM band_tombstones WHERE members_until <= ? AND slug_until <= ?)`, now, now)
 	if err == nil {
 		_, err = s.DB.ExecContext(ctx, `DELETE FROM band_tombstones WHERE members_until <= ? AND slug_until <= ?`, now, now)
 	}
 	return err
+}
+
+// ---------- the new band page is public (the followers' last mail) ----------
+
+// PeerPublic records, on the old server, that the new server says the
+// band page of move is public there: the followers' last mails go now. Only
+// for a move this server released (or already wiped) within the wait; a
+// second word changes nothing. ok false: not a move that waits for this.
+func (s *Store) PeerPublic(ctx context.Context, move string) (bool, error) {
+	res, err := s.DB.ExecContext(ctx, `UPDATE band_moves SET peer_public_at = ? WHERE move = ? AND role = 'source' AND state IN ('released', 'wiped')
+		AND released_at > ? AND peer_public_at IS NULL`, s.clock(), move, s.clock()-int64(MovedFollowHold/time.Second))
+	if err != nil {
+		return false, err
+	}
+	if n, _ := res.RowsAffected(); n > 0 {
+		return true, nil
+	}
+	var at sql.NullInt64
+	err = s.DB.QueryRowContext(ctx, `SELECT peer_public_at FROM band_moves WHERE move = ? AND role = 'source'`, move).Scan(&at)
+	return err == nil && at.Valid, nil
+}
+
+// MovesToTell are the moves that brought band ws here (target, home) within
+// the wait whose old server has not been told the band page is public.
+func (s *Store) MovesToTell(ctx context.Context, ws int64) []string {
+	rows, err := s.DB.QueryContext(ctx, `SELECT move FROM band_moves WHERE workspace_id = ? AND role = 'target' AND state = 'home'
+		AND public_told_at IS NULL AND done_at > ?`, ws, s.clock()-int64(MovedFollowHold/time.Second))
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var m string
+		if rows.Scan(&m) == nil {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// PublicTold marks that the old server of move took the word.
+func (s *Store) PublicTold(ctx context.Context, move string) {
+	s.DB.ExecContext(ctx, `UPDATE band_moves SET public_told_at = ? WHERE move = ? AND role = 'target' AND public_told_at IS NULL`, s.clock(), move)
+}
+
+// PublicToldAt: when the old server of move took the word (0: not yet).
+func (s *Store) PublicToldAt(ctx context.Context, move string) int64 {
+	var at int64
+	s.DB.QueryRowContext(ctx, `SELECT coalesce(public_told_at, 0) FROM band_moves WHERE move = ?`, move).Scan(&at)
+	return at
 }

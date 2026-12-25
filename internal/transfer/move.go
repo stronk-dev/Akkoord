@@ -21,6 +21,7 @@ import (
 
 	"github.com/stronk-dev/akkoord/internal/db"
 	"github.com/stronk-dev/akkoord/internal/fed"
+	"github.com/stronk-dev/akkoord/internal/server"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
@@ -102,6 +103,7 @@ type mover struct {
 	origin           string // this server's public origin
 	now              func() time.Time
 	recDir, mediaDir string
+	elsewhere        server.OriginalSource // originals kept elsewhere (the app; nil in the CLI)
 	// kill, when set (tests), stops the command after a named step, the
 	// way a killed process would: no clean-up beyond what is committed.
 	kill func(step string) error
@@ -440,7 +442,7 @@ func (m *mover) offer(r *moveReport, ws int64, targetRaw string, publicRedirect 
 	tmp := filepath.Join(dir, ".export-"+mv.Move+".zip")
 	os.Remove(tmp)
 	var rep exportReport
-	e, err := rep.export(m.ctx, m.conn, ws, m.recDir, m.mediaDir, tmp)
+	e, err := rep.export(m.ctx, m.conn, ws, m.recDir, m.mediaDir, tmp, m.elsewhere)
 	if err != nil {
 		return fmt.Errorf("the band is fenced but its bundle could not be written: %v (rerun offer, or abort to make it writable again)", err)
 	}
@@ -507,7 +509,7 @@ func (m *mover) preflight(ws int64) error {
 	if status == store.BandReadonly {
 		return fmt.Errorf("the band is read-only (%s): make it active first", reason)
 	}
-	e := &exporter{ctx: m.ctx, tx: tx, ws: ws, recDir: m.recDir, mediaDir: m.mediaDir}
+	e := &exporter{ctx: m.ctx, tx: tx, ws: ws, recDir: m.recDir, mediaDir: m.mediaDir, elsewhere: m.elsewhere}
 	if err := e.collect(); err != nil {
 		return err
 	}

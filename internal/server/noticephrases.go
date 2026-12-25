@@ -357,6 +357,8 @@ var noticePhrases = map[string][4]string{
 		"%d deiner eigenen Videos lagen nur bei Frameworks, und dieses Konto ist endgültig weg. Die Verwaltung hat sie aufgegeben.",
 		"%d de tes propres vidéos n’étaient que chez Frameworks, et ce compte a disparu pour de bon. L’administration y a renoncé.",
 	},
+	"movesOne": {"Een bandverhuizing kon niet beginnen", "A band move could not start", "Ein Bandumzug konnte nicht beginnen", "Un déménagement de groupe n’a pas pu commencer"},
+	"moves":    {"%d bandverhuizingen konden niet beginnen", "%d band moves could not start", "%d Bandumzüge konnten nicht beginnen", "%d déménagements de groupe n’ont pas pu commencer"},
 	"madeLid": {
 		"Je bent nu lid van %s",
 		"You are now a member of %s",
@@ -878,6 +880,28 @@ var noticePhrases = map[string][4]string{
 		"Fast geschafft: Schau in dein Postfach und bestätige deine Adresse. Ohne Bestätigung senden wir nichts.",
 		"Presque fini : regarde tes e-mails et confirme ton adresse. Sans confirmation, nous n’envoyons rien.",
 	},
+	// The follow form's gate (followgate.go).
+	"follow.gateTitle": {"Even controleren…", "Just a quick check…", "Kurz prüfen…", "Petite vérification…"},
+	"follow.gateLine": {
+		"Je browser rekent een paar seconden aan een kleine puzzel, zodat robots dit formulier niet kunnen misbruiken. Daarna gaat het vanzelf verder.",
+		"Your browser solves a small puzzle for a few seconds, so robots cannot misuse this form. Then it carries on by itself.",
+		"Dein Browser löst ein paar Sekunden lang ein kleines Rätsel, damit Roboter dieses Formular nicht missbrauchen können. Danach geht es von selbst weiter.",
+		"Ton navigateur résout une petite énigme pendant quelques secondes, pour que les robots ne puissent pas abuser de ce formulaire. Ensuite, tout continue tout seul.",
+	},
+	"follow.gateNoScript": {
+		"JavaScript staat uit in je browser. Tik op Versturen: dan gaat het ook, alleen wat langzamer als het druk is.",
+		"JavaScript is off in your browser. Tap Send: it works too, only slower when it is busy.",
+		"JavaScript ist in deinem Browser aus. Tippe auf Senden: Das geht auch, nur langsamer, wenn viel los ist.",
+		"JavaScript est désactivé dans ton navigateur. Touche Envoyer : ça marche aussi, juste plus lentement quand il y a du monde.",
+	},
+	"follow.gateSend": {"Versturen", "Send", "Senden", "Envoyer"},
+	"follow.gateWait": {
+		"Nog heel even: tik over een paar seconden opnieuw op Versturen.",
+		"Just a moment: tap Send again in a few seconds.",
+		"Einen Moment noch: Tippe in ein paar Sekunden noch einmal auf Senden.",
+		"Encore un instant : touche Envoyer de nouveau dans quelques secondes.",
+	},
+	"follow.gateBack": {"Terug naar de pagina", "Back to the page", "Zurück zur Seite", "Retour à la page"},
 	"follow.invalid": {
 		"Dat lijkt geen e-mailadres. Kijk het na en probeer het opnieuw.",
 		"That does not look like an email address. Check it and try again.",

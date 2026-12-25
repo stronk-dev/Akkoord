@@ -82,6 +82,8 @@ func OpsPath(what, label string, count int) string {
 		return "/beheer?tab=toelaten&view=uitnodigingen&focus=admHeld"
 	case "jobs":
 		return "/beheer?tab=bewaken&view=taken&jobs=failed&focus=admRuns"
+	case "moves":
+		return "/beheer?tab=bands&focus=admMoves"
 	case "backup_none", "backup_stale":
 		return "/beheer?tab=bewaken&focus=admBackup"
 	case "backup_sheet":

@@ -176,3 +176,38 @@ func (s *server) recordMediaDigests(ctx context.Context, now int64) error {
 	}
 	return nil
 }
+
+// OriginalSource lets a band move read originals kept elsewhere the way
+// the backup does (OPR-7): the export of a band takes an original whose
+// only copy is on the recordings machine, in the S3 bucket or, for a
+// video, at Frameworks, over the existing link or client, and checks it
+// against the size and SHA-256 the database recorded.
+type OriginalSource interface {
+	// Original: the size, digest and a reader of original id of kind
+	// ("rec": a recording, "media": a photo or video) when its only copy is
+	// elsewhere and this server can reach it. ok false: not elsewhere, or
+	// not reachable from here (then it counts as missing).
+	Original(ctx context.Context, kind string, id int64) (size int64, digest string, open func(context.Context) (io.ReadCloser, error), ok bool)
+}
+
+func (s *server) Original(ctx context.Context, kind string, id int64) (int64, string, func(context.Context) (io.ReadCloser, error), bool) {
+	var q string
+	switch kind {
+	case "rec":
+		q = `SELECT r.size, c.object_key, c.target, c.digest FROM recordings r JOIN recording_copies c ON c.recording_id = r.id
+			WHERE r.id = ? AND c.local_ok = 0 AND c.s3_ok = 1 AND c.digest != ''`
+	case "media":
+		q = `SELECT c.size, c.object_key, c.target, c.digest FROM media_copies c WHERE c.media_id = ? AND c.local_ok = 0 AND c.s3_ok = 1 AND c.digest != ''`
+	default:
+		return 0, "", nil, false
+	}
+	var size int64
+	var key, target, digest string
+	if s.st.DB.QueryRowContext(ctx, q, id).Scan(&size, &key, &target, &digest) != nil {
+		return 0, "", nil, false
+	}
+	if !(kind == "media" && target == store.FWTarget) && (target != s.target || s.remote == nil) {
+		return 0, "", nil, false
+	}
+	return size, digest, s.remoteReader(kind, id, key, target), true
+}

@@ -54,18 +54,26 @@ type MoveRequest struct {
 	Move           string `json:"move,omitempty"`
 	Error          string `json:"error,omitempty"`
 	Created        int64  `json:"created"`
+	// Update: which server must be updated before the move can start
+	// ("here" | "there"; "" when the key check found the same schema), with
+	// the other server's version (TargetVersion).
+	Update        string `json:"update,omitempty"`
+	TargetVersion string `json:"target_version,omitempty"`
+	ErrorTold     string `json:"-"`
 }
 
 const moveReqCols = `r.id, r.workspace_id, coalesce(w.name, ''), r.state, r.target, r.at, r.public_redirect, r.wipe_now,
 	coalesce(r.asked_by, 0), coalesce(a.display_name, ''), coalesce(r.agreed_by, 0), coalesce(g.display_name, ''), r.lids_agreed,
-	coalesce(r.approved_at, 0), r.target_key, coalesce(r.stop_asked_by, 0), coalesce(x.display_name, ''), coalesce(r.move, ''), r.error, r.created_at
+	coalesce(r.approved_at, 0), r.target_key, coalesce(r.stop_asked_by, 0), coalesce(x.display_name, ''), coalesce(r.move, ''), r.error, r.created_at,
+	r.target_update, r.target_version, r.error_told
 	FROM band_move_requests r LEFT JOIN workspaces w ON w.id = r.workspace_id LEFT JOIN members a ON a.id = r.asked_by
 	LEFT JOIN members g ON g.id = r.agreed_by LEFT JOIN members x ON x.id = r.stop_asked_by`
 
 func scanMoveReq(sc interface{ Scan(...any) error }) (MoveRequest, error) {
 	var r MoveRequest
 	err := sc.Scan(&r.ID, &r.Workspace, &r.Band, &r.State, &r.Target, &r.At, &r.PublicRedirect, &r.WipeNow, &r.AskedBy, &r.AskedName,
-		&r.AgreedBy, &r.AgreedName, &r.LidsAgreed, &r.ApprovedAt, &r.TargetKey, &r.StopAskedBy, &r.StopAskedName, &r.Move, &r.Error, &r.Created)
+		&r.AgreedBy, &r.AgreedName, &r.LidsAgreed, &r.ApprovedAt, &r.TargetKey, &r.StopAskedBy, &r.StopAskedName, &r.Move, &r.Error, &r.Created,
+		&r.Update, &r.TargetVersion, &r.ErrorTold)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
 	}
@@ -231,6 +239,37 @@ func (s *Store) ApproveMove(ctx context.Context, id int64, now bool, targetKey s
 func (s *Store) SetMoveTargetKey(ctx context.Context, id int64, key string) error {
 	_, err := s.DB.ExecContext(ctx, `UPDATE band_move_requests SET target_key = ? WHERE id = ? AND state IN ('asked', 'agreed', 'approved')`, key, id)
 	return err
+}
+
+// SetMoveSkew records what the key check found about the versions.
+func (s *Store) SetMoveSkew(ctx context.Context, id int64, update, version string) error {
+	_, err := s.DB.ExecContext(ctx, `UPDATE band_move_requests SET target_update = ?, target_version = ? WHERE id = ?`, update, version, id)
+	return err
+}
+
+// MoveErrorTold marks that the lids and the admins were told why the
+// request could not start (one notice per reason).
+func (s *Store) MoveErrorTold(ctx context.Context, id int64, why string) {
+	s.DB.ExecContext(ctx, `UPDATE band_move_requests SET error_told = ? WHERE id = ?`, why, id)
+}
+
+// BlockedMoveRequests: approved requests whose moment came but that could
+// not start (for the admins' notice).
+func (s *Store) BlockedMoveRequests(ctx context.Context) ([]MoveRequest, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+moveReqCols+` WHERE r.state = 'approved' AND r.error != '' ORDER BY r.id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []MoveRequest
+	for rows.Next() {
+		r, err := scanMoveReq(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
 }
 
 // DueMoveRequests: approved requests whose moment has come.
