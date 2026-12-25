@@ -2751,7 +2751,7 @@
   "learn.gigHint": "Setz die Songs dieses Sets in Set-Reihenfolge auf die Übungsliste von jemandem, mit Tonart, Kapo und Version des Sets. Wer sie bekommt, entscheidet selbst, ob die Band den Fortschritt sieht.",
   "learn.gigInvaller": "Aushilfe",
   "learn.gigPred": "Stimmen von",
-  "learn.gigPredLast": "wer zuletzt eine Stimme hinterlassen hat",
+  "learn.gigPredLast": "wer zuletzt spielte",
   "learn.gigFormer": "{name} (Ex-Mitglied)",
   "whoSees.band": "Die Band liest das: Mitglieder und Aushilfen.",
   "whoSees.internal": "Nur die Mitglieder lesen das.",

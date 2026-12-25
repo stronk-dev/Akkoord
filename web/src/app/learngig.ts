@@ -43,7 +43,7 @@ export async function learnFromGig(host: HTMLElement, e: GigEv) {
     <p class="small">${esc(t('learn.gigHint'))}</p>
     <form class="row aflearnf" id="afLearnMake"><label class="small" for="afLearnWho">${esc(t('copy.for'))}</label>
       <select id="afLearnWho">${cands.map(c => `<option value="${c.id}"${c.id === pick ? ' selected' : ''}>${esc(c.name)}${c.invaller ? ` (${esc(t('learn.gigInvaller'))})` : ''}</option>`).join('')}</select>
-      ${formers.length ? `<label class="small" for="afLearnPred">${esc(t('learn.gigPred'))}</label><select id="afLearnPred"><option value="0">${esc(t('learn.gigPredLast'))}</option>${formers.map(m => `<option value="${m.id}">${esc(t('learn.gigFormer', { name: m.name }))}</option>`).join('')}</select>` : ''}
+      ${formers.length ? `<span class="aflpred"><label class="small" for="afLearnPred">${esc(t('learn.gigPred'))}</label><select id="afLearnPred"><option value="0">${esc(t('learn.gigPredLast'))}</option>${formers.map(m => `<option value="${m.id}">${esc(t('learn.gigFormer', { name: m.name }))}</option>`).join('')}</select></span>` : ''}
       <button class="sm pri" id="afLearnGo">${esc(label(pick))}</button></form>`;
   const who = host.querySelector<HTMLSelectElement>('#afLearnWho')!, go = host.querySelector<HTMLButtonElement>('#afLearnGo')!;
   who.onchange = () => { go.textContent = label(+who.value); delete go.dataset.armed };
@@ -68,4 +68,4 @@ export async function learnFromGig(host: HTMLElement, e: GigEv) {
 export const LEARN_GIG_CSS = `.aflearn{list-style:none;padding:0;margin:6px 0;display:grid;gap:6px}
 .aflearn li{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:space-between;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 10px;min-width:0}
 .aflearn li>span{min-width:0;overflow-wrap:anywhere}.afchanged{color:var(--accent-text);display:inline-flex;align-items:center;gap:4px}
-.aflearnf{flex-wrap:wrap;align-items:center;gap:6px}.aflearnf select{flex:1 1 160px;min-width:0;max-width:100%}`;
+.aflearnf{flex-wrap:wrap;align-items:center;gap:6px}.aflearnf select{flex:1 1 160px;min-width:0;max-width:100%}.aflpred{display:flex;align-items:center;gap:6px;flex:1 1 220px;min-width:0}`;

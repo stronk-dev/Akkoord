@@ -2740,7 +2740,7 @@
   "learn.gigHint": "Put this set’s songs, in set order, on someone’s practice list, with the set’s key, capo and version. Whoever gets it chooses whether the band sees how far they are.",
   "learn.gigInvaller": "stand-in",
   "learn.gigPred": "Parts from",
-  "learn.gigPredLast": "whoever last left a part",
+  "learn.gigPredLast": "whoever played it last",
   "learn.gigFormer": "{name} (former member)",
   "whoSees.band": "The band reads this: members and stand-ins.",
   "whoSees.internal": "Only the members read this.",

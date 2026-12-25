@@ -2763,7 +2763,7 @@
   "learn.gigHint": "Mets les morceaux de ce set, dans l’ordre du set, sur la liste de travail de quelqu’un, avec la tonalité, le capo et la version du set. La personne choisit elle-même si le groupe voit où elle en est.",
   "learn.gigInvaller": "remplaçant·e",
   "learn.gigPred": "Parties de",
-  "learn.gigPredLast": "la personne qui a laissé une partie en dernier",
+  "learn.gigPredLast": "le dernier à l’avoir jouée",
   "learn.gigFormer": "{name} (ancien membre)",
   "whoSees.band": "Le groupe lit ceci : membres et remplaçants.",
   "whoSees.internal": "Seuls les membres lisent ceci.",
