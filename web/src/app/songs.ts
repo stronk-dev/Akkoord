@@ -304,7 +304,7 @@ function savedChip() {
   const waiting=!conflict&&!dirty&&gripsWaiting();
   // Back online with a clash (S35): the pick waits for the musician, not the network.
   const asking=waiting&&!!cur&&gripAsk?.doc===docId(cur);
-  const label=conflict?tr('sheetUI.conflict'):asking?tr('gripQueue.waitChoice'):waiting?uiText('uiLiedjes.nietBewaardOffline'):dirty&&saveFailed?(cur?.kind==='local'?uiText('uiLiedjes.nietBewaard'):uiText('uiLiedjes.nietBewaardOffline')):dirty?tr('songs.savingEdit'):
+  const label=conflict?tr('sheetUI.conflict'):asking?tr('gripQueue.waitChoice'):waiting?uiText('uiLiedjes.nietBewaardOffline'):dirty&&saveFailed?(cur?.kind==='local'||gone?uiText('uiLiedjes.nietBewaard'):uiText('uiLiedjes.nietBewaardOffline')):dirty?tr('songs.savingEdit'):
     cur?.kind==='local'?uiText('songs.onDevice'):cur?tr('sheetUI.saved')+(savedAt?' '+editTime(savedAt):''):uiText('uiLiedjes.nieuw2');
   if(b.textContent!==label)b.textContent=label;
   b.classList.toggle('warn',!!conflict||waiting||dirty&&saveFailed);

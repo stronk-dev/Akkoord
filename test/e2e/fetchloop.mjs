@@ -10,8 +10,8 @@ const SHOTS = process.env.SHOTS || process.env.E2E_SHOTS;
 const call = (p, method, path, body) => p.ev(`const r=await fetch('${path}',{method:'${method}',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});
   const t=await r.text();let j=null;try{j=JSON.parse(t)}catch{};return {status:r.status,j}`);
 const nav = (p, path) => p.ev(`history.pushState(null,'',${JSON.stringify(path)});dispatchEvent(new PopStateEvent('popstate'))`);
-const WRAP = `(()=>{const f=window.fetch.bind(window);window.__n=[];window.__fail=/\\/comments(\\?|$)|\\/convs\\?kind=channel/;
-  window.fetch=(u,o)=>{const s=String(u&&u.url||u),m=(o&&o.method||'GET').toUpperCase();window.__n.push(m+' '+s);
+const WRAP = `(()=>{const f=window.fetch.bind(window);window.__n=[];window.__all=[];window.__fail=/\\/comments(\\?|$)|\\/convs\\?kind=channel/;
+  window.fetch=(u,o)=>{const s=String(u&&u.url||u),m=(o&&o.method||'GET').toUpperCase();window.__n.push(m+' '+s);window.__all.push(m+' '+s);
   if(window.__fail&&window.__fail.test(m+' '+s))return Promise.reject(new TypeError('Failed to fetch'));return f(u,o)}})()`;
 /** Requests matching re in the next ms milliseconds. */
 const asked = async (p, re, ms) => { await p.ev('window.__n.length=0'); await sleep(ms); return p.ev(`return window.__n.filter(x=>${re}.test(x)).length`) };
@@ -34,6 +34,7 @@ try {
   // ROB-0 loop B: the remarks of the Tekst tab cannot be read; the tab asks once, not in a loop.
   check(await edit(B, s1), 'editor open on the text', await B.ev('return location.pathname+" "+edSaved.textContent'));
   await sleep(800);
+  check(await B.until(`return window.__all.some(x=>/\\/comments/.test(x))`, 8000), 'remarks: the tab did ask (and the read failed)');
   const remarks = await asked(B, '/comments/', 4000);
   check(remarks <= 2, `remarks: at most two reads in 4 s with every read failing (saw ${remarks})`);
 
@@ -45,6 +46,7 @@ try {
   check(await B.until(`const h=document.getElementById('here');return !!h&&!h.hidden&&h.getAttribute('aria-label')?.includes('Anna')`, 15000), 'presence: Anna shows on Pim\'s page',
     await B.ev(`return document.getElementById('here')?.outerHTML?.slice(0,300)`));
   await nav(B, '/setlijsten'); await nav(B, '/liedjes');
+  check(await B.until(`return window.__all.some(x=>/convs\\?kind=channel/.test(x))`, 8000), 'presence: the title was asked (and the read failed)');
   const titles = await asked(B, '/convs\\?kind=channel/', 4000);
   check(titles <= 3, `presence: at most three title reads in 4 s with every read failing (saw ${titles})`);
   await B.ev('window.__fail=null');
@@ -69,7 +71,8 @@ try {
   if (SHOTS) { await B.ev(`document.getElementById('goneNote').scrollIntoView({block:'center'})`); await sleep(300); await B.shot(`${SHOTS}/fetchloop-gone-390.png`) }
   await B.size(1440, 900);
   await B.click('#goneNote [data-gone=new]');
-  check(await B.until(`return /^\\/liedjes\\/\\d+$/.test(location.pathname)&&location.pathname!=='/liedjes/${s2}'&&document.getElementById('goneNote').hidden`, 8000), 'saved as a new song: its own address, the note gone');
+  check(await B.until(`return /^\\/liedjes\\/\\d+$/.test(location.pathname)&&location.pathname!=='/liedjes/${s2}'&&document.getElementById('goneNote').hidden`, 8000), 'saved as a new song: its own address, the note gone',
+    await B.ev(`return [location.pathname, document.getElementById('goneNote').hidden, document.getElementById('goneNote').textContent, document.getElementById('sStatus')?.textContent, edSaved.textContent]`));
   const nid = +(await B.ev('return location.pathname.split("/").pop()'));
   const doc = (await call(A, 'GET', '/api/songs/' + nid)).j;
   check(doc?.body?.includes('mijn nieuwe regel') && doc.body.includes('Weg ermee'), 'the band has the new song with Pim\'s text', doc?.body);
