@@ -545,8 +545,14 @@ try {
   const fc = await mailTo('fan@', m => mailLinks(m, BASE).some(u => u.includes('/m/volg/')));
   check(!!fc && /Wolvenband/.test(fc.subject) && !fc.hdr('List-Unsubscribe') && !leaks(fc.text + fc.html, [...LYRIC, ...PRIVATE]).length, 'the confirm mail names the band, asks to confirm, no lyrics or member names', fc?.subject);
   const fcURL = fc && mailLinks(fc, BASE).find(u => u.includes('/m/volg/'));
-  const fcOK = fcURL && await fetch(fcURL, { method: 'POST', headers: { Origin: new URL(BASE).origin, 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'soort=ja' });
-  check(fcOK?.ok && /data-state="volgt"/.test(await fcOK.text()), 'the fan confirms from the mail');
+  // The public routes share one limiter per address and wall-clock minute (60 requests), and this
+  // script has fetched every preview from the same address by now: a 429 here says when the window
+  // was full, not whether a fan's link opens. A fan clicks from their own address, so retry once
+  // in the next minute window.
+  const fresh = async f => { let r = await f(); if (r?.status === 429) { await sleep(60500 - Date.now() % 60000); r = await f() } return r };
+  const fcOK = fcURL && await fresh(() => fetch(fcURL, { method: 'POST', headers: { Origin: new URL(BASE).origin, 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'soort=ja' }));
+  const fcBody = fcOK ? await fcOK.text() : '';
+  check(fcOK?.ok && /data-state="volgt"/.test(fcBody), 'the fan confirms from the mail', fcOK?.status + ' ' + (fcBody.match(/<h1>[^<]*/)?.[0] || ''));
   // New: a second release and a public gig.
   const rec2 = await A.ev(`${MAKE_WAV}
     let r=await (await fetch('/api/recordings',{method:'POST',headers:${H},body:JSON.stringify({name:'Repetitie twee',day:'${REH}',part:'avond',size:b.length,type:'audio/wav'})})).json();
@@ -567,11 +573,6 @@ try {
   }
   const newsText = fanNews.map(m => m.text).join('\n');
   check(/Havenlicht/.test(newsText) && /21:00/.test(newsText) && !/Zaal West/.test(newsText) && !/Kadelicht|De Kroeg/.test(newsText), 'the fan gets the new release and the new gig (without the planner\'s place, M49), nothing from before', fanNews.map(m => m.subject));
-  // The public routes share one limiter per address and wall-clock minute (60 requests), and this
-  // script has fetched every preview from the same address by now: a 429 here says when the window
-  // was full, not whether a fan's link opens. A fan clicks from their own address, so retry once
-  // in the next minute window.
-  const fresh = async f => { let r = await f(); if (r?.status === 429) { await sleep(60500 - Date.now() % 60000); r = await f() } return r };
   for (const m of fanNews) {
     check(!mailHeaderProblems(m, BASE).length, 'a fan mail has a subject, a text part with a link and one-click List-Unsubscribe', mailHeaderProblems(m, BASE));
     check(!leaks(m.subject + m.text + m.html, [...LYRIC, ...PRIVATE, 'Joost', 'Markt', 'Winterset']).length, 'a fan mail has no lyrics, member names, notes, address, contact or set', leaks(m.text + m.html, [...LYRIC, ...PRIVATE]));
