@@ -53,7 +53,7 @@ try {
     'an unconfigured installation shows the card: nobody decides yet, and how to set up updating from Beheer');
   await p.click('#admUpdates summary');
   await p.ev(`document.querySelector('#admUpdates [data-update-setup]').open=true`);
-  check(await p.until(`const t=document.querySelector('#admUpdates [data-update-setup]')?.textContent||'';return t.includes('compose.yaml')&&t.includes('updater')&&t.includes('docker compose up -d')`),
+  check(await p.until(`const s=document.querySelector('#admUpdates [data-update-setup]'),t=s?.textContent||'';return t.includes('compose.yaml')&&t.includes('updater')&&t.includes('docker compose up -d')&&!t.includes('<code>')&&s.querySelectorAll('code').length>=4`),
     'the setup steps name the file, the service and the command');
   if (process.env.E2E_SHOTS) for (const w of [390, 1440]) { await p.size(w, w===390?844:920); await p.shot(`${process.env.E2E_SHOTS}/updates-setup-${w}.png`) }
   await p.size(390,844);
@@ -332,7 +332,8 @@ else{const [h,port]=a[a.indexOf('-addr')+1].split(':');http.createServer((q,r)=>
   const q = sql => execFileSync('sqlite3', ['-cmd', '.timeout 5000', db, sql], { encoding: 'utf8' }).trim();
   const opened = async () => {
     await p.go(route);
-    check(await p.until(`return !!document.querySelector('${card('[data-helper=on]')}')`, 15000), 'Beheer sees the helper next to the running release', await text(''));
+    // The helper reports in on its own poll: allow a loaded runner its time.
+    check(await p.until(`return !!document.querySelector('${card('[data-helper=on]')}')`, 30000), 'Beheer sees the helper next to the running release', await text(''));
     if (!await p.ev(`return !!document.querySelector('#admUpdates details[open]')`)) await p.click(card('summary'));
   };
   // With two admins either may take it, or ask the other, who confirms

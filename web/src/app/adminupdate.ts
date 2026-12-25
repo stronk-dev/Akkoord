@@ -163,8 +163,8 @@ export function drawUpdate(box:HTMLElement,adm:Adm,day:(at?:number)=>string):{re
     // Nothing set up yet: how this server can update from Beheer.
     const setup=!h&&!u.plan?`<details class="upSetup" data-update-setup><summary>${text('update.setupTitle')}</summary>
       <p class="small">${text('update.setupLead')}</p>
-      <ol class="small"><li>${text('update.setupStep1',{file:'<code>compose.yaml</code>',service:'<code>updater</code>'})}</li><li>${text('update.setupStep2',{cmd:'<code>docker compose up -d</code>'})}</li><li>${text('update.setupStep3')}</li></ol>
-      <p class="small">${text('update.setupOther',{doc:'<code>SELFHOST.md</code>'})}</p></details>`:'';
+      <ol class="small"><li>${t('update.setupStep1',{file:'<code>compose.yaml</code>',service:'<code>updater</code>'})}</li><li>${t('update.setupStep2',{cmd:'<code>docker compose up -d</code>'})}</li><li>${text('update.setupStep3')}</li></ol>
+      <p class="small">${t('update.setupOther',{doc:'<code>SELFHOST.md</code>'})}</p></details>`:'';
     const helper=h?`<div class="upHelper" data-helper="${h.connected?'on':'off'}"${step?` data-step="${esc(step)}"`:''}>
       <b>${text('update.helper')}</b>
       <p>${h.connected?text('update.helperOn',{version:h.running||''}):text('update.helperOff',{ago:ago(h.ago)})}</p>
