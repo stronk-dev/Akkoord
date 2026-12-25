@@ -363,6 +363,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("PUT /api/me/settings", s.auth(s.putSettings))
 	mux.Handle("GET /api/band", s.auth(s.getBand))
 	mux.Handle("PATCH /api/band", s.auth(s.patchBand))
+	mux.Handle("PUT /api/band/klaar-na", s.auth(s.putKlaarAfter)) // Klaar na repetities (M24)
 	mux.Handle("GET /api/band/logo", s.auth(s.getBandLogo))
 	mux.Handle("PUT /api/band/logo", s.auth(s.putBandLogo))
 	mux.Handle("DELETE /api/band/logo", s.auth(s.deleteBandLogo))

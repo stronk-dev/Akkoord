@@ -152,10 +152,19 @@ let setStatus: (v: string, undoable?: boolean) => void = () => {};
 function statusMenu(b = $('sState')) {
   const hints = statusHints();
   const info = cur?.kind === 'band' ? band.find(x => x.id === (cur as { id: number }).id) : undefined;
-  const extra = info ? statusExtras(info.status_from, statusName, () => void statusAuto(info.id)) : [];
+  const extra = info ? statusExtras(info.status_from, statusName, () => void statusAuto(info.id), klaarRule()) : [];
   menu(b, [...STATUSES.map(([k]) => ({
     icon: STATUS_IC[k], label: statusName(k), hint: hints[k], on: b.dataset.v === k, run: () => setStatus(k),
   })), ...(extra.length ? ['-' as const, ...extra] : [])], tr('songs.status'), 'start', { statuses: STATUSES.map(([k]) => k), focus: STATUSES.findIndex(([k]) => k === b.dataset.v) });
+}
+/** Klaar na repetities (M24): a lid sets how many rehearsal evenings make a song Klaar, for the whole band. */
+const klaarRule = () => may('beheer') && !bandReadonly() && full() ? (n: number) => void setKlaarAfter(n) : undefined;
+async function setKlaarAfter(n: number) {
+  const prev = band.find(b => b.status_from?.need !== undefined)?.status_from?.need;
+  const r = await api<{ n: number }>('PUT', '/api/band/klaar-na', { n });
+  if (!r.ok) { toast(uiText('uiLiedjes.statusOpslaanLukteNiet'), 5000, 'shake'); return }
+  await refreshList();
+  undoToast(n ? tr('songStatus.klaarAfterSetN', { n }) : tr('songStatus.klaarAfterSetGig'), () => { if (prev !== undefined && prev !== n) void setKlaarAfter(prev) });
 }
 /** Automatisch: hand a song's status back to the facts (DESIGN §4e). */
 async function statusAuto(id: number) {
@@ -5395,7 +5404,7 @@ function songCtx(id: number, from: MenuFrom, wide: ReadonlySet<GroupId> = new Se
     if (items.length) items.push('-');
     items.push({ label: g.label });
     items.push(...g.acts.map(row));
-    if (g.id === 'status' && info) items.push(...statusExtras(info.status_from, statusName, () => void statusAuto(id)));
+    if (g.id === 'status' && info) items.push(...statusExtras(info.status_from, statusName, () => void statusAuto(id), klaarRule()));
     if (!g.more.length) continue;
     if (wide.has(g.id)) { items.push(...g.more.map(row)); continue }
     const at = items.length;

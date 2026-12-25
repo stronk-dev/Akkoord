@@ -112,6 +112,7 @@ const JOBS = {
   // Achter de hand beyond the set panel (M44): Setlijsten, Liedjes, Vul aan, Gespeeld, a follower and a sub night on Podium.
   reserveoveral:  { est: 45, setup: c => [c.newBand('Coverband'), c.direct(1), c.direct(1)] },
   programmatelt:  { est: 30, setup: c => [c.newBand('Repetitieband')] },
+  klaarna:        { est: 30, setup: c => [c.newBand('Oefenband'), c.direct(1)] },
   // Podium: a request from search (Erbij, In plaats van, also at the last song) and the reader's own Volgende line (M43).
   podiumverzoek:  { est: 35, setup: c => [c.newBand('Coverband'), c.direct(1)] },
   setphone:       { est: 25, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },

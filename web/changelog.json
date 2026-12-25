@@ -1,5 +1,16 @@
 [
   {
+    "id": "2026-12-25-klaar-na-repetities",
+    "date": "2026-12-25",
+    "title": "Klaar na een paar repetities",
+    "items": [
+      "Speelden jullie een liedje op drie repetities, dan staat het vanzelf op Klaar, ook zonder optreden. Een repetitie telt als het nummer in Gespeeld staat of op het programma is afgevinkt.",
+      "Het statusmenu zegt hoe vaak: 3× gespeeld op repetities, met de laatste keer erbij.",
+      "Drie is de standaard. Een lid kiest in het statusmenu een ander aantal voor de hele band, of alleen na een optreden.",
+      "Zet je een status met de hand, dan blijft die staan zoals altijd."
+    ]
+  },
+  {
     "id": "2026-12-25-programma-telt-mee",
     "date": "2026-12-25",
     "title": "Het programma van een repetitie telt mee",
