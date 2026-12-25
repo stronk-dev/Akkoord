@@ -267,8 +267,9 @@ export function stagePackClose() {
 // ---------- volgende ----------
 
 export interface NextInfo { title: string; key: string; first: string; capo: number; tuning: string; own?: NextOwn }
-/** The reader's own line under the next song (M43): my part or that I sit out, my first sound, the bpm. */
-const OWN_CSS = '#stageNext .sn-own{display:block;margin:1px 0 0;overflow:hidden;text-overflow:ellipsis;font-weight:600}#stageNext .sn-own span{margin-left:0}#stageNext .sn-out{color:#a3381f}body:is([data-stagelight=dark],[data-stagelight=amber],[data-stagelight=red]) #stageNext .sn-out{color:inherit}';
+/** The reader's own line beside the next song (M43): my part or that I sit out, my first sound, the bpm. On the
+ *  card's one line: a taller status row re-lays the stage out and would drop Bladeren's place mid-song (integ-97). */
+const OWN_CSS = '#stageNext .sn-own{font-weight:600}#stageNext .sn-own:before{content:\' · \';font-weight:400}#stageNext .sn-own span{margin-left:0}#stageNext .sn-out{color:#a3381f}body:is([data-stagelight=dark],[data-stagelight=amber],[data-stagelight=red]) #stageNext .sn-out{color:inherit}';
 function ownLine(o: NextOwn) {
   const bits = [
     o.sitOut ? `<span class="sn-out">${esc(msg('stageNext.sitOut'))}</span>` : o.part ? `<span class="sn-part">${esc(msg('stageNext.you', { part: o.part }))}</span>` : '',
