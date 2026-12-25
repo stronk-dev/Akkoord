@@ -3119,3 +3119,11 @@ web/src/app/kladblok.ts                 kladblok
 internal/store/practice.go              werkmoment
 internal/server/practice.go             werkmoment
 test/e2e/werkmoment.mjs                 werkmoment
+# M61: Web MIDI (pedal page in and program change out)
+test/e2e/midi.mjs                     SELF
+web/src/app/midi.ts                   midi
+web/src/app/midimap.ts                midi
+web/src/app/stagepack.ts              midi gig
+web/src/app/nowplaying.ts             midi
+web/src/app/songs.ts                  midi
+web/src/app/ownsounds.ts              midi

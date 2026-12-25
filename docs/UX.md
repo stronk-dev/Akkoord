@@ -4597,7 +4597,21 @@ For bands that play out. The set, clock and page controls work locally. Live fol
   or ending the session. Leaving browser fullscreen respects the same lock.
   **Pedaal** (also Ik > Dit apparaat): a test field that shows the key a
   pedal sends, then map it to volgende/vorige pagina, volgend/vorig liedje
-  or meescrollen, stored per device. On a single sheet a song pedal offers
+  or meescrollen, stored per device. **MIDI** on the same page (M61), where
+  the browser has Web MIDI (Chrome, Edge on a computer or Android): off until
+  *MIDI gebruiken*, which is the only thing that asks the browser for access
+  (no sysex; asked again on a later load only while it stays on). A pad hit,
+  a controller crossing 64 (a foot switch) or a program change then shows in
+  the test field and maps like a key (`midi:{ch}:{n|cc|pc}{num}` in the same
+  map), so a leader's pad turns for everyone following Samen. *Klank sturen
+  naar* picks an output, channel and whether the keyboard counts from 1 or 0:
+  on Podium the first number of the keys player's own sound (W80, `A12` → 12)
+  goes out as a program change when a song opens and at the section that
+  holds the cue (the last cue before carries on), after the reader's own turn
+  or the Samen leader's; the same program is not repeated within a song, and
+  a sound without a number sends nothing. A phone screen can hold several sections, so a tap on the own sound on Podium sends it at once (a toast says so) and never turns the page. Without Web MIDI (Safari, on iPhone,
+  iPad and Mac) one line says so and that a key pedal works. Everything stays
+  on the device. On a single sheet a song pedal offers
   to play the next set in this band. An appointment supplies its date, with
   a standalone set using its own date. Accepting loads the offered revision.
   Locked and shared sessions keep their own music.

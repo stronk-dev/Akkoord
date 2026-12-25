@@ -127,6 +127,7 @@ const JOBS = {
   partcues:       { est: 8, setup: c => [c.newBand('Samenzangband'), c.direct(1), c.direct(1)] },
   // M46: Fenna writes cues, Lies sings as Backing, Bram sings without a part in the song.
   cuefind:        { est: 10, setup: c => [c.newBand('Nachttreinband'), c.direct(1), c.direct(1)] },
+  midi:           { est: 6, setup: c => [c.newBand('Midiband'), c.direct(1)] },
   overleg:        { est: 12,  setup: c => [c.newBand('Overlegband'), c.direct(1)] },
   // S48: Overleg at a glance (Inbox rows, one list at 1440, the composer, Waarover? once).
   overlegblik:    { est: 10,  setup: c => [c.newBand('Blikband'), c.direct(1)] },

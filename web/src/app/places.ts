@@ -80,7 +80,7 @@ function base(): Place[] {
     { title: t('account.signOut'), where: P(set, t('set.gApparaten')), href: '/ik/instellingen#apparaten', at: '[data-row=out]', words: 'uitloggen afmelden logout' },
     { title: t('menu.settings'), where: ik, href: '/ik/instellingen', words: keywords('uiScene.instellingenSettingsVoorkeuren') },
     // Ik → Instellingen, outside the settings list
-    { title: t('set.pedal'), where: dev, href: '/ik/instellingen', at: '[data-ik=pedal]', words: 'pedaal pedal bluetooth voetpedaal voetschakelaar bladomslaan pagina omslaan podium toets' },
+    { title: t('set.pedal'), where: dev, href: '/ik/instellingen', at: '[data-ik=pedal]', words: 'pedaal pedal bluetooth voetpedaal voetschakelaar bladomslaan pagina omslaan podium toets midi drumpad pad programmawissel program change klank keyboard' },
     { title: t('set.widths'), where: dev, href: '/ik/instellingen', at: '[data-ik=widths]', words: 'paneelbreedtes breedte zijpaneel lijst' },
     { title: t('shell.offline'), where: dev, href: '/ik/instellingen', at: '.ikoff', words: keywords('uiScene.zonderInternetOfflineBewarenCache') },
     { title: t('set.notifyH'), where: meld, href: '/ik/instellingen#meldingen', at: '#ikNotify', words: keywords('uiScene.meldingenOpDitApparaatNotificaties') },
