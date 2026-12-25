@@ -19,6 +19,11 @@ const ALL = /^(?:samen|allen|allemaal|iedereen|tutti|unisono|all|together|everyo
 const NAME = /^\p{Lu}[\p{L}'’-]{0,23}(?: \p{Lu}[\p{L}'’-]{0,23})?$/u;
 const SINGER = /^zanger\s+\d{1,2}$/i;
 const SPLIT = /\s*(?:\+|,|&|\/|\s(?:en|and)\s)\s*/i;
+// When a part comes in (the Bezetting's Inzet writes "> Bas: valt in", M46): a
+// pencil note addressed to the part, never a voice or a sound.
+const ENTRY = /^(?:valt in|inzet|komt erbij|komt in|begint|enters?|comes? in|setzt ein|entre)$/i;
+/** The words the Bezetting's Inzet writes after the part's label. */
+export const ENTRY_WORDS = 'valt in';
 
 /** The voice a role word names, or '' when it names none. */
 function role(word: string): Voice {
@@ -39,7 +44,7 @@ export function partCue(note: string): Cue | null {
   const at = note.indexOf(':');
   if (at < 1) return null;
   const label = note.slice(0, at).trim(), text = note.slice(at + 1).trim();
-  if (label.length > 30) return null;
+  if (label.length > 30 || ENTRY.test(text)) return null;
   const part = lanePart(label);
   if (!part) return null;
   const family = /^zang \d+$/i.test(part) ? 'vocals' : familyOf(part);
@@ -69,13 +74,14 @@ export function cueLine(line: string): Cue | null {
  * instruments, sheetParts().mine) and their name. Zang or Zang 1 is the lead,
  * Zang 2 or Tweede stem the second voice; any vocal part sings "samen".
  */
-export function myVoices(parts: readonly string[], name = ''): Set<Voice> {
+export function myVoices(parts: readonly string[], name = '', backing: readonly string[] = []): Set<Voice> {
   const out = new Set<Voice>();
   for (const p of parts) {
     const vocal = /^zang \d+$/i.test(p.trim()) || familyOf(p) === 'vocals';
     if (!vocal) continue;
     out.add('all');
-    out.add(labelVoice(p.trim()));
+    // A singer marked Backing in the Bezetting sings the second voice (leader 25 Dec, R2-13), whatever the label says.
+    out.add(backing.includes(p) ? '2' : labelVoice(p.trim()));
   }
   const n = name.trim().toLowerCase();
   if (n) { out.add('name:' + n); out.add('name:' + n.split(/\s+/)[0]) }
@@ -90,3 +96,51 @@ export const playsKeys = (parts: readonly string[], inst?: string) => parts.some
 
 /** The key a personal sound is kept under: the band's word, case and spacing aside. */
 export const soundKey = (sound: string) => sound.trim().toLowerCase().replace(/\s+/g, ' ');
+
+/** A line the editor points out (M46): a cue written without its '>', or a cue naming nobody in the band. */
+export interface CueLint { row: number; kind: 'marker' | 'name'; name?: string }
+
+/**
+ * Cue lines worth a hint: "Zang: 2e stem" without '>' reads as a sung line
+ * (it gets scat syllables), and a name in a cue that is no member of the band
+ * marks nobody's lines after a change of singer. laneRows: rows that are lane
+ * labels (above a staff or grid; "Bas:" there is the lane, not a cue).
+ * names: the band's members as they are called; empty skips the name check.
+ */
+export function cueLints(text: string, laneRows: ReadonlySet<number>, names: readonly string[]): CueLint[] {
+  const known = new Set(names.flatMap(n => { const w = n.trim().toLowerCase().replace(/\s+/g, ' '); return w ? [w, w.split(' ')[0]] : [] }));
+  const out: CueLint[] = [];
+  text.split('\n').forEach((line, row) => {
+    const t = line.trim();
+    if (!t || laneRows.has(row)) return;
+    const cue = cueLine(line);
+    if (cue) {
+      if (!known.size) return;
+      for (const v of cue.voices ?? []) if (v.startsWith('name:') && !known.has(v.slice(5)) && !SINGER.test(v.slice(5))) {
+        const typed = cue.text.split(SPLIT).find(w => w.trim().toLowerCase().replace(/\s+/g, ' ') === v.slice(5))?.trim() ?? v.slice(5);
+        out.push({ row, kind: 'name', name: typed });
+      }
+      return;
+    }
+    if (/^(?:>|\{)/.test(t)) return;
+    const bare = partCue(t);
+    if (bare && bare.text) out.push({ row, kind: 'marker' });
+  });
+  return out;
+}
+
+/** Every cue line naming `from` names `to` instead (a role word or another name); other text is untouched. */
+export function renameCueName(text: string, from: string, to: string): { text: string; lines: number } {
+  const key = from.trim().toLowerCase().replace(/\s+/g, ' ');
+  let lines = 0;
+  const out = text.split('\n').map(line => {
+    const cue = cueLine(line);
+    if (!cue?.voices?.includes('name:' + key)) return line;
+    const m = /^(\s*(?:>\s?|\{[a-z_]+\s*:\s*)[^:]*:\s*)(.*?)(\s*\}?\s*)$/i.exec(line);
+    if (!m) return line;
+    lines++;
+    const words = m[2].split(/(\s*(?:\+|,|&|\/|\s(?:en|and)\s)\s*)/i);
+    return m[1] + words.map((w, i) => i % 2 === 0 && w.trim().toLowerCase().replace(/\s+/g, ' ') === key ? to.trim() : w).join('') + m[3];
+  });
+  return { text: out.join('\n'), lines };
+}

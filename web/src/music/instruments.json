@@ -11,7 +11,7 @@
   ],
   "instruments": [
     { "id": "vocals", "word": "zang", "name": "Zang", "family": "vocals", "pitched": true, "chordal": false,
-      "synonyms": ["zanger", "zangeres", "leadzang", "lead zang", "leadzanger", "leadzangeres", "vocals", "vocal", "lead vocals", "lead vocal", "singer", "voice"],
+      "synonyms": ["zanger", "zangeres", "leadzang", "lead zang", "leadzanger", "leadzangeres", "vocals", "vocal", "lead vocals", "lead vocal", "singer", "voice", "gesang", "chant"],
       "also": ["lead"] },
     { "id": "backing", "word": "tweede stem", "name": "Tweede stem", "family": "vocals", "pitched": true, "chordal": false, "covers": "vocals",
       "synonyms": ["2e stem"],
@@ -49,7 +49,7 @@
       "also": ["5-snarige banjo", "tenorbanjo"] },
 
     { "id": "keys", "word": "toetsen", "name": "Toetsen", "family": "keys", "pitched": true, "chordal": true,
-      "synonyms": ["keys", "keyboard", "keyboards", "keyboardist", "toetsenist", "toetseniste", "toetsinstrument"] },
+      "synonyms": ["keys", "keyboard", "keyboards", "keyboardist", "toetsenist", "toetseniste", "toetsinstrument", "claviers"] },
     { "id": "piano", "word": "piano", "name": "Piano", "family": "keys", "pitched": true, "chordal": true, "covers": "keys",
       "synonyms": ["pianist", "pianiste"],
       "also": ["vleugel", "e-piano", "elektrische piano", "digitale piano", "rhodes", "wurlitzer"] },

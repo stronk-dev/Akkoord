@@ -2951,7 +2951,21 @@ internal/scat/cues_test.go                NONE
 internal/store/ownsounds.go               partcues
 internal/server/ownsounds_test.go         NONE
 internal/db/migrations/0274_own_sounds.sql partcues
-testdata/cues/**                          partcues songs signedout
+testdata/cues/**                          partcues songs signedout cuefind
+
+# ---- part cues findable: Aanwijzing voor, hints, vervang in alle liedjes, Inzet, Backing (M46) ----
+test/e2e/cuefind.mjs                      SELF
+web/src/song/cues.ts                      cuefind
+web/src/song/entrycue.ts                  cuefind songroles consent
+web/src/song/entrycue.test.ts             NONE
+web/src/app/editor.ts                     cuefind conflict
+web/src/app/songroles.ts                  cuefind songroles consent
+web/src/app/songpanels.ts                 cuefind conflict
+web/src/app/instrumentfor.ts              cuefind instruments
+web/src/app/live.ts                       cuefind
+internal/server/cuenames.go               cuefind
+internal/server/cuenames_test.go          NONE
+web/src/music/instruments.json            cuefind instruments
 
 # ---- real lyrics on a personal link (W85), the brief per song (W86) --------
 internal/server/brieflyrics_test.go       NONE

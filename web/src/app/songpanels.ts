@@ -101,6 +101,10 @@ export function songHelp() {
     <p><code>| HIT . . STOP |</code> ${esc(uiText('writing.hits'))}</p>
     <h3>${uiText('writing.notesH')}</h3>
     <p>${esc(uiText('writing.note',{note:insert(uiText('uiLiedjes.notitie'))}))}</p>
+    <h3>${esc(uiText('writing.cuesH'))}</h3>
+    <p>${esc(uiText('writing.cues',{note:insert(uiText('uiLiedjes.notitie'))}))}</p>
+    <pre><code>${esc(uiText('writing.cuesExample'))}</code></pre>
+    <p>${esc(uiText('writing.cuesRead'))}</p>
     <h3>${uiText('uiLiedjes.kanttekeningen')}</h3>
     <p>${esc(uiText('writing.margin'))}</p>
     <h3>${uiText('uiLiedjes.partijen2')}</h3>

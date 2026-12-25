@@ -1,6 +1,9 @@
 {
   "about": "Part cues in performance notes (W79, W80; DESIGN §4 'Part cues'). note: the text after '>' (or inside {c: }); cue: what both parsers read, null when it stays a plain pencil note; scat: the line the scat sheet keeps (internal/scat), null when it drops it: a part cue is band text and goes along as written, roles in fixed words, names as typed (W85).",
   "cases": [
+    { "note": "Toetsen: valt in", "cue": null, "scat": null },
+    { "note": "Zang 2: valt in", "cue": null, "scat": null },
+    { "note": "Bas: valt in", "cue": null, "scat": null },
     { "note": "Zang: lead", "cue": { "part": "vocals", "voices": ["lead"] }, "scat": "> Zang: lead" },
     { "note": "Zang: 2e stem", "cue": { "part": "vocals", "voices": ["2"] }, "scat": "> Zang: 2e stem" },
     { "note": "zang: Tweede stem", "cue": { "part": "vocals", "voices": ["2"] }, "scat": "> Zang: 2e stem" },

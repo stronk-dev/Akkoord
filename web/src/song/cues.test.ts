@@ -113,3 +113,50 @@ test('revisions and merge: a cue is an ordinary shared line', () => {
   const rows = mergeRows(base.replace('eerste', 'Eerste'), singer);
   assert.ok(rows.some(r => r.mine === undefined && r.theirs === '> Zang: 2e stem'));
 });
+
+// M46: findable cues.
+import { cueLints, renameCueName, ENTRY_WORDS } from './cues.ts';
+
+test('an entry note ("Bas: valt in") stays a pencil note, never a voice or a sound', () => {
+  assert.equal(partCue('Bas: ' + ENTRY_WORDS), null);
+  assert.equal(partCue('Toetsen: valt in'), null);
+  assert.equal(partCue('Zang 2: valt in'), null);
+  assert.ok(parseSong('[A]\n> Zang: lead\n> Zang 2: valt in\nla la\n').sections[0].lines.filter(l => l.kind === 'lyric').every(l => voice(l)?.[0] === 'lead'));
+});
+
+test('a cue written without > is pointed out; a lane label and a real cue are not', () => {
+  const text = '[A]\nZang: 2e stem\nla la\n> Zang: lead\nToetsen: orgel\nBas: riff\nZang: dit is gewoon een regel tekst die lang is\n';
+  const lints = cueLints(text, new Set([5]), []);
+  assert.deepEqual(lints, [{ row: 1, kind: 'marker' }, { row: 4, kind: 'marker' }]);
+});
+
+test('a name in a cue that is no member of the band is pointed out', () => {
+  const text = '[A]\n> Zang: Mila\nla\n> Zang: Sam + 2e stem\nla\n> Zang: zanger 2\n> Zang: Jo de Wit\n';
+  assert.deepEqual(cueLints(text, new Set(), ['Sam Peters', 'Jo']), [{ row: 1, kind: 'name', name: 'Mila' }]);
+  assert.deepEqual(cueLints(text, new Set(), []), []);
+});
+
+test('renaming a name in cues touches only cue lines', () => {
+  const text = '[A]\n> Zang: Mila\nMila zingt hier\n> Zang: Mila en 2e stem\n{c: Zang: Mila}\n> Mila: lead\n';
+  const r = renameCueName(text, 'Mila', 'Sam');
+  assert.equal(r.lines, 3);
+  assert.equal(r.text, '[A]\n> Zang: Sam\nMila zingt hier\n> Zang: Sam en 2e stem\n{c: Zang: Sam}\n> Mila: lead\n');
+  assert.equal(renameCueName(text, 'Mila', 'lead').text.split('\n')[1], '> Zang: lead');
+});
+
+test('a backing singer sings the second voice and samen, not the lead', () => {
+  const v = myVoices(['Zang'], '', ['Zang']);
+  assert.ok(v.has('2') && v.has('all') && !v.has('lead'));
+  assert.ok(myVoices(['Zang']).has('lead'));
+});
+
+test('the Aanwijzing picker writes words the parser reads in every language', () => {
+  for (const lang of ['nl', 'en', 'de', 'fr']) {
+    const m = JSON.parse(readFileSync(new URL(`../../i18n/${lang}.json`, import.meta.url), 'utf8'));
+    const v = m['cues.wordVocals'] + ': ';
+    assert.deepEqual(partCue(v + m['cues.wordLead'])?.voices, ['lead'], lang);
+    assert.deepEqual(partCue(v + m['cues.wordSecond'])?.voices, ['2'], lang);
+    assert.deepEqual(partCue(v + m['cues.wordTogether'])?.voices, ['all'], lang);
+    assert.equal(partCue(m['cues.wordKeys'] + ': orgel')?.part, 'keys', lang);
+  }
+});

@@ -4,7 +4,7 @@ import { t as uiText, uiAttribute, uiTable, type Speech } from './i18n.ts';
 
 import { useInstrument } from '../music/instrument.ts';
 import { byId, gripId } from '../music/instruments.ts';
-import { instrumentFor, sheetParts, profileInstruments, ownInstrument, gripPlace, type PartLite, type Playing } from './instrumentfor.ts';
+import { instrumentFor, sheetParts, profileInstruments, ownInstrument, gripPlace, cueParts, type PartLite, type Playing } from './instrumentfor.ts';
 import { icon } from './icons.ts';
 import { t as translate } from './i18n.ts';
 import { effective, type Doc } from './prefsync.ts';
@@ -329,6 +329,12 @@ export const ownInstrumentNow = (choice = true) => { const p = instrumentProfile
 export function playing(parts: readonly PartLite[] | null = songParts): Playing {
   const profile = instrumentProfile();
   return instrumentFor(stand?.id ?? app.me?.id ?? 0, parts, { ...profile, account: profile.account ?? DEFAULTS.instrument });
+}
+/** Whose lines and cues are mine on the sheet (W79, M46): the parts my line marks follow, those marked
+ *  Backing (2e stem), and the instrument a keys cue checks (never the app's default guitar). */
+export function cueSinging(parts: readonly PartLite[] | null = songParts) {
+  const pl = playing(parts), p = instrumentProfile();
+  return { sung: cueParts(pl, laneChoices(parts).mine, p), backing: pl.backing ?? [], inst: pl.source === 'account' && !p.account ? undefined : pl.inst?.id };
 }
 export function laneChoices(parts: readonly PartLite[] | null = songParts) {
   return app.me && (stand || full()) ? sheetParts(stand?.id ?? app.me.id, parts, instrumentProfile(), settings.sheetPart)

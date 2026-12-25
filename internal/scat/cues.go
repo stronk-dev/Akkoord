@@ -36,6 +36,8 @@ var (
 	cueSinger = regexp.MustCompile(`(?i)^zanger\s+\d{1,2}$`)
 	cueSplit  = regexp.MustCompile(`(?i)\s*(?:\+|,|&|/|\s(?:en|and)\s)\s*`)
 	cueSpace  = regexp.MustCompile(`\s+`)
+	// When a part comes in (the Bezetting's Inzet writes "> Bas: valt in"): a pencil note, never a voice or a sound.
+	cueEntry = regexp.MustCompile(`(?i)^(?:valt in|inzet|komt erbij|komt in|begint|enters?|comes? in|setzt ein|entre)$`)
 )
 
 func cueRole(word string) string {
@@ -78,7 +80,7 @@ func partCue(note string) (cue, bool) {
 	raw, text, found := strings.Cut(note, ":")
 	label := strings.TrimSpace(raw)
 	text = strings.TrimSpace(text)
-	if !found || label == "" || utf8.RuneCountInString(label) > 30 {
+	if !found || label == "" || utf8.RuneCountInString(label) > 30 || cueEntry.MatchString(text) {
 		return cue{}, false
 	}
 	word := instruments.Norm(label)
@@ -188,4 +190,55 @@ func (s singers) scatCue(note string) string {
 		}
 	}
 	return "> Zang: " + strings.Join(words, " + ")
+}
+
+var (
+	cueRenameLine  = regexp.MustCompile(`(?i)^(\s*(?:>\s?|\{[a-z_]+\s*:\s*)[^:]*:\s*)(.*?)(\s*\}?\s*)$`)
+	cueRenameSplit = regexp.MustCompile(`(?i)\s*(?:\+|,|&|/|\s(?:en|and)\s)\s*`)
+)
+
+// RenameCueName names `to` (a role word or another name) instead of `from`
+// in every vocal cue line of a song text (M46, "vervang in alle liedjes");
+// every other line is untouched. It returns the text and how many lines
+// changed. Mirrors web/src/song/cues.ts renameCueName.
+func RenameCueName(body, from, to string) (string, int) {
+	key := cueSpace.ReplaceAllString(strings.ToLower(strings.TrimSpace(from)), " ")
+	to = strings.TrimSpace(to)
+	if key == "" || to == "" {
+		return body, 0
+	}
+	lines := strings.Split(body, "\n")
+	n := 0
+	for i, l := range lines {
+		t, ok := noteText(l)
+		if !ok {
+			continue
+		}
+		c, ok := partCue(t)
+		if !ok || !slices.Contains(c.voices, "name:"+key) {
+			continue
+		}
+		m := cueRenameLine.FindStringSubmatch(l)
+		if m == nil {
+			continue
+		}
+		seps := cueRenameSplit.FindAllStringIndex(m[2], -1)
+		var b strings.Builder
+		prev := 0
+		word := func(w string) string {
+			if cueSpace.ReplaceAllString(strings.ToLower(strings.TrimSpace(w)), " ") == key {
+				return to
+			}
+			return w
+		}
+		for _, sp := range seps {
+			b.WriteString(word(m[2][prev:sp[0]]))
+			b.WriteString(m[2][sp[0]:sp[1]])
+			prev = sp[1]
+		}
+		b.WriteString(word(m[2][prev:]))
+		lines[i] = m[1] + b.String() + m[3]
+		n++
+	}
+	return strings.Join(lines, "\n"), n
 }

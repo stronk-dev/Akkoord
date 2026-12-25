@@ -21,13 +21,13 @@ import { lyricsOnly, samenReading, sheetReading, type Reading } from '../song/re
 import { vormContext, vormPages, vormSections } from '../song/vorm.ts';
 import { chordTones } from '../song/chordlook.ts';
 import { showChord } from '../song/display.ts';
-import { instOf, partWord } from '../music/instruments.ts';
+import { familyOf, instOf, partWord } from '../music/instruments.ts';
 import { expandParts } from '../song/partview.ts';
 import { visibleParts } from '../song/lanes.ts';
 import { mergeLanes, type LaneMerge } from '../song/laneops.ts';
 import { withoutSolo } from '../song/solo.ts';
 import { renderPages, headInfo, notesSection, PAGE_CSS, type RenderOpts, type CueView } from '../song/render.ts';
-import { myVoices, playsKeys } from '../song/cues.ts';
+import { myVoices, playsKeys, renameCueName } from '../song/cues.ts';
 import { ownSounds, setOwnSound, onOwnSounds } from './ownsounds.ts';
 import { paperFrame, holes, setSheets, pageRule, bindingGutter } from '../song/paper.ts';
 import { strokeFloor } from '../song/staff.ts';
@@ -64,7 +64,7 @@ import { run as runClick } from './metronome.ts';
 import { parseLayout, gripScale, GRIPS_OFF, pickLayout, withLayout, setLayoutLine, fmtLayout, stepLayout, isAuto, sameLayout, type SheetLayout } from '../song/sheetlayout.ts';
 import { showGone, isGone } from './gone.ts';
 import { overlay, modal, nav, pagePath, actToast, $, esc, api, app, owner, device, setDeviceOnly, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, stageToast, undoToast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, menu, band as bandSlug, full, type CtxItem, byPress, may, offTip } from './core.ts';
-import { onLive, onPresence, setDoing, editingHere } from './live.ts';
+import { onLive, onPresence, setDoing, editingHere, memberName, memberNames } from './live.ts';
 import { erasedList, restoreErased, type InkErased, inkAttach, inkPrint, inkPrintOn, inkPrintSongs, inkStop, inkTook, refitAfterInk, setInkPrint } from './ink.ts';
 import { ownAttach, ownPrint, ownCount, ownList, ownHidden, setOwnHidden, onOwnChange, ownRemove, css as ownCss, type OwnCtx } from './ownmargin.ts';
 import { attachRemarks, layerOf, loadRemarks, onRemarks, setMineParts, type RemarkCtx } from './remarkmarks.ts';
@@ -352,8 +352,8 @@ const bandKind = () => cur?.kind === 'band' && !!app.me;
 // ---------- measuring + pages ----------
 const MONO = 'ui-monospace,Menlo,Consolas,"Courier New",monospace';
 let CW = 0.6;
-import { initSongRoles, songRoles, showMyParts, onSongParts, songPartsReady, type SongPart } from './songroles.ts';
-import { setSongParts, playing, sheetGrips, sheetGripPlace, laneChoices, asPerson, personSettings, standIn, type PrintPerson } from './core.ts';
+import { initSongRoles, songRoles, showMyParts, onSongParts, songPartsReady, setEntryWriter, type SongPart } from './songroles.ts';
+import { setSongParts, playing, cueSinging, sheetGrips, sheetGripPlace, laneChoices, asPerson, personSettings, standIn, type PrintPerson } from './core.ts';
 import { lineSel } from './searchlabel.ts';
 /** The open song's Bezetting parts, and on stage each set song's (J57): the sheet plays my part. */
 let openParts: readonly SongPart[] | null = null;
@@ -499,7 +499,7 @@ function strip(): StripItem[] { return chordStrip(song, sheet.chords) }
 const revealedParts = new Set<number>();
 const viewNotation = (v: View) => ({ ...notation(), ...v.reading?.notation });
 /** band: for a shortened reading (Alleen tekst, Vorm), the same reader's sheet with Akkoorden; Samen cuts chunks from it (W87). */
-interface View { sid?: number; cues?: { sung: string[]; inst?: string }; reading?: Reading; band?: View; mine?: string[]; preview?: boolean; paper?: boolean; song: Song; chords: Grip[]; grips: 'top' | 'sections' | 'off'; semis: number; note: string; layout?: SheetLayout; part?: string }
+interface View { sid?: number; cues?: { sung: string[]; backing?: string[]; inst?: string }; reading?: Reading; band?: View; mine?: string[]; preview?: boolean; paper?: boolean; song: Song; chords: Grip[]; grips: 'top' | 'sections' | 'off'; semis: number; note: string; layout?: SheetLayout; part?: string }
 /** The layout a view is shown with: a layout being tried in the bar, else the song's own line. */
 const layOf = (v: View): SheetLayout => v.layout ?? parseLayout(v.song.meta.layout).layout;
 /** Opmaak being tried for the open song (not saved yet), keyed to that song. */
@@ -518,7 +518,7 @@ function viewOf(src: string, base: Song, chords: Grip[], t = 0, g = capoOf(base)
   const { mine, names } = laneChoices();
   const place = sheetGripPlace(), part = partLine(); // none for zang, sax, drums; none for bas unless chosen (P59 B5)
   // Part cues (W79, W80): the Bezetting's labels name my voice (Zang 2; the part's instrument word zang would read as the lead).
-  const pl = playing(), cues = { sung: pl.source === 'song' && pl.parts.length ? pl.parts : mine, inst: pl.inst?.id };
+  const pl = playing(), cues = cueSinging();
   const reading = plain ? undefined : sheetReading(settings.sheetReading, pl.inst, base.meta.key || '', t, c, base.meta.time);
   if (reading) {
     // Vorm names no chords, so the head leaves the key out: tempo, time and the count-in fit a phone.
@@ -578,7 +578,7 @@ function cueView(v: View, edit: boolean): CueView {
   const who = standIn(), parts = v.mine ?? [];
   const keys = playsKeys(parts, v.cues?.inst);
   return {
-    voices: myVoices(v.cues?.sung ?? parts, who ? who.name : app.me?.name ?? ''),
+    voices: myVoices(v.cues?.sung ?? parts, who ? who.name : app.me?.name ?? '', v.cues?.backing),
     keys,
     sounds: keys && !who ? ownSounds(v.sid) : {},
     edit: edit && keys && !who && !!v.sid && !bandLocked(),
@@ -5501,6 +5501,10 @@ function bind() {
     pick: (sym, sec, force) => chordPanel(sym, sec, force),
     chords: () => song.chords,
     warnings: () => song.warnings,
+    cueSingers: () => [...new Set((openParts ?? []).filter(p => p.state === 'assigned' && (familyOf(p.instrument || p.label) === 'vocals' || /^zang \d+$/i.test(p.label)))
+      .flatMap(p => p.players.filter(a => !a.offer).map(a => memberName(a.id)?.split(' ')[0] ?? '')).filter(Boolean))],
+    bandNames: () => cur?.kind === 'band' ? memberNames() : [],
+    renameCue: (name, anchor) => void renameCueEverywhere(name, anchor),
     chordMenu: (row, tok, x, y, extra) => ctxMenu(x, y, [{ label: tokenize(src().value.split('\n')[row])[tok]?.text ?? '' }, ...chordItems(edHost, row, tok), ...(extra.length ? ['-' as const, ...extra] : [])]),
     fromCollectie: () => insertPanel({ names: song.sections.map(x => x.name).filter(Boolean), insert: insertBlock, addPicks: change => { void saveSheet(change) } }),
     sectionMenu: (row, rect) => {
@@ -5513,6 +5517,13 @@ function bind() {
       return true;
     },
     toolTap: (row, end) => { tools?.tap(row, end) },
+  });
+  // Inzet (M46): the Bezetting writes "> Bas: valt in" through the editor when this song is open for editing.
+  setEntryWriter((id, edit) => {
+    if (cur?.kind !== 'band' || (cur.v || cur.id) !== id || src().readOnly) return false;
+    const next = edit(src().value);
+    if (next !== src().value) applySource(next);
+    return true;
   });
   // Aanvullen (AANVULLEN.md §5.2): the proposal for the whole song; a second tap leaves it.
   const fillBtn = fillButton();
@@ -6421,6 +6432,38 @@ export async function addGripToSong(id: number, g: Grip): Promise<(() => Promise
     if (!now.ok || !now.j.sheet || JSON.stringify(whole(now.j.sheet.chords)) !== JSON.stringify(mine)) return false;
     return !!await put(c => pick(c, g.n, prev, null), now.j.sheet);
   };
+}
+
+/**
+ * "Vervang in alle liedjes" (M46): a cue names a singer who is no longer in
+ * the band. Pick who sings it now (a singer of this song, a bandmate, or a
+ * role word), see how many songs change, then each changes as its own
+ * revision. The open song changes in the editor (its own undo and save), the
+ * rest on the server.
+ */
+async function renameCueEverywhere(name: string, anchor: HTMLElement) {
+  if (cur?.kind !== 'band' || bandLocked()) return;
+  const open = cur.id, people = memberNames().map(n => n.split(' ')[0]);
+  const pick = (to: string) => async () => {
+    const dry = await api<{ songs: number; lines: number }>('POST', '/api/songs/cuename', { from: name, to, dry: true, skip: open });
+    if (!dry.ok) { toast(uiText('cues.renameFailed'), 5000, 'sad'); return }
+    const here = renameCueName(src().value, name, to);
+    const total = dry.j.songs + (here.lines ? 1 : 0);
+    const ok = await modal({ title: uiText('cues.renameTitle', { from: name, to }), icon: 'users', note: esc(uiText('cues.renameNote', { n: String(total) })), ok: uiText('cues.renameOk') });
+    if (ok !== true) return;
+    if (here.lines && cur?.kind === 'band' && cur.id === open) applySource(here.text);
+    const r = dry.j.songs ? await api<{ songs: number }>('POST', '/api/songs/cuename', { from: name, to, skip: open }) : { ok: true, j: { songs: 0 } };
+    if (!r.ok) { toast(uiText('cues.renameFailed'), 5000, 'sad'); return }
+    toast(uiText('cues.renamed', { n: String(r.j.songs + (here.lines ? 1 : 0)) }), 4000, 'nod');
+  };
+  menu(anchor, [
+    { label: uiText('cues.renameWho', { name }) },
+    ...[...new Set(people)].map(p => ({ label: p, icon: 'user', run: pick(p) })),
+    '-',
+    { label: uiText('cues.lead'), run: pick('lead') },
+    { label: uiText('cues.second'), run: pick('2e stem') },
+    { label: uiText('cues.together'), run: pick('samen') },
+  ], uiText('cues.renameAll'));
 }
 
 /** Ask for my own sound for a band cue of a song (W80) and keep it. */
