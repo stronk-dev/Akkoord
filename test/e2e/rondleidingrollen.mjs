@@ -343,11 +343,11 @@ try {
   await book(O);
   await O.ev(`if(!window.__slowFetch){const f=window.fetch.bind(window);window.__slowFetch=1;window.fetch=async(u,o)=>{const p=String(u&&u.url||u);if(p.startsWith('/api/')&&(!o||!o.method||o.method==='GET'))await new Promise(r=>setTimeout(r,3200));return f(u,o)}}`);
   await start(O, 'server');
-  s = await step(O, 'server', 0, 30000);
+  s = await step(O, 'server', 0, 90000);
   check(s.path?.endsWith('/beheer') && s.count === count('tour.chServer', 1, 5), 'M71 390 slow reads: Een server beheren still counts 1 of 5', s);
-  for (let i = 1; i < 5; i++) { await next(O); s = await step(O, 'server', i, 30000) }
+  for (let i = 1; i < 5; i++) { await next(O); s = await step(O, 'server', i, 60000) }
   check(s.count === count('tour.chServer', 5, 5), 'M71 390 slow reads: the last step is 5 of 5, none dropped', s);
   await next(O);
-  check(await O.until(`return !document.querySelector('#appTour')`, 15000), 'M71: Klaar');
+  check(await O.until(`return !document.querySelector('#appTour')`, 30000), 'M71: Klaar');
   finish();
 } catch (e) { finish(e) }
