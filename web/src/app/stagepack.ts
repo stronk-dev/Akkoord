@@ -12,6 +12,7 @@ import { onBeat } from './metronome.ts';
 import { accentGroups } from '../music/beat.ts';
 import { icon } from './icons.ts';
 import { plan as mkPlan, clock, clockText, type Plan, type PlanIn } from './settimes.ts';
+import type { NextOwn } from './nextown.ts';
 
 export type PedalAction = 'page+' | 'page-' | 'section+' | 'section-' | 'song+' | 'song-' | 'auto' | 'loop' | 'slower';
 const pedalActions = (): [PedalAction, string][] => [
@@ -265,17 +266,29 @@ export function stagePackClose() {
 
 // ---------- volgende ----------
 
-export interface NextInfo { title: string; key: string; first: string; capo: number; tuning: string }
+export interface NextInfo { title: string; key: string; first: string; capo: number; tuning: string; own?: NextOwn }
+/** The reader's own line under the next song (M43): my part or that I sit out, my first sound, the bpm. */
+const OWN_CSS = '#stageNext .sn-own{display:block;margin:1px 0 0;overflow:hidden;text-overflow:ellipsis;font-weight:600}#stageNext .sn-own span{margin-left:0}#stageNext .sn-out{color:#a3381f}body:is([data-stagelight=dark],[data-stagelight=amber],[data-stagelight=red]) #stageNext .sn-out{color:inherit}';
+function ownLine(o: NextOwn) {
+  const bits = [
+    o.sitOut ? `<span class="sn-out">${esc(msg('stageNext.sitOut'))}</span>` : o.part ? `<span class="sn-part">${esc(msg('stageNext.you', { part: o.part }))}</span>` : '',
+    o.sound ? `<span class="sn-snd">${esc(msg(o.patch ? 'stageNext.soundOwn' : 'stageNext.sound', { sound: o.sound, patch: o.patch }))}</span>` : '',
+    o.bpm ? `<span class="sn-bpm">${o.bpm} bpm</span>` : '',
+  ].filter(Boolean);
+  return bits.length ? `<span class="sn-own">${bits.join(' · ')}</span>` : '';
+}
 /** The card with the next song; null hides it. */
 export function nextCard(n: NextInfo | null) {
   const el = document.getElementById('stageNext');
   if (!el) return;
   el.hidden = !n;
   if (!n) { el.innerHTML = ''; return }
+  if (!document.getElementById('stageNextCss')) document.head.append(Object.assign(document.createElement('style'), { id: 'stageNextCss', textContent: OWN_CSS }));
   el.innerHTML = `<span class="sn-k">${msg('tour.next')}</span> <b class="sn-t">${esc(n.title || msg('songs.untitled'))}</b>` +
     (n.key ? ` <span class="sn-key" data-tip="${esc(msg('chart.key'))}">${esc(n.key)}</span>` : '') +
     (n.first ? ` <span class="sn-first">${msg('chart.starts')} <b>${esc(n.first)}</b></span>` : '') +
-    (n.capo ? ` <span>capo ${n.capo}</span>` : '') + (n.tuning ? ` <span class="sn-tun">${esc(n.tuning)}</span>` : '');
+    (n.capo ? ` <span>capo ${n.capo}</span>` : '') + (n.tuning ? ` <span class="sn-tun">${esc(n.tuning)}</span>` : '') +
+    (n.own ? ownLine(n.own) : '');
 }
 
 // ---------- set clock ----------

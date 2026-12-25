@@ -2975,3 +2975,9 @@ web/src/app/today.ts                     oneset
 web/src/app/planner.ts                   oneset
 web/src/app/setlists.ts                  oneset
 web/src/app/choose.ts                    oneset
+# Podium: the request from search and the reader's own Volgende line (M43).
+test/e2e/podiumverzoek.mjs               SELF
+web/src/app/nextown.ts                   podiumverzoek
+web/src/app/stagepack.ts                 podiumverzoek
+web/src/app/songs.ts                     podiumverzoek
+web/src/app/ownsounds.ts                 podiumverzoek
