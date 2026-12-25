@@ -3,6 +3,7 @@ package server
 import (
 	"io"
 	"net/http"
+	"net/http/cookiejar"
 	"regexp"
 	"slices"
 	"strings"
@@ -39,9 +40,22 @@ func TestPersonalBriefLyricsTick(t *testing.T) {
 	person := func(member int64, name, role string, lyrics bool) map[string]any {
 		return map[string]any{"person": map[string]any{"member": member, "name": name, "role": role, "lyrics": lyrics}}
 	}
+	// Signed out, in a browser, as the person reads it: a ticked link's text
+	// shows once they tap Songtekst tonen (W91, brieftext_test.go).
 	get := func(p string) (int, string) {
 		t.Helper()
-		res, err := http.Get(ts.URL + p) // signed out
+		jar, _ := cookiejar.New(nil)
+		c := &http.Client{Jar: jar}
+		if strings.HasPrefix(p, "/optreden/") {
+			req, _ := http.NewRequest("POST", ts.URL+p+"/tekst", nil)
+			req.Header.Set("User-Agent", browserUA)
+			if res, err := c.Do(req); err == nil {
+				res.Body.Close()
+			}
+		}
+		req, _ := http.NewRequest("GET", ts.URL+p, nil)
+		req.Header.Set("User-Agent", browserUA)
+		res, err := c.Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}

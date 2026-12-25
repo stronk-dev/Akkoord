@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/netip"
+	"strings"
 	"sync"
 	"time"
 
@@ -174,6 +175,10 @@ func (a *attempts) limit(next http.HandlerFunc) http.HandlerFunc {
 		}
 		if a.total >= global || a.byIP[ip] >= perIP {
 			a.mu.Unlock()
+			if !strings.HasPrefix(r.URL.Path, "/api/") { // a person on a link page gets the busy page (W92)
+				busyPage(w, r, secondsLeft(time.Now()))
+				return
+			}
 			w.Header().Set("Retry-After", "60")
 			writeErr(w, 429, "try again later")
 			return

@@ -25,8 +25,14 @@ func (s *server) publicCardRoutes(mux *http.ServeMux, lim *rateLimit) {
 		}
 		http.Redirect(w, r, "/muzikant/"+slug, http.StatusFound)
 	})
-	for _, suffix := range []string{"", "/photo", "/feed.rss", "/bericht/{pid}", "/r/{rid}", "/r/{rid}/audio", "/r/{rid}/download", "/r/{rid}/cover", "/r/{rid}/og.jpg", "/r/{rid}/embed"} {
+	for _, suffix := range []string{"", "/feed.rss", "/bericht/{pid}", "/r/{rid}", "/r/{rid}/og.jpg", "/r/{rid}/embed"} {
 		mux.HandleFunc("GET /muzikant/{slug}"+suffix, lim.wrap(s.pubMusician))
+	}
+	for _, suffix := range []string{"/photo", "/r/{rid}/cover"} { // images a page embeds (W89)
+		mux.HandleFunc("GET /muzikant/{slug}"+suffix, lim.image(s.pubMusician))
+	}
+	for _, suffix := range []string{"/r/{rid}/audio", "/r/{rid}/download"} { // audio and its ranges (W92)
+		mux.HandleFunc("GET /muzikant/{slug}"+suffix, lim.media(s.pubMusician))
 	}
 	mux.HandleFunc("POST /muzikant/{slug}/vraag", lim.wrap(s.postMusicianQuestion)) // Vraag deze muzikant (musicianquestion.go)
 }

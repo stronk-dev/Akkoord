@@ -183,6 +183,7 @@ type personalView struct {
 	Reading                        briefReading    // how their part reads the sheet (W81)
 	Folded                         bool            // some lane of another part is folded
 	Lyrics                         bool            // a lid ticked Met echte tekst for this link (W85)
+	Gate                           bool            // ticked, not yet opened on this device: scat and Songtekst tonen (W91)
 	Varies                         bool            // their part differs per song (W86)
 }
 
@@ -361,6 +362,7 @@ a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 
 .said.yes b{color:#1d7a46}.said.no b{color:#b0341f}
 .btn{min-height:44px;padding:0 16px;border:1px solid #d8d2ca;border-radius:8px;background:#fff;color:#141210;font:650 15px Inter,system-ui,sans-serif;cursor:pointer}
 .btn.pri{background:#141210;border-color:#141210;color:#fff}
+.gate{background:#f6f3ef;border-radius:10px;padding:10px 12px;margin:10px 0}.gate p{margin:0 0 8px}
 ` + changedCSS + langCSS + `</style></head><body>`)
 	sb.WriteString(`<h1>` + e(what) + ` · ` + e(v.Band) + `</h1><p class="sub">` + e(v.Day))
 	if v.Place != "" {
@@ -495,7 +497,11 @@ a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 
 		if v.Lyrics {
 			note = "pub.g.lyricsNote"
 		}
-		sb.WriteString(`</ol><p class="meta">` + e(t.T(note)) + `</p>`)
+		if v.Gate { // the text loads only once the person taps (W91, brieftext.go)
+			sb.WriteString(`</ol><form class="gate" id="tekst" method="post" action="` + e(base+"/tekst") + `"><p>` + e(t.T("pub.g.lyricsGate")) + `</p><button class="btn pri">` + e(t.T("pub.g.lyricsShow")) + `</button></form>`)
+		} else {
+			sb.WriteString(`</ol><p class="meta">` + e(t.T(note)) + `</p>`)
+		}
 		if v.Reading.Ask {
 			sb.WriteString(`<p class="meta concert">` + e(t.T("pub.g.concert")) + `</p>`)
 		}
@@ -549,7 +555,7 @@ a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 
 		}
 	}
 	foot := "pub.g.footPersonal"
-	if v.Lyrics {
+	if v.Lyrics || v.Gate {
 		foot = "pub.g.footPersonalLyrics"
 	}
 	sb.WriteString(`<p class="foot">` + e(t.T(foot, "until", v.Until)) + `</p>` + langSwitchHTML(t, r) + `</body></html>`)

@@ -387,6 +387,10 @@ if(chat){
   async function readChat(){
     try{
       const response=await fetch(endpoint+'/chat',{cache:'no-store',signal});
+      if(response.status===429){ // busy (W92): keep the lines, wait as the server asks
+        poll=window.setTimeout(readChat,Math.min(60,Number(response.headers.get('Retry-After'))||10)*1000+Math.random()*3000);
+        return;
+      }
       if(response.status===403||response.status===404){
         log.replaceChildren();chat!.hidden=true;
         return;
