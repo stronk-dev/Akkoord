@@ -85,7 +85,9 @@ export const updateCSS=`
 .upCols .upWho label{display:grid;gap:4px;flex:1 1 160px;min-width:0}
 .upCols .upWho select{min-height:44px;font-size:16px;max-width:100%}
 .upCols .upWho details summary{min-height:44px;padding:10px 0;font-weight:400}
-.upCols .upSetup ol{margin:0;padding-inline-start:20px;display:grid;gap:6px}
+.upCols .upSetup ol{margin:0;padding-inline-start:22px;list-style:decimal}
+.upCols .upSetup li{display:list-item;border:0;padding:0}
+.upCols .upSetup li+li{margin-top:6px}
 .upCols .upSetup code{overflow-wrap:anywhere}
 `;
 
