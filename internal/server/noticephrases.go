@@ -382,6 +382,12 @@ var noticePhrases = map[string][4]string{
 		"Nicht alle anderswo gespeicherten Originale sind im Backup",
 		"Les originaux gardés ailleurs ne sont pas tous dans la sauvegarde",
 	},
+	"backup_one_disk": {
+		"De back-up staat op dezelfde schijf als de database: kies een tweede schijf",
+		"The backup is on the same disk as the database. Pick a second disk.",
+		"Das Backup liegt auf derselben Festplatte wie die Datenbank. Wähle eine zweite Festplatte.",
+		"La sauvegarde est sur le même disque que la base de données. Choisis un second disque.",
+	},
 	"mailDown": {
 		"De mailserver weigert: mail van Akkoord komt niet aan",
 		"The mail relay refuses. Mail from Akkoord isn’t arriving.",

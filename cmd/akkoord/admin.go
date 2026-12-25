@@ -64,7 +64,7 @@ Switches (never sign-in, passkeys, passwords or reclaim):
                                 off: they answer 404 and bands cannot mark events Openbaar
   set frameworks on|off         pause or resume the configured video connector
   set public_discover on|off    public own-work releases at /luisteren and its RSS feed (default off)
-  set mail on|off               e-mail through the configured relay (Beheer → Server → E-mail);
+  set mail on|off               e-mail through the configured relay (Beheer → Inrichten → E-mail);
                                 off: nothing is sent and recovery by e-mail stops; addresses stay
   set version_check on|off      once a day ask api.github.com for the newest release tag and tell
                                 the admins of a newer one; nothing else is sent (default off)

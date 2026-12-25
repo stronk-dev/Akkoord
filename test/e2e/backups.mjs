@@ -187,10 +187,32 @@ try {
     check(await p.ev(`const c=document.querySelector('${card}');return c.scrollWidth<=c.clientWidth+1`), `the kept sheet fits at ${w}px`);
     if (process.env.E2E_SHOTS) { await p.ev(`document.querySelector('${rec}').scrollIntoView({block:'center'})`); await sleep(150); await p.shot(`${process.env.E2E_SHOTS}/backups-recovery-kept-${w}.png`) }
   }
+  // R2-6 ("Telt als 'Deels'"): the job's folder may sit on the database's
+  // own disk; then the backup counts for half: Basis says Deels with one
+  // step to a second disk, Overzicht lists it, hand-over still accepts it.
+  await p.go('/beheer?tab=bewaken&focus=admBackup');
+  const oneDisk = await p.until(`return !!document.querySelector('${card} [data-folder-path]')`, 15000) && await p.ev(`return !!document.querySelector('${card} [data-folder-same-disk]')`);
+  const basisKept = oneDisk
+    ? `const i=document.querySelector('${basisItem}');return i?.dataset.on==='false'&&!!i.querySelector('[data-partial]')&&i.textContent.includes('dezelfde schijf als de database')&&i.querySelector('[data-item-action]')?.textContent.includes('Tweede schijf kiezen')`
+    : `return document.querySelector('${basisItem}')?.dataset.on==='true'`;
   await p.go('/beheer');
-  check(await p.until(`return document.querySelector('${basisItem}')?.dataset.on==='true'`, 15000), 'Basis counts the folder as the backup once the sheet is kept',
+  check(await p.until(basisKept, 15000), oneDisk ? 'Basis: the folder on the database disk counts as Deels and asks for a second disk' : 'Basis counts the folder as the backup once the sheet is kept',
     await p.ev(`return document.querySelector('${basisItem}')?.textContent`));
-  check(await p.ev(`return !document.querySelector('#admAttention [data-attn^=backup]')`), 'no backup point in the attention list');
+  if (oneDisk) {
+    check(await p.ev(`return document.querySelector('#admSetup [data-journey=basis]')?.dataset.state==='deels'||document.querySelector('#admSetup [data-journey=basis]')?.textContent.includes('Deels')`), 'the Basis card reads Deels, not Aan',
+      await p.ev(`return document.querySelector('#admSetup [data-journey=basis]')?.outerHTML.slice(0,400)`));
+    check(await p.until(`return !!document.querySelector('#admAttention [data-attn=backup_one_disk]')`, 10000) && await p.ev(`return [...document.querySelectorAll('#admAttention [data-attn^=backup]')].every(a=>a.dataset.attn==='backup_one_disk')`), 'Overzicht lists the one disk, and nothing else about the backup');
+    check(await p.ev(`return (await (await fetch('/api/admin/health')).json()).backup?.one_disk===true`), 'the health answer says one_disk');
+    for (const dark of [false, true]) for (const [w, h] of [[390, 844], [1440, 900]]) {
+      await p.size(w, h);
+      await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] });
+      await sleep(250);
+      check(await p.ev(`const i=document.querySelector('${basisItem}');i.scrollIntoView({block:'center'});const r=i.getBoundingClientRect();return r.right<=innerWidth+1`), `the Deels item fits at ${w}px${dark ? ' dark' : ''}`);
+      if (process.env.E2E_SHOTS) await p.shot(`${process.env.E2E_SHOTS}/backups-basis-onedisk-${w}${dark ? '-dark' : ''}.png`);
+    }
+    await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+    await p.size(1440, 900);
+  } else check(await p.ev(`return !document.querySelector('#admAttention [data-attn^=backup]')`), 'no backup point in the attention list');
   // Hersteltest on the folder.
   await p.go('/beheer?tab=bewaken&focus=admBackup');
   await p.until(`return !!document.querySelector('${card} [data-folder-check-run]')`, 15000);
@@ -251,7 +273,7 @@ try {
   await p.click(`${card} [data-folder-check-run]`);
   check(await p.until(`return document.querySelector('${card} [data-folder-check]')?.textContent.startsWith('Gelukt')`, 30000), 'the snapshot whole again: the Hersteltest passes');
   await p.go('/beheer');
-  check(await p.until(`return document.querySelector('${basisItem}')?.dataset.on==='true'&&!document.querySelector('#admAttention [data-attn=backup_check]')`, 15000), 'Basis in order again, no attention point');
+  check(await p.until(`${basisKept.replace(/^return /, 'return (').replace(/;return /, ';return (')})&&!document.querySelector('#admAttention [data-attn=backup_check]')`, 15000), 'Basis in order again (Deels on one disk), no attention point');
   check(await p.until(`const n=await (await fetch('/api/notices')).json();return !n.some(x=>x.kind==='scene-server'&&x.what==='backup_check'&&!x.read)`, 20000), 'the notice reads as done');
   // The USB disk is not mounted: the mount point is an empty folder.
   const away = usb + '-away';

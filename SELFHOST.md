@@ -571,14 +571,14 @@ the dataset downloads. A blocked service affects only the workflows that use it.
 | Purpose | Possible HTTPS destinations (port 443) |
 | --- | --- |
 | catalogue | `ftp.musicbrainz.org` `huggingface.co` `cas-bridge.xethub.hf.co` `us.aws.cdn.hf.co` `zenodo.org` |
-| lookup | `musicbrainz.org` `coverartarchive.org` `api.deezer.com` `itunes.apple.com` `accounts.spotify.com` `api.spotify.com` `www.googleapis.com` `www.youtube.com` |
+| lookup | `musicbrainz.org` `coverartarchive.org` `archive.org` `api.deezer.com` `itunes.apple.com` `accounts.spotify.com` `api.spotify.com` `www.googleapis.com` `www.youtube.com` `*.archive.org` |
 | updates | `api.github.com` (only with the optional version check on) |
 | push | `fcm.googleapis.com` `updates.push.services.mozilla.com` `web.push.apple.com` `push.services.mozilla.com` `*.push.services.mozilla.com` `*.push.apple.com` `*.notify.windows.com` |
 
 A cover lookup at `coverartarchive.org` follows its redirect to `archive.org` and then to one
 Internet Archive file server (`ia…` or `dn…` under `archive.org`) for that release's thumbnail;
-no other redirect is followed. Allow `archive.org` and `*.archive.org` for covers; Verbinding
-testen does not probe them.
+no other redirect is followed. Verbinding testen probes `archive.org`; the file servers under
+`*.archive.org` change per release and are not probed.
 
 An operator can also configure a private storage service, machine listeners, a mail relay and
 the video API. Those addresses belong to the installation. Browser requests such as LRCLIB

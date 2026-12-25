@@ -96,7 +96,7 @@ func OpsPath(what, label string, count int) string {
 		return "/beheer?tab=machines&focus=admMachSummary"
 	case "version":
 		return "/beheer?tab=bewaken&focus=admVersionCheck"
-	case "backup_check", "backup_away":
+	case "backup_check", "backup_away", "backup_one_disk":
 		return "/beheer?tab=bewaken&focus=admBackup"
 	case "mail":
 		return "/beheer?tab=inrichten&focus=admMailBox"

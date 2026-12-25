@@ -575,6 +575,11 @@ type backupTruth struct {
 	// OriginalsAway: the last run could not read every original whose only
 	// copy is on another machine, in S3 or at Frameworks.
 	OriginalsAway bool
+	// OneDisk: the only copy is a folder on the database's own disk (band
+	// leader's decision, 25 Dec 2026, "Telt als 'Deels'"): it counts, so
+	// hand-over and stopping accept it, but Basis says Deels and the bell
+	// asks once for a second disk.
+	OneDisk bool
 }
 
 // checkGrace: a target with backups older than this and no Hersteltest yet
@@ -668,6 +673,7 @@ func (s *server) backupSources(ctx context.Context) backupTruth {
 			}
 		}
 		out.Machine = strings.Join(names, ", ")
+		out.OneDisk = len(targets) == 1 && targets[0].Kind == kindFolder && targets[0].SameDisk
 		if out.At == 0 {
 			out.Missing, out.Stale = true, true
 		} else {
@@ -713,6 +719,9 @@ func (s *server) backupHealth(ctx context.Context) map[string]any {
 		}
 		if b.OriginalsAway {
 			out["originals_away"] = true
+		}
+		if b.OneDisk {
+			out["one_disk"] = true
 		}
 	} else if b.Configured {
 		out["stale"] = b.Stale
