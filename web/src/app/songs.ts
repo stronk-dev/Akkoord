@@ -1,4 +1,5 @@
 import { DESK, NARROW, PHONE, isWide } from './widths.ts';
+import { failGate } from './failgate.ts';
 import { editShapesHint } from './settingsui.ts';
 import { bandReadonly, bandWritable } from './bandgate.ts';
 import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
@@ -208,6 +209,11 @@ let band: Info[] = [];
 let cur: Cur | null = null;
 let saved = '', dirty = false, saving: Promise<void> | null = null, opening = 0;
 let conflict: Doc | null = null;
+/** ROB-6: the open song is gone (deleted by a bandmate, or no longer yours to edit) while you
+ *  edited it. Saving stops; the note offers to keep the text. Your draft stays on the device. */
+let gone: { id: number; denied: boolean } | null = null;
+/** Who deleted a song, from the live stream (song id → name): the note can say who. */
+const deletedBy = new Map<number, string>();
 let laneConflict: LaneMerge | null = null;
 // An old revision shown read-only (Geschiedenis); chords: its grips, null when unknown.
 // trying: the Proberen bar is up (Terug / Terugzetten voor de band), the old grips on the sheet.
@@ -2138,7 +2144,7 @@ async function loadSelectedSong(seq: number, id: number, push: boolean, v?: numb
   mine = my; clearTimeout(mineT);
   sheet = r.j.sheet ? { id: r.j.sheet.id, rev: r.j.sheet.rev, chords: r.j.sheet.chords } : { id: null, rev: 0, chords: [] };
   if (!v) { const i = band.findIndex(b => b.id === id); if (i >= 0) band[i] = r.j; else band.push(r.j) }
-  conflict = null; closeConflict();
+  conflict = null; closeConflict(); hideGoneNote();
   savedAt=r.j.updated_at; setText(r.j.body);
   caretHome();
   const url = `/liedjes/${id}${v ? `?versie=${v}` : ''}`;
@@ -2181,7 +2187,7 @@ function openLocal(lid: string, push = true) {
   cur = { kind: 'local', lid };
   mine = { semis: 0, capo: null }; clearTimeout(mineT);
   sheet = { id: null, rev: 0, chords: s.grips ?? [] };
-  conflict = null; closeConflict();
+  conflict = null; closeConflict(); hideGoneNote();
   setText(s.body);
   caretHome();
   if (push) history.pushState(null, '', '/liedjes');
@@ -2252,6 +2258,7 @@ async function save(opts: { rebased?: boolean; label?: string; sheet?: { id: num
   clearTimeout(saveT);
   if (saving) return saving;
   if (!cur || !dirty || conflict || viewing || trying) return;
+  if (gone && cur.kind === 'band' && gone.id === docId(cur)) return; // ROB-6: nothing to save to; the note offers the way out
   if (bandLocked()) return; // read-only band: the server refuses it, no retry loop (S47)
   const body = src().value;
   if (cur.kind === 'local') {
@@ -2298,7 +2305,63 @@ async function save(opts: { rebased?: boolean; label?: string; sheet?: { id: num
     if(cur===c&&!dirty&&!conflict)toast(`${uiText('uiLiedjes.samengevoegdMetDeWijzigingVan')} ${current.updated_by||uiText('uiOpnames.eenBandlid')}.`);
   }
   else if (r.status === 401) {saveFailed=true; status(uiText('uiLiedjes.nietMeerAangemeldJeTekst'), true)}
+  else if (r.status === 404 || r.status === 410 || r.status === 403) { saveFailed=true; showGoneNote(c, r.status === 403) }
+  else if (r.status === 400 || r.status === 413) { saveFailed=true; status(tr('songs.saveRefused', { error: (r.j as any)?.error || r.status }), true); mascot('shake') }
   else { saveFailed=true; status(stored ? uiText('uiLiedjes.offlineJeTekstStaatVeilig') : uiText('uiLiedjes.opslaanMisluktHoudDezePagina'), true); mascot('shake'); saveT = window.setTimeout(() => { if (cur === c) void save() }, 5000) }
+}
+
+/** ROB-6: the open song is gone (deleted, or no longer yours to edit) while you edited it.
+ *  Saving stops and the note says so plainly, with who deleted it when the live stream told
+ *  this page, and two ways to keep the text. The draft stays on the device until one is chosen
+ *  (and flushDrafts keeps it as a song on this device if none is). */
+function showGoneNote(c: Extract<Cur, { kind: 'band' }>, denied: boolean) {
+  if (cur !== c) return;
+  clearTimeout(saveT);
+  checkpoint();
+  gone = { id: docId(c), denied };
+  const by = deletedBy.get(docId(c)) ?? deletedBy.get(c.id);
+  const n = $('goneNote');
+  n.innerHTML = `<p>${esc(denied ? tr('songs.goneDenied') : by ? tr('songs.goneBy', { name: by }) : tr('songs.goneUnknown'))}</p>
+    <div class="row"><button class="sm pri" data-gone="new">${esc(tr('songs.goneAsNew'))}</button><button class="sm" data-gone="device">${esc(tr('songs.goneDevice'))}</button><button class="sm" data-gone="copy">${esc(tr('songs.goneCopy'))}</button></div>`;
+  n.hidden = false;
+  status(tr('songs.goneStatus'), true); mascot('shake');
+}
+function hideGoneNote() {
+  gone = null;
+  const n = document.getElementById('goneNote');
+  if (n && !n.hidden) { n.hidden = true; n.innerHTML = '' }
+}
+async function goneAction(what: string, b: HTMLButtonElement) {
+  if (!gone || cur?.kind !== 'band') return;
+  const c = cur, was = gone.id, body = src().value, key = LS_DRAFT() + was;
+  if (what === 'copy') {
+    try { await navigator.clipboard.writeText(body); toast(tr('songs.goneCopied'), 3000, 'nod') }
+    catch { src().focus(); src().select(); toast(tr('songs.goneCopyHand'), 5000) }
+    return;
+  }
+  if (what === 'device') {
+    const lid = uid();
+    local.unshift({ lid, body, t: Date.now(), grips: sheet.chords });
+    if (!saveLocal()) { local.shift(); toast(uiText('uiLiedjes.lokaleOpslagVolKopieerEerst'), 6000, 'shake'); return }
+    removeStored(key); band = band.filter(x => x.id !== c.id);
+    dirty = false; hideGoneNote(); openLocal(lid, false); history.replaceState(null, '', '/liedjes');
+    toast(tr('songs.goneKeptDevice'), 4000, 'nod');
+    return;
+  }
+  b.disabled = true;
+  const r = await api<Doc>('POST', '/api/songs', { body });
+  b.disabled = false;
+  if (cur !== c) return;
+  if (!r.ok) { toast(uiText('firstday.failedAction'), 5000, 'shake'); return }
+  removeStored(key);
+  band = band.filter(x => x.id !== c.id); band.push(r.j);
+  cur = { kind: 'band', id: r.j.id, rev: r.j.rev };
+  saved = body; savedAt = r.j.updated_at; dirty = src().value !== body;
+  sheet = r.j.sheet ? { id: r.j.sheet.id, rev: r.j.sheet.rev, chords: r.j.sheet.chords } : { id: null, rev: 0, chords: sheet.chords };
+  hideGoneNote();
+  history.replaceState(null, '', `/liedjes/${r.j.id}`);
+  status(tr('songs.goneSavedNew')); toast(tr('songs.goneSavedNew'), 4000, 'nod'); drawList();
+  if (dirty) queueSave();
 }
 
 let creating = false;
@@ -4341,6 +4404,7 @@ function swapLine(c: { key?: string; tempo?: number }) {
 }
 // The evening's Achter de hand songs of the set on stage (W74), read once per revision.
 let reserveFor = '', reserveIds: number[] = [], bandAsked = false;
+const swapFailed = failGate();
 function drawSwap(list = false) {
   const sec = swapSection(), n = swapNext(), src = stageSrc;
   const lead = !!(queue && src && samenRole() !== 'follow' && !$('stage').hidden);
@@ -4348,7 +4412,8 @@ function drawSwap(list = false) {
     const at = reserveFor = `${src.id}:${src.rev}`;
     void import('./setlists.ts').then(m => m.stageReserve(src.id, src.rev)).then(ids => { if (reserveFor === at) { reserveIds = ids; drawSwap(true) } }, () => {});
   }
-  if (!band.length && lead && !bandAsked) { bandAsked = true; void loadBandSongs().then(() => { bandAsked = false; if (band.length) drawSwap(true) }) }
+  // ROB-0: a failed list read waits a while, so each keystroke in the search does not ask again.
+  if (!band.length && lead && !bandAsked && swapFailed.mayTry('band')) { bandAsked = true; void loadBandSongs().then(() => { bandAsked = false; if (band.length) { swapFailed.ok('band'); drawSwap(true) } else swapFailed.fail('band') }) }
   const onSet = new Set((queue ?? []).flatMap(e => e.kind === 'song' && e.id ? [e.id] : []));
   const cands = band.filter(b => !b.version_of).map(b => ({ id: b.id, title: b.title || tr('songs.untitled'), artist: b.artist, key: b.key, tempo: b.tempo || undefined, status: b.status }));
   const keep = new Set(reserveIds.filter(id => !onSet.has(id)));
@@ -5926,6 +5991,10 @@ function bind() {
     cur.rev = theirs.rev; savedAt=theirs.updated_at; setText(theirs.body);
     status(uiText('uiLiedjes.hunVersieGeladenJouwVersie')); drawList();
   };
+  $('goneNote').addEventListener('click', e => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-gone]');
+    if (b) void goneAction(b.dataset.gone!, b);
+  });
   $('histNote').addEventListener('click', async e => {
     const h = (e.target as HTMLElement).closest<HTMLElement>('[data-h]')?.dataset.h;
     if (h === 'back') leaveViewing();
@@ -6154,7 +6223,7 @@ function bind() {
   let identity = '';
   on('me', () => {
     if (identity && identity !== owner() && cur?.kind === 'band') {
-      ++opening; switchingSheet(false); clearTimeout(saveT); conflict = null; cur = null; sheet = { id: null, rev: 0, chords: [] };
+      ++opening; switchingSheet(false); clearTimeout(saveT); conflict = null; hideGoneNote(); cur = null; sheet = { id: null, rev: 0, chords: [] };
       document.querySelector<HTMLDialogElement>('#edData')?.close();
       document.querySelector<HTMLDialogElement>('#stageFix')?.close();
       fixedKey=''; previewCaret=null;
@@ -6165,6 +6234,13 @@ function bind() {
   addEventListener('online', () => { save(); void replayGrips(); flushDrafts(); void jobsOnline() });
   let wasDown = false;
   onOfflineChange(() => { const down = netDown(); if (wasDown && !down) void jobsOnline(); else if (trying?.job) drawJob(); wasDown = down });
+  onLive(e => {
+    if (e.type !== 'changed' || e.topic !== 'songs' || !e.deleted) return;
+    const id = +(e.path?.match(/\/songs\/(\d+)$/)?.[1] ?? 0);
+    if (!id) return;
+    if (e.by) deletedBy.set(id, e.by);
+    if (cur?.kind === 'band' && docId(cur) === id && dirty && e.client !== clientId) { clearTimeout(saveT); saveFailed = true; showGoneNote(cur, false) }
+  });
   onLive(e => { if (e.type === 'changed' && (e.topic === 'songs' || e.topic === 'sheets')) poll() });
   onLive(e => { if (e.type === 'changed' && e.topic === 'songs' && !$('stage').hidden && curEntry()) void entryNews(e.path) });
 }
@@ -6188,6 +6264,16 @@ async function flushDrafts() {
       const j = band.findIndex(s => s.id === id); if (j >= 0) band[j] = r.j;
       toast(uiText('copy.offlineSent', {title: r.j.title || uiText('setlist.song')}));
     } else if (r.status === 409) toast(uiText('uiLiedjes.eenOfflineWijzigingBotstMet'), 7000, 'shake');
+    else if (r.status === 404 || r.status === 410 || r.status === 403) {
+      // ROB-6: the song is gone (or no longer yours): the edit can never land. Keep it as a
+      // song on this device, then drop the draft, so it is neither lost nor retried forever.
+      if (prefix !== LS_DRAFT()) return;
+      local.unshift({ lid: uid(), body: d.body, t: Date.now(), grips: d.sheet?.chords ?? [] });
+      if (!saveLocal()) { local.shift(); continue }
+      removeStored(k); i--;
+      const by = deletedBy.get(id);
+      toast(tr(by ? 'songs.goneFlushedBy' : 'songs.goneFlushed', { title: parseSong(d.body).title || uiText('setlist.song'), name: by ?? '' }), 8000, 'shake');
+    }
   }
   await flushGrips();
   drawList();

@@ -492,6 +492,14 @@ func (s *Store) CreatePotEntry(ctx context.Context, m Member, e PotEntry) (PotEn
 }
 
 func (s *Store) createPotEntry(ctx context.Context, m Member, e PotEntry, shared int64) (PotEntry, error) {
+	return s.createPotEntryThen(ctx, m, e, shared, nil)
+}
+
+// createPotEntryThen creates the entry and runs then in the same transaction
+// (ROB-3): accepting a shared cost or a gage books the entry and flips the
+// proposal together, so neither a dropped connection nor a retry leaves money
+// booked on a proposal that still asks, or books it twice.
+func (s *Store) createPotEntryThen(ctx context.Context, m Member, e PotEntry, shared int64, then func(*sql.Tx, int64) error) (PotEntry, error) {
 	ws := m.Workspace.ID
 	sortShares(e.Shares)
 	if err := s.checkPotRefs(ctx, s.DB, ws, e); err != nil {
@@ -521,6 +529,11 @@ func (s *Store) createPotEntry(ctx context.Context, m Member, e PotEntry, shared
 	}
 	if err := writeShares(ctx, tx, id, e.Shares); err != nil {
 		return PotEntry{}, err
+	}
+	if then != nil {
+		if err := then(tx, id); err != nil {
+			return PotEntry{}, err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return PotEntry{}, err

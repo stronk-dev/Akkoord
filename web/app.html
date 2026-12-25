@@ -860,6 +860,7 @@ textarea#src:focus-visible{outline:none}
 /* The co-edit note floats over the top of the strip (absolute at its static place): it takes no space,
    so showing or hiding it never changes the sheet's size (which would lay the stage's pages out again). */
 .note.coedit{position:absolute;z-index:6;margin:6px 12px 0;max-width:min(560px,calc(100vw - 24px));border:1px solid var(--acc);border-radius:10px;box-shadow:0 4px 14px rgba(0,0,0,.25);pointer-events:none}
+.note.gonenote{border:1px solid var(--acc);border-radius:10px;margin:6px 12px;color:var(--ink)}.note.gonenote p{margin:0 0 8px}.note.gonenote .row{display:flex;flex-wrap:wrap;gap:8px}
 .note.coedit:not([hidden]){display:flex;gap:8px;align-items:center}.note.coedit .ic{flex:none;width:16px;height:16px;color:var(--acc)}
 /* J11 §5: a band change waits while the song is played; a quiet line, never a jump. */
 #songNews:not([hidden]){display:flex;gap:6px;align-items:center;flex-wrap:wrap;color:var(--sup)}
@@ -2856,6 +2857,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
       <div class="trybar" id="tryBar" role="region" aria-label="Proberen" hidden data-i18n-label="sheetUI.try"><button id="tryBack" data-i18n="login.back"><span data-ic="back"></span> Terug</button><span id="tryT" role="status"></span><button id="tryPropose" class="sm" hidden data-i18n="try.propose">Als voorstel aan de band</button><button id="tryApply" class="pri" data-i18n="songs.tryApplyBand">Toepassen voor de band</button></div>
       <div class="note" id="mineNote" hidden></div>
       <div class="note coedit" id="coEdit" role="status" hidden></div>
+      <div class="note gonenote" id="goneNote" role="alert" hidden></div>
       <div class="kzbox" id="sKiezen" hidden></div>
       <div id="strip" aria-label="Grepen in dit liedje" data-tip="Alle grepen in dit liedje. Kies er een om een andere greep te nemen; onder Bewerken → Greeptabel zie je ook de afwijkingen per sectie." data-i18n-tip="sheetUI.shapeStripTip" data-i18n-label="sheetUI.shapeStrip"></div>
       <div class="sbody">

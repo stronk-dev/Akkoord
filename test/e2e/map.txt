@@ -2960,3 +2960,9 @@ internal/db/migrations/0275_brief_lyrics.sql brief invaller
 # W83: the public copy of recordings (every outward audio route)
 internal/server/pubcopy.go       publicrelease signedout buiten profile recordings muzikantpagina release lesbrief
 internal/server/takefiles.go     recordings bestanden jobs backups ownrec
+# ROB-0/ROB-6 (W97): loads that fail are not asked again in a loop; a deleted song while editing
+web/src/app/failgate.ts         fetchloop editview offlinenext
+web/src/app/remarkmarks.ts      fetchloop
+web/src/app/songs.ts            fetchloop
+web/src/app/setlists.ts         fetchloop
+web/src/app/recpeaks.ts         fetchloop
