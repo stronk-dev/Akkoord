@@ -1,5 +1,51 @@
 [
   {
+    "id": "2026-12-25-achter-de-hand-op-papier",
+    "date": "2026-12-25",
+    "title": "Achter de hand op papier en in het briefje",
+    "items": [
+      "Druk je een set af, dan staat onder de volgorde wat jullie achter de hand hebben: per nummer de toonsoort, het tempo en de duur. Het telt niet mee in de speelduur.",
+      "In het afdrukvenster kies je bij Achter de hand: Uit, Lijst of Met bladen. Met bladen komen de bladen van die nummers achterin, na de set. Je keuze blijft bewaard, en wie je voor een bandlid afdrukt, krijgt de keuze van dat bandlid.",
+      "Een persoonlijk briefje voor een invaller noemt de nummers achter de hand na de set, elk met akkoorden en opbouw. Onder de set staat een regel die erheen springt.",
+      "Het briefje voor de zaal blijft zonder: dat is alleen voor wie speelt."
+    ]
+  },
+  {
+    "id": "2026-12-25-klaar-na-repetities",
+    "date": "2026-12-25",
+    "title": "Klaar na een paar repetities",
+    "items": [
+      "Speelden jullie een liedje op drie repetities, dan staat het vanzelf op Klaar, ook zonder optreden. Een repetitie telt als het nummer in Gespeeld staat of op het programma is afgevinkt.",
+      "Het statusmenu zegt hoe vaak: 3× gespeeld op repetities, met de laatste keer erbij.",
+      "Drie is de standaard. Een lid kiest in het statusmenu een ander aantal voor de hele band, of alleen na een optreden.",
+      "Zet je een status met de hand, dan blijft die staan zoals altijd."
+    ]
+  },
+  {
+    "id": "2026-12-25-programma-telt-mee",
+    "date": "2026-12-25",
+    "title": "Het programma van een repetitie telt mee",
+    "items": [
+      "Heeft een repetitie geen set, dan tellen de liedjes op het programma als de liedjes van die avond. Zo'n liedje staat vanzelf op Instuderen, en het statusmenu zegt: op het programma van die dag.",
+      "Op de pagina van de repetitie leidt Oefenen naar die liedjes, in de volgorde van het programma en met het stuk dat jullie doen.",
+      "Een persoonlijk briefje voor zo'n repetitie noemt de liedjes van het programma.",
+      "Sinds je laatste keer weet dat je een liedje van het programma op de repetitie speelde."
+    ]
+  },
+  {
+    "id": "2026-12-25-achter-de-hand-overal",
+    "date": "2026-12-25",
+    "title": "Achter de hand buiten de set",
+    "items": [
+      "Liedjes die achter de hand liggen, zeggen dat nu in Liedjes. Met het filter Achter de hand zie je ze bij elkaar, en via ⋯ leg je een liedje erbij of haal je het eraf.",
+      "Nog geen set? Op Setlijsten staat de lijst Achter de hand van de band onder de sets. Daar leg je er ook een nummer bij.",
+      "Vul aan tot neemt de Klaar-liedjes die het langst niet gespeeld zijn. Wat achter de hand ligt, blijft daar voor de avond zelf.",
+      "In Gespeeld staan de nummers die achter de hand lagen. Speelde je er een van papier, dan zet één tik het erbij.",
+      "Op het podium zie je als volger nu ook wat er achter de hand ligt. Speelt er een invaller mee, dan zie je bij elk nummer dat niet op diens werklijst staat: niet op werklijst van Vera.",
+      "Naar Spotify neemt de nummers die achter de hand liggen achteraan mee."
+    ]
+  },
+  {
     "id": "2026-12-25-midi",
     "date": "2026-12-25",
     "title": "MIDI: bladeren met een pad, je klank naar je keyboard",

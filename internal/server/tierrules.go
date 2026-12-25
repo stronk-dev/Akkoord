@@ -99,6 +99,8 @@ var tierRules = []tierRule{
 	{Key: ruleBeheer, Dutch: "Bandbeheer: uitnodigen, goedkeuren, rollen en instellingen van de band, geld, links naar buiten, ruimtes en verbindingen met andere bands",
 		Routes: []string{
 			"GET /api/gear", "POST /api/gear",
+			// Klaar na repetities (M24): how many rehearsal evenings make a song Klaar, a band setting.
+			"PUT /api/band/klaar-na",
 			// The band's setup (PERSONAS R5: full musical access, no band
 			// management): the roles a day needs to be complete, the Podiumplan and
 			// its public links. An invaller reads them (GET) and fills in their own
@@ -161,7 +163,7 @@ var tierRules = []tierRule{
 			"GET /api/reclaims", "POST /api/members/{id}/reclaim", "POST /api/reclaims/{id}/approve", "POST /api/reclaims/{id}/code",
 			"PUT /api/members/{id}/invaller", // an invaller's end date (invallerend.go)
 			// Band transitions (lineup.go): Leerlijsten, resting, the agreement.
-			"POST /api/leerlijsten", "DELETE /api/leerlijsten/{id}", "GET /api/leerlijsten/liedjes", "POST /api/rust/vote", "DELETE /api/rust/vote", "PUT /api/rust/directory",
+			"POST /api/leerlijsten", "DELETE /api/leerlijsten/{id}", "GET /api/leerlijsten/liedjes", "GET /api/setlists/{id}/reserve-subs", "POST /api/rust/vote", "DELETE /api/rust/vote", "PUT /api/rust/directory",
 			"PUT /api/afspraken", "POST /api/afspraken/{id}/vote",
 			// In memoriam (memoriam.go): asking, confirming and withdrawing is a lid's call.
 			"GET /api/memoriam", "POST /api/memoriam", "DELETE /api/memoriam/{id}",

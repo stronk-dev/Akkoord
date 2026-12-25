@@ -110,6 +110,12 @@ const JOBS = {
   // A medley as one slot (E88): the row toggle, print, Podium with Bladeren, the briefs signed out.
   setlists:       { est: 20, setup: c => [c.newBand('Coverband')] },
   achterdehand:   { est: 30, setup: c => [c.newBand('Coverband'), c.direct(1)] },
+  // Achter de hand beyond the set panel (M44): Setlijsten, Liedjes, Vul aan, Gespeeld, a follower and a sub night on Podium.
+  reserveoveral:  { est: 45, setup: c => [c.newBand('Coverband'), c.direct(1), c.direct(1)] },
+  // Achter de hand on paper and on the personal brief (W84).
+  reserveprint:   { est: 20, setup: c => [c.newBand('Coverband')] },
+  programmatelt:  { est: 30, setup: c => [c.newBand('Repetitieband')] },
+  klaarna:        { est: 30, setup: c => [c.newBand('Oefenband'), c.direct(1)] },
   // Podium: a request from search (Erbij, In plaats van, also at the last song) and the reader's own Volgende line (M43).
   podiumverzoek:  { est: 35, setup: c => [c.newBand('Coverband'), c.direct(1)] },
   setphone:       { est: 25, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },

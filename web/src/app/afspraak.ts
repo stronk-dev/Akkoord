@@ -486,6 +486,14 @@ async function drawSet(el: HTMLElement, e: Ev) {
   if (!e.setlist) {
     const pick = pickSetButton(e);
     el.innerHTML = `<h3>${icon('list')} ${tr('agenda.setlist')}</h3><p class="small">${tr('firstday.noSet')}</p>${pick ? `<div class="row">${pick}</div>` : ''}`;
+    // Without a set the rehearsal programme is the date's songs (M23, "Programma telt mee"): Oefenen opens them.
+    if (!full()) return;
+    const who = owner();
+    const r = await api<{ source: string; songs: { song: number }[] }>('GET', `/api/planner/events/${e.id}/songs`, undefined, true);
+    if (!el.isConnected || owner() !== who || !r.ok || r.j.source !== 'programma') return;
+    const n = new Set(r.j.songs.map(x => x.song)).size;
+    el.innerHTML = `<h3>${icon('list')} ${tr('agenda.setlist')}</h3><p class="small" id="afProg">${esc(tr('firstday.programmeCounts', { songs: tn('firstday.song', n) }))}</p>
+      <div class="row"><a class="btn sm" id="afProgPractice" href="/oefenen?voor=programma&amp;event=${e.id}">${icon('flag')} ${tr('rail.oefenen')}</a>${pick}</div>`;
     return;
   }
   const who = owner();

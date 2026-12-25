@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evening, leftOut, notTonight, backTonight, addTonight, suggest, type ReserveSong } from './reserve.ts';
+import { evening, leftOut, notTonight, backTonight, addTonight, suggest, unprepared, type ReserveSong } from './reserve.ts';
 
 const songs: ReserveSong[] = [
   { id: 1, title: 'Zoutwater', status: 'klaar' }, { id: 2, title: 'Avondrood', status: 'klaar' },
@@ -40,4 +40,10 @@ test('Akkoord suggests Klaar songs not played for months, never moves them', () 
   const got = suggest(all, new Set([2]), new Set([6]), last, '2026-12-24');
   assert.deepEqual(got.map(s => [s.id, s.last]), [[7, null], [1, null], [3, '2026-02-01']]);
   assert.equal(suggest(all, new Set(), new Set(), last, '2026-12-24', 3, 10).some(s => s.id === 8 || s.id === 9 || s.id === 5 || s.id === 4), false);
+});
+
+test('a sub night marks the reserve songs an invaller did not prepare, never by guess (M44)', () => {
+  const m = unprepared([1, 2, 3], [{ name: 'Vera', songs: [1, 3] }, { name: 'Ruben', songs: [3] }]);
+  assert.deepEqual([...m], [[1, ['Ruben']], [2, ['Vera', 'Ruben']]]);
+  assert.equal(unprepared([1, 2], []).size, 0, 'no invaller tonight: nothing marked');
 });

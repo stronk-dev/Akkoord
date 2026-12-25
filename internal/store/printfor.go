@@ -26,7 +26,7 @@ type PrintFor struct {
 // what is shown and how chords and grips are written. Everything else in the
 // account's document stays with the account.
 var PrintSettingKeys = []string{
-	"paper", "margin", "punch", "duplex", "printFoot", "setIndex", "maxPages", "columns", "textSize",
+	"paper", "margin", "punch", "duplex", "printFoot", "setIndex", "setReserve", "maxPages", "columns", "textSize",
 	"printAllParts", "hideTabs", "hideSolos", "grips", "capoView", "sheetReading", "sheetPart",
 	"accidentals", "hNotation", "lefty", "lab", "diaSize", "instrument", "chordColor", "chordBold",
 }

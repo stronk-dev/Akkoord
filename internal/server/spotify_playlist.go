@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -62,6 +63,8 @@ type playlistSong struct {
 	Song  int64  `json:"song"`
 	Title string `json:"title"`
 	Track string `json:"track"` // "" when the song has no Spotify track link
+	// Reserve: the evening's Achter de hand (M44), after the set's songs.
+	Reserve bool `json:"reserve,omitempty"`
 }
 
 type playlistList struct {
@@ -74,7 +77,7 @@ type playlistList struct {
 // spotifyList resolves the list in the member's own band, or ErrNotFound.
 func (s *server) spotifyList(ctx context.Context, m store.Member, kind string, id int64) (playlistList, error) {
 	out := playlistList{kind: kind, id: id}
-	var ids []int64
+	var ids, extra []int64
 	switch kind {
 	case "setlist":
 		sl, err := s.st.Setlist(ctx, m.Workspace.ID, id)
@@ -85,11 +88,39 @@ func (s *server) spotifyList(ctx context.Context, m store.Member, kind string, i
 		if err := json.Unmarshal(sl.Body, &b); err != nil {
 			return out, err
 		}
+		onSet := map[int64]bool{}
 		for _, it := range b.Items {
 			if it.Song <= 0 {
 				continue
 			}
 			ids = append(ids, it.Song)
+			onSet[it.Song] = true
+		}
+		// The evening's Achter de hand (M44, A2 BC-9): the band's list with the
+		// set's own adds, minus its leave-outs and the songs on the set.
+		band, err := s.st.Reserve(ctx, m.Workspace.ID)
+		if err != nil {
+			return out, err
+		}
+		skip := map[int64]bool{}
+		if b.Reserve != nil {
+			for _, id := range b.Reserve.Skip {
+				skip[id] = true
+			}
+		}
+		for _, r := range band {
+			if !skip[r.Song] && !onSet[r.Song] {
+				onSet[r.Song] = true
+				extra = append(extra, r.Song)
+			}
+		}
+		if b.Reserve != nil {
+			for _, id := range b.Reserve.Add {
+				if !onSet[id] {
+					onSet[id] = true
+					extra = append(extra, id)
+				}
+			}
 		}
 		name := strings.TrimSpace(sl.Name)
 		if name == "" {
@@ -118,7 +149,8 @@ func (s *server) spotifyList(ctx context.Context, m store.Member, kind string, i
 	default:
 		return out, store.ErrNotFound
 	}
-	for _, sid := range ids {
+	var reserve []playlistSong
+	for i, sid := range append(ids, extra...) {
 		doc, err := s.st.Song(ctx, m.Workspace.ID, sid)
 		if errors.Is(err, store.ErrNotFound) {
 			continue
@@ -126,8 +158,19 @@ func (s *server) spotifyList(ctx context.Context, m store.Member, kind string, i
 		if err != nil {
 			return out, err
 		}
-		out.songs = append(out.songs, playlistSong{Song: sid, Title: doc.Title, Track: spotifyTrackOf(doc.Body)})
+		p := playlistSong{Song: sid, Title: doc.Title, Track: spotifyTrackOf(doc.Body)}
+		if i < len(ids) {
+			out.songs = append(out.songs, p)
+		} else if doc.Status != store.StatusNietMeer {
+			p.Reserve = true
+			reserve = append(reserve, p)
+		}
 	}
+	// By title, as under the set (reserve.ts evening).
+	slices.SortStableFunc(reserve, func(a, b playlistSong) int {
+		return strings.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title))
+	})
+	out.songs = append(out.songs, reserve...)
 	if out.songs == nil {
 		out.songs = []playlistSong{}
 	}

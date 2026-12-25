@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 )
@@ -31,8 +32,10 @@ import (
 
 // StatusWhy says where a song's status comes from, for the status chip.
 type StatusWhy struct {
-	// Kind: gig (played at a gig on Day), set (on the set of Event on Day),
-	// manual (picked by By at At), none (nothing yet: Uitzoeken).
+	// Kind: gig (played at a gig on Day), rehearsals (played at Count
+	// rehearsal evenings, the last on Day: M24), set (on the set of Event on Day),
+	// programma (on the rehearsal programme of Event on Day, a date without a
+	// set: M23), manual (picked by By at At), none (nothing yet: Uitzoeken).
 	Kind  string `json:"kind"`
 	Day   string `json:"day,omitempty"`
 	Event int64  `json:"event,omitempty"`
@@ -40,13 +43,19 @@ type StatusWhy struct {
 	At    int64  `json:"at,omitempty"` // unix ms
 	// Auto: the status the facts give (with Kind manual: what Automatisch would give).
 	Auto string `json:"auto,omitempty"`
-	// From: the fact behind Auto when the status is manual (gig, set or none).
+	// From: the fact behind Auto when the status is manual (gig, set, programma or none).
 	From      string `json:"from,omitempty"`
 	FromDay   string `json:"from_day,omitempty"`
 	FromEvent int64  `json:"from_event,omitempty"`
 	// Next: the first confirmed date to come whose set has the song, whatever
 	// its status (the Liedjes row's "Optreden za 26 dec", S53).
 	Next *NextDate `json:"next,omitempty"`
+	// Count: the rehearsal evenings the song was played at (M24), with Kind
+	// rehearsals or below Need; Need: the band's number of rehearsal plays
+	// that make a song Klaar (0: only a gig), on every derived line so the
+	// status menu can say the rule.
+	Count int `json:"count,omitempty"`
+	Need  int `json:"need"`
 }
 
 // NextDate is a confirmed date to come: its day, event and kind (optreden, repetitie, …).
@@ -64,8 +73,11 @@ func derivable(status string) bool {
 type songFact struct {
 	gigDay, setDay string
 	setEvent       int64
+	setProgramme   bool // the date's songs come from its rehearsal programme (M23)
 	gigEvent       int64
 	next           *NextDate
+	rehearsals     int    // rehearsal evenings it was played at (M24)
+	rehearsalDay   string // the last of them
 }
 
 // statusFacts reads, per band song (versions folded onto their song), the
@@ -105,16 +117,42 @@ func statusFacts(ctx context.Context, q queryer, ws int64, today string) (map[in
 		}
 	}
 	rows.Close()
-	// Sets: a gig in the past (no log entry) counts as played, except a song
-	// skipped there on Podium (S55, set_skips); a date to come, or a rehearsal
-	// that took place, puts the song on Instuderen.
-	rows, err = q.QueryContext(ctx, `SELECT `+fmt.Sprintf(row, "json_extract(i.value, '$.song')")+` AS song, e.id, e.day, e.kind, e.state,
+	// Played at rehearsals (M24): the evenings of a Gespeeld entry of kind
+	// repetitie and those whose programme item was ticked, one evening once.
+	rows, err = q.QueryContext(ctx, `SELECT song, count(DISTINCT day), max(day) FROM (
+		SELECT `+fmt.Sprintf(row, "ps.song_id")+` AS song, p.day AS day FROM played p JOIN played_songs ps ON ps.played_id = p.id
+		 WHERE p.workspace_id = ? AND p.kind = 'repetitie' AND ps.song_id > 0 AND p.day <= ?
+		UNION
+		SELECT `+fmt.Sprintf(row, "ds.song_id")+`, e.day FROM (`+dateSongsSQL("?")+`) ds JOIN events e ON e.id = ds.event_id
+		 WHERE ds.setlist_id = 0 AND ds.done AND e.state != 'geschrapt' AND e.day <= ?
+	) WHERE song IS NOT NULL GROUP BY song`, ws, ws, today, ws, ws, ws, today)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var id int64
+		var n int
+		var day string
+		if err := rows.Scan(&id, &n, &day); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		f := of(id)
+		f.rehearsals, f.rehearsalDay = n, day
+	}
+	rows.Close()
+	// The songs of each date (M23: its set, else its rehearsal programme): a
+	// gig in the past (no log entry) counts as played, except a song skipped
+	// there on Podium (S55, set_skips); a date to come, or a rehearsal that
+	// took place, puts the song on Instuderen.
+	rows, err = q.QueryContext(ctx, `SELECT `+fmt.Sprintf(row, "ds.song_id")+` AS song, e.id, e.day, e.kind, e.state,
 		e.day < ? AND e.kind = 'optreden' AND e.state = 'bevestigd' AND NOT EXISTS (SELECT 1 FROM played p WHERE p.event_id = e.id) AS played,
-		EXISTS (SELECT 1 FROM set_skips k WHERE k.setlist_id = l.id AND k.day = e.day AND k.song_id = json_extract(i.value, '$.song')) AS skipped
-		FROM events e JOIN setlists l ON l.id = e.setlist_id AND l.workspace_id = e.workspace_id, json_each(l.body_json, '$.items') i
-		WHERE e.workspace_id = ? AND e.state != 'geschrapt' AND json_extract(i.value, '$.song') > 0
+		EXISTS (SELECT 1 FROM set_skips k WHERE k.setlist_id = ds.setlist_id AND k.day = e.day AND k.song_id = ds.song_id) AS skipped,
+		ds.setlist_id = 0 AS programme
+		FROM (`+dateSongsSQL("?")+`) ds JOIN events e ON e.id = ds.event_id
+		WHERE e.state != 'geschrapt'
 		  AND (e.day >= ? OR e.kind != 'optreden' OR (e.state = 'bevestigd' AND NOT EXISTS (SELECT 1 FROM played p WHERE p.event_id = e.id)))
-		ORDER BY e.day`, ws, today, ws, today)
+		ORDER BY e.day`, ws, today, ws, ws, today)
 	if err != nil {
 		return nil, err
 	}
@@ -123,8 +161,8 @@ func statusFacts(ctx context.Context, q queryer, ws int64, today string) (map[in
 		var id sql.NullInt64
 		var ev int64
 		var day, kind, state string
-		var played, skipped bool
-		if err := rows.Scan(&id, &ev, &day, &kind, &state, &played, &skipped); err != nil {
+		var played, skipped, programme bool
+		if err := rows.Scan(&id, &ev, &day, &kind, &state, &played, &skipped, &programme); err != nil {
 			return nil, err
 		}
 		if !id.Valid || played && skipped {
@@ -142,31 +180,43 @@ func statusFacts(ctx context.Context, q queryer, ws int64, today string) (map[in
 		case day >= today:
 			// The first date to come names the set.
 			if f.setDay == "" || f.setDay < today || day < f.setDay {
-				f.setDay, f.setEvent = day, ev
+				f.setDay, f.setEvent, f.setProgramme = day, ev, programme
 			}
 		case f.setDay == "" || f.setDay < today && day > f.setDay:
 			// A rehearsal that took place, only while no date to come is known.
-			f.setDay, f.setEvent = day, ev
+			f.setDay, f.setEvent, f.setProgramme = day, ev, programme
 		}
 	}
 	return facts, rows.Err()
 }
 
-// derive: the status the facts give, and why (with the next date the song is on).
-func derive(f *songFact) (string, StatusWhy) {
-	st, why := deriveStatus(f)
+// derive: the status the facts give, and why (with the next date the song is
+// on). need: the band's rehearsal plays that make a song Klaar (0: only a gig).
+func derive(f *songFact, need int) (string, StatusWhy) {
+	st, why := deriveStatus(f, need)
 	if f != nil {
 		why.Next = f.next
+		if why.Kind != "gig" {
+			why.Count = f.rehearsals
+		}
 	}
+	why.Need = need
 	return st, why
 }
 
-func deriveStatus(f *songFact) (string, StatusWhy) {
+func deriveStatus(f *songFact, need int) (string, StatusWhy) {
 	switch {
 	case f != nil && f.gigDay != "":
 		return "klaar", StatusWhy{Kind: "gig", Day: f.gigDay, Event: f.gigEvent}
+	case f != nil && need > 0 && f.rehearsals >= need:
+		// Played at enough rehearsals (M24, leader 25 Dec "Programma telt mee").
+		return "klaar", StatusWhy{Kind: "rehearsals", Day: f.rehearsalDay}
 	case f != nil && f.setDay != "":
-		return "oefenen", StatusWhy{Kind: "set", Day: f.setDay, Event: f.setEvent}
+		kind := "set"
+		if f.setProgramme {
+			kind = "programma" // on the rehearsal programme of that date (M23)
+		}
+		return "oefenen", StatusWhy{Kind: kind, Day: f.setDay, Event: f.setEvent}
 	}
 	return "uitzoeken", StatusWhy{Kind: "none"}
 }
@@ -177,6 +227,10 @@ func deriveStatus(f *songFact) (string, StatusWhy) {
 func (s *Store) SyncSongStatus(ctx context.Context, ws int64, today string) (map[int64]StatusWhy, error) {
 	// Read without the writer (transactions are IMMEDIATE): most reads change nothing.
 	facts, err := statusFacts(ctx, s.DB, ws, today)
+	if err != nil {
+		return nil, err
+	}
+	need, err := s.KlaarAfter(ctx, ws)
 	if err != nil {
 		return nil, err
 	}
@@ -213,7 +267,7 @@ func (s *Store) SyncSongStatus(ctx context.Context, ws int64, today string) (map
 	out := make(map[int64]StatusWhy, len(songs))
 	for _, x := range songs {
 		f := facts[x.id]
-		auto, why := derive(f)
+		auto, why := derive(f, need)
 		if x.manual != 0 {
 			chosen := time.UnixMilli(x.manual).Format(time.DateOnly)
 			// The facts agree, or a gig after the choice: back to derived.
@@ -222,7 +276,7 @@ func (s *Store) SyncSongStatus(ctx context.Context, ws int64, today string) (map
 				out[x.id] = why
 				continue
 			}
-			out[x.id] = StatusWhy{Kind: "manual", By: x.by, At: x.manual, Auto: auto, From: why.Kind, FromDay: why.Day, FromEvent: why.Event, Next: why.Next}
+			out[x.id] = StatusWhy{Kind: "manual", By: x.by, At: x.manual, Auto: auto, From: why.Kind, FromDay: why.Day, FromEvent: why.Event, Next: why.Next, Count: why.Count, Need: need}
 			continue
 		}
 		if auto != x.status {
@@ -264,4 +318,27 @@ func (s *Store) SetStatusAuto(ctx context.Context, ws, id int64) error {
 		return ErrNotFound
 	}
 	return nil
+}
+
+// KlaarAfter is the band's number of rehearsal evenings that make a song
+// Klaar (M24, migration 0286): 3 by default, 0 when only a gig counts.
+func (s *Store) KlaarAfter(ctx context.Context, ws int64) (int, error) {
+	var n int
+	err := s.DB.QueryRowContext(ctx, `SELECT klaar_after FROM workspaces WHERE id = ?`, ws).Scan(&n)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, ErrNotFound
+	}
+	return n, err
+}
+
+// KlaarAfterMax is the largest number of rehearsal plays a band may pick.
+const KlaarAfterMax = 10
+
+// SetKlaarAfter sets the band's number (0 to KlaarAfterMax); ErrBadChoice outside it.
+func (s *Store) SetKlaarAfter(ctx context.Context, ws int64, n int) error {
+	if n < 0 || n > KlaarAfterMax {
+		return ErrBadChoice
+	}
+	_, err := s.DB.ExecContext(ctx, `UPDATE workspaces SET klaar_after = ? WHERE id = ?`, n, ws)
+	return err
 }

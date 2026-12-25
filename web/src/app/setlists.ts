@@ -416,6 +416,7 @@ function drawList() {
   // A bandmate's save redraws the list: keyboard focus on a set stays on that set.
   const list = $('lList'), had = list.contains(document.activeElement) ? (document.activeElement as HTMLElement).closest<HTMLElement>('[data-id]')?.dataset.id : undefined;
   $('lNew').hidden = !app.me;
+  drawBandReserve();
   if (!app.me || !sets.length) { listTerm = ''; list.innerHTML = `<p class="small pad">${msg(app.me ? 'setlist.empty' : 'setlist.join')}</p>`; return }
   let find = list.querySelector<HTMLInputElement>('#lFind');
   const wantFind = sets.length >= FIND_FROM || !!listTerm;
@@ -431,6 +432,68 @@ function drawList() {
     ? parts.map(([k, xs]) => `${heads ? `<h3 data-group="${k}">${msg(k === 'coming' ? 'setlist.groupComing' : k === 'past' ? 'setlist.groupPast' : 'setlist.groupLoose')}</h3>` : ''}<ul>${xs.map(setRow).join('')}</ul>`).join('')
     : `<p class="small pad">${esc(msg('setlist.findNone', { q: listTerm.trim() }))}</p>`;
   if (had) (list.querySelector<HTMLElement>(`[data-id="${had}"]`) ?? list.querySelector<HTMLElement>('[data-id]') ?? $('lNew')).focus({ preventScroll: true });
+}
+
+// ---------- Achter de hand on Setlijsten, without a set (M44, A2 BC-9) ----------
+// R1 in the first month has no set yet, and anyone may want to park a song without opening one: the band's list
+// under the list of sets, folded to one line once it holds songs. Band list only (an evening's own adds and
+// leave-outs live with their set); a change goes to the band at once with undo, like under a set.
+let bandResOpen = false;
+function bandReserveHost(): HTMLElement {
+  let host = document.getElementById('lBandRes');
+  if (!host) {
+    host = Object.assign(document.createElement('section'), { id: 'lBandRes', className: 'lbandres' });
+    host.setAttribute('aria-labelledby', 'lBandResH');
+    $('lList').after(host);
+    host.addEventListener('toggle', e => { if ((e.target as HTMLElement).tagName === 'DETAILS') bandResOpen = (e.target as HTMLDetailsElement).open }, true);
+    host.addEventListener('click', e => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-br]');
+      if (!b) return;
+      const id = +b.dataset.song!;
+      if (b.dataset.br === 'pick') { const i = document.getElementById('lBandAdd') as HTMLInputElement | null; if (i) i.value = ''; drawBandResults(); void reserveMark(id, true) }
+      if (b.dataset.br === 'off') void reserveMark(id, false);
+    });
+    host.addEventListener('input', e => { if ((e.target as HTMLElement).id === 'lBandAdd') drawBandResults() });
+    host.addEventListener('keydown', e => {
+      if ((e.target as HTMLElement).id !== 'lBandAdd' || e.key !== 'Enter') return;
+      const first = host!.querySelector<HTMLElement>('#lBandHits [data-br=pick]');
+      if (first) { e.preventDefault(); first.click() }
+    });
+  }
+  return host;
+}
+function drawBandReserve() {
+  // An open set has its own Achter de hand under it (the evening's list); the band list stands alone without one.
+  const show = !!app.me && full() && !bandReadonly() && !cur;
+  const host = show ? bandReserveHost() : document.getElementById('lBandRes');
+  if (!host) return;
+  host.hidden = !show;
+  if (!show) return;
+  const rows = R.evening(reserveList, { items: [] }, reserveSong, (a, b) => a.localeCompare(b, locale())), can = bandWritable(), last = lastDays();
+  const list = rows.map(r => {
+    const s = songOf(r.song)!;
+    return `<li data-song="${r.song}"><span class="tw"><a class="t" href="/liedjes/${r.song}"><i class="dot st-${s.status}" aria-hidden="true"></i><b>${esc(s.title || msg('songs.untitled'))}</b></a><span class="small lsub">${esc(reserveMeta(r, last))}</span></span>${can ? `<button type="button" class="sm" data-br="off" data-song="${r.song}" aria-label="${esc(msg('reserve.offOf', { title: s.title || msg('songs.untitled') }))}" data-tip="${esc(msg('reserve.offListHint'))}">${icon('x')}</button>` : ''}</li>`;
+  }).join('');
+  const sig = JSON.stringify([rows.map(r => [r.song, r.by]), can, !!last, songs.length]);
+  if (host.dataset.sig === sig) return;
+  host.dataset.sig = sig;
+  const focused = document.activeElement?.id === 'lBandAdd' ? (document.activeElement as HTMLInputElement).value : null;
+  // An empty list opens, so the first month reads what it is for; with songs it folds to its count.
+  const open = bandResOpen || !rows.length;
+  host.innerHTML = `<details${open ? ' open' : ''}><summary><h3 id="lBandResH">${icon('list')} ${msg('reserve.title')}${rows.length ? ` <span class="small">${tn('setlist.songs', rows.length)}</span>` : ''}</h3></summary>
+    <p class="small lrnote">${msg(rows.length ? 'reserve.bandNote' : 'reserve.empty')}</p>
+    ${list ? `<ul class="lrlist">${list}</ul>` : ''}
+    ${can ? `<div class="lsearch"><input id="lBandAdd" placeholder="${esc(msg('reserve.find'))}" autocomplete="off" aria-label="${esc(msg('reserve.find'))}"><div id="lBandHits" class="lres lbandhits" hidden></div></div>` : ''}
+  </details>`;
+  if (focused !== null) { const i = document.getElementById('lBandAdd') as HTMLInputElement; i.value = focused; i.focus(); drawBandResults() }
+}
+function drawBandResults() {
+  const inp = document.getElementById('lBandAdd') as HTMLInputElement | null, box = document.getElementById('lBandHits');
+  if (!inp || !box) return;
+  const on = new Set(reserveList.map(m => m.song)), q = inp.value.trim();
+  const res = q ? songMatches(songs, q).filter(s => !on.has(s.id)).slice(0, 8) : [];
+  box.hidden = !res.length;
+  box.innerHTML = res.map((s, i) => `<button type="button" data-br="pick" data-song="${s.id}" class="${i === 0 ? 'on' : ''}"><i class="dot st-${s.status}"></i><b>${esc(s.title || msg('songs.untitled'))}</b><span class="small">${esc([s.artist, s.key, statusLabel(s.status)].filter(Boolean).join(' · '))}</span></button>`).join('');
 }
 
 // ---------- one setlist ----------
@@ -825,8 +888,9 @@ async function reserveMark(id: number, on: boolean, undo = true) {
   const title = songOf(id)?.title || msg('songs.untitled'), before = reserveList;
   reserveList = on ? [...reserveList.filter(m => m.song !== id), { song: id, by: app.me?.name, at: Date.now() }] : reserveList.filter(m => m.song !== id);
   if (cur) drawMain();
+  drawBandReserve();
   const r = await api(on ? 'PUT' : 'DELETE', `/api/setlists/reserve/${id}`);
-  if (!r.ok) { reserveList = before; if (cur) drawMain(); toast(msg('reserve.fail')); return }
+  if (!r.ok) { reserveList = before; if (cur) drawMain(); drawBandReserve(); toast(msg('reserve.fail')); return }
   const text = msg(on ? 'reserve.added' : 'reserve.removed', { title });
   if (undo) undoToast(text, () => void reserveMark(id, !on, false)); else toast(text, 2500);
 }
@@ -961,6 +1025,17 @@ async function entries(from = 0): Promise<SetEntry[]> {
 }
 
 interface MyView { song: number; semis: number; capo: number | null }
+/** The evening's Achter de hand for the printed set (W84): by title as under the set, each song in the band's version with my own view, no gig key. */
+async function reserveEntries(c: SetDoc): Promise<Extract<SetEntry, { kind: 'song' }>[]> {
+  const ids = app.me && c.id ? reserveRows(c).map(r => r.song) : [];
+  if (!ids.length) return [];
+  const [, my] = await Promise.all([loadDocs(ids), api<MyView[]>('GET', '/api/myviews', undefined, true)]);
+  const mine = new Map((my.ok ? my.j ?? [] : []).map(v => [v.song, { semis: v.semis, capo: v.capo ?? null }]));
+  return ids.flatMap(id => {
+    const d = docs.get(id);
+    return d ? [{ kind: 'song' as const, id, rev: d.rev, title: songOf(id)?.title || msg('songs.untitled'), body: d.body, chords: d.sheet?.chords ?? [], transpose: 0, capo: null, note: '', mine: mine.get(id) }] : [];
+  });
+}
 function stageEntries(c: SetDoc, from: number, docs: Map<number, SongDoc>, views: MyView[], title: (id:number) => string | undefined) {
   const mine = new Map(views.map(v => [v.song, { semis: v.semis, capo: v.capo ?? null }]));
   // A medley's songs run on from each other on stage (E88): no count-in, no wait.
@@ -1470,7 +1545,7 @@ function bind() {
         void shareSet(c.id, setLine({ name: c.name, ...whenPick(c), songs: c.items.filter(i => i.song).length, minutes: total ? Math.round(total / 60) : 0 }), `${c.name || msg('agenda.setlist')} · Akkoord`);
       } break;
       case 'spotify': if (c.id) void openSpotifyPlaylist('setlist', c.id); break;
-      case 'print': { const [es, gig] = await Promise.all([entries(), gigOf(c)]); printSet(c.name, () => whenLine(c).filter(Boolean).join(' · '), es, c.id ?? undefined, gig); break }
+      case 'print': { const [es, gig, res] = await Promise.all([entries(), gigOf(c), reserveEntries(c)]); printSet(c.name, () => whenLine(c).filter(Boolean).join(' · '), es, c.id ?? undefined, gig, res); break }
       case 'del': arm(b, msg('setlist.really'), () => void removeSet(c)); break;
       case 'arrangedone': setArrange(false); break;
       case 'theirs': if (conflict) { removeStored(draftKey(c.id)); Object.assign(c, conflict); c.reserve = conflict.reserve; conflict = null; dirty = false; drawMain(); drawList() } break;
@@ -1670,6 +1745,23 @@ a.lgig>.ic:last-child{color:var(--mut);width:16px;height:16px}
 .lradd input[type=text],.lradd #lResAdd{width:100%;min-height:40px;box-sizing:border-box}
 .lronly{display:inline-flex;align-items:center;gap:6px;font-size:13px;min-height:40px}
 .litems .led .toreserve{white-space:nowrap}
+/* Achter de hand on Setlijsten (M44): the band's list under the sets, quiet like under a set, folded to its count. */
+.lbandres{margin:12px 8px 8px;padding:8px 10px;border:1px dashed var(--line);border-radius:12px;background:color-mix(in srgb,var(--card) 55%,transparent)}
+.lbandres[hidden]{display:none}
+.lbandres summary{display:flex;align-items:center;min-height:44px;cursor:pointer;list-style:none}
+.lbandres summary::-webkit-details-marker{display:none}
+.lbandres summary::after{content:"";margin-left:auto;width:8px;height:8px;border:solid var(--mut);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .15s}
+.lbandres details[open] summary::after{transform:rotate(-135deg)}
+.lbandres h3{display:flex;align-items:center;gap:6px;margin:0;font-size:15px}
+.lbandres h3 .ic{width:18px;height:18px;color:var(--mut)}
+.lbandres h3 .small{font-weight:500;color:var(--mut)}
+.lbandres .lrnote{margin:2px 0 6px;color:var(--mut)}
+.lbandres details{border-top:0;padding-top:0;margin-top:0}
+.lbandres h3{flex-wrap:wrap;row-gap:0}
+.lbandres h3 .small{white-space:nowrap}
+.lbandres .lrlist>li button{flex:none;width:44px;min-width:44px;min-height:44px;padding:0;justify-content:center}
+.lbandres .lsearch{position:relative;margin-top:8px}
+.lbandres #lBandAdd{width:100%;min-height:44px;box-sizing:border-box}
 @media(max-width:700px){
   #vSets:has(.setl>.objhead) #lBack{display:none}
   .setl:has(>.objhead){display:flex;flex-direction:column;padding-bottom:0}

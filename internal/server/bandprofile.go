@@ -125,6 +125,29 @@ func (s *server) patchBand(w http.ResponseWriter, r *http.Request) {
 	s.getBand(w, r)
 }
 
+// putKlaarAfter: PUT /api/band/klaar-na {n}, how many rehearsal evenings
+// make a song Klaar (M24; 0: only a gig). A lid's band setting; the song
+// lists recompute their status on the next read, so everyone's list follows.
+func (s *server) putKlaarAfter(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		N *int `json:"n"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if req.N == nil || *req.N < 0 || *req.N > store.KlaarAfterMax {
+		writeErr(w, http.StatusBadRequest, "n out of range")
+		return
+	}
+	m := member(r)
+	if err := s.st.SetKlaarAfter(r.Context(), m.Workspace.ID, *req.N); err != nil {
+		serverErr(w, err)
+		return
+	}
+	s.hub.publish(m.Workspace.ID, liveEvent{Type: "changed", Topic: "songs", Path: "/api/songs", By: m.DisplayName, Client: clientID(r)})
+	writeJSON(w, http.StatusOK, map[string]int{"n": *req.N})
+}
+
 // cleanBio keeps line breaks (at most one blank line in a row) but no other
 // control characters, and at most max runes.
 // bioQuotesSong refuses a band bio that holds a line of any of the band's

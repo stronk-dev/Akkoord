@@ -1431,6 +1431,8 @@ textarea{border:1px solid var(--field);border-radius:9px;background:var(--bg);pa
 .ak-cover h1{font:800 28pt/1.2 Inter,system-ui,sans-serif;margin:0 0 4pt}.ak-cover p{color:#6b645c;margin:0 0 18pt;font:12pt Inter,system-ui,sans-serif}.ak-cover ol{list-style:none;padding:0;margin:0;font:15pt/1.9 Inter,system-ui,sans-serif;columns:1}.ak-cover li span{color:#c0392b;font-size:11pt}.ak-cover li i{color:#6b645c;font-size:11pt;margin-left:6pt}.ak-cover .brk{color:#6b645c;border-top:1px dashed #ccc;border-bottom:1px dashed #ccc;font-style:italic}
 .ak-cover .med>ol{list-style:lower-alpha;padding-left:22pt;margin:0 0 2pt;border-left:2pt solid #6b645c;font-size:13pt;line-height:1.6}
 .ak-cover dl.times{display:grid;grid-template-columns:max-content 1fr;gap:1pt 10pt;margin:0 0 16pt;font:11pt/1.5 Inter,system-ui,sans-serif}.ak-cover dl.times dt{font-weight:700;font-variant-numeric:tabular-nums}.ak-cover dl.times dd{margin:0}.ak-cover dl.times span{color:#6b645c;font-size:9.5pt}
+.ak-cover .res{margin:14pt 0 0;border-top:1px solid #ccc;padding-top:8pt}.ak-cover .res h2{font:700 13pt/1.3 Inter,system-ui,sans-serif;margin:0 0 4pt}.ak-cover .res h2 span{font-weight:400;color:#6b645c;font-size:10pt}.ak-cover .res ul{list-style:none;padding:0;margin:0;columns:2;column-gap:18pt;font:11pt/1.6 Inter,system-ui,sans-serif}.ak-cover .res li{break-inside:avoid}.ak-cover .res li span{color:#6b645c;font-size:9.5pt}.ak-cover .resnote{margin:4pt 0 0;font-size:10pt}
+.ak-cover.dense ol{font-size:12pt;line-height:1.5}
 #stage .ak-pn,#pages.screen .ak-pn{display:none}
 
 #stageNav #stageDots button{min-width:24px;width:24px;height:36px;border:0;background:transparent;padding:0;display:grid;place-items:center}
@@ -1995,6 +1997,7 @@ dialog.pdfsplit:not([open]){display:none}
 .laybar [data-lpane=screen]{padding-top:8px;border-top:1px solid var(--line)}.laybar .lsec{display:block;color:var(--fg,inherit);font-size:13px}
 .laybar .lpane>.lsub{color:var(--mut);font-size:12px}
 .laybar .lg.lwrap{flex-wrap:wrap}.laybar .lg.lwrap .ll{flex:1 1 12em}.laybar .lg.lwrap .seg{flex:1 1 auto;display:flex;flex-wrap:wrap}.laybar .lg.lwrap .seg button{flex:1}
+.laybar .lg.lfull .seg{flex-basis:100%}
 .laybar .lfoot .lmine{flex:1 1 180px}
 .prev[data-lay=top] .pinfo{order:0}.prev[data-lay=top] #pLayBar{order:1;margin:0 12px 6px;flex:none;max-height:min(40dvh,300px)}.prev[data-lay=top] .lhead .lsub{display:none}.prev[data-lay=top] #pages{order:2;min-height:min(36dvh,260px)}
 #vSongs:has(#pLay[aria-expanded=true]) .prev[data-lay=side]{display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) 400px}
@@ -2721,6 +2724,8 @@ body.midi-out #stage .ak-nt.ak-cue:has(.ak-patch:not(.ak-patchadd)){overflow:vis
 /* A status set by hand (DESIGN §4e): a small pen after the word, on the row and the song's chip. */
 .stman{display:inline-flex;margin-left:2px}.stw .stman .ic,#sState .stman .ic{color:var(--mut);width:12px;height:12px}
 .sl-learn{display:inline-flex;align-items:center;gap:3px}.sl-learn.done{color:var(--ink)}.sl-learn.done .ic{color:var(--ok)}
+/* Achter de hand on the row (M44): the band's reserve list, quiet like the leerlijst mark. */
+.sl-reserve{display:inline-flex;align-items:center;gap:3px}.sl-reserve .ic{color:var(--mut)}
 .plpermalink{color:inherit;text-decoration:none}
 .plpermalink:hover{text-decoration:underline}
 [data-revealed]:focus,.plev[tabindex]:focus{outline:2px solid var(--acc);outline-offset:-2px;scroll-margin:10px}

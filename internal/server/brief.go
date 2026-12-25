@@ -67,8 +67,7 @@ func (s *server) briefLinks(w http.ResponseWriter, r *http.Request) {
 	// refs: how many songs of the set have a reference take a personal
 	// link can play, and whether this server can cut them (ffmpeg).
 	refs, total := 0, 0
-	if e.Setlist != 0 {
-		songs := s.briefSetSongs(r, ws, e.Setlist)
+	if songs := s.briefSetSongs(r, ws, e); len(songs) > 0 { // the date's set, else its programme (M23)
 		total = len(songs)
 		if m, err := s.st.BriefRefs(r.Context(), ws, songs); err == nil {
 			refs = len(m)

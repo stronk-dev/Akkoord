@@ -15,9 +15,10 @@ import { isoLocal } from './quorum.ts';
 import { songHistory, staleSongs, lastPlayed, playSummary, rhythms, longAgo, changedTransitions, performanceText, unplayed, playedProposal, type PerformanceDetail, type PlayedItem, type Played, type Kind, type SongLite } from './playlog.ts';
 import { facts, fillTo, type Candidate, type SongFacts } from './sethints.ts';
 import { playQueue, type PRec } from './recplayer.ts';
+import { evening, type ReserveMark, type SetReserve } from './reserve.ts';
 
 export interface BandSong extends SongLite { artist: string; key: string }
-export interface SetLike { id: number; name: string; date: string; place: string; items: { song?: number; version?: number; break?: boolean; transpose?: number; capo?: number }[] }
+export interface SetLike { id: number; name: string; date: string; place: string; items: { song?: number; version?: number; break?: boolean; transpose?: number; capo?: number }[]; reserve?: SetReserve }
 export interface EventLike { id: number; day: string; kind: Kind; place: string; setlist?: number }
 
 export const KIND_NL: Record<Kind, string> = uiTable(() => ({ optreden: uiText('firstsub.gig'), repetitie: uiText('uiOpnames.repetitie'), studio: uiText('agenda.studio') }));
@@ -89,12 +90,13 @@ interface Draft {
   rows: Row[]; auto: boolean; recorded: number;
   plan: Row[]; // the setlist's songs, to show what was not played
   skipped: number[]; // songs of the set skipped that night on Podium (S55): not proposed, shown as overgeslagen
+  reserve: { song: number; title: string }[]; // the evening's Achter de hand (M44): one tap each, a song played from paper
 }
 let draft: Draft | null = null, busy = false;
 
 const rowsOf = (items: Played['items']): Row[] => items.map(i => ({ song: i.song, title: i.title, transpose: i.transpose, capo: i.capo, version: i.version, take: i.take, performance: i.performance }));
 function fromEntry(e: Played, base: Partial<Draft> = {}): Draft {
-  return { plan: [], skipped: [], ...base, id: e.id, rev: e.rev, day: e.day, kind: e.kind, place: e.place, note: e.note, setlist: e.setlist ?? 0,
+  return { plan: [], skipped: [], reserve: [], ...base, id: e.id, rev: e.rev, day: e.day, kind: e.kind, place: e.place, note: e.note, setlist: e.setlist ?? 0,
     setName: e.setlist_name || base.setName || '', event: e.event ?? 0, rows: rowsOf(e.items), auto: !!e.auto, recorded: e.recorded ?? 0 };
 }
 
@@ -103,6 +105,17 @@ async function skipsOf(id: number | undefined, day: string): Promise<number[]> {
   if (!id || !day) return [];
   const r = await api<{ songs: number[] }>('GET', `/api/setlists/${id}/skips?day=${day}`, undefined, true);
   return r.ok ? r.j.songs ?? [] : [];
+}
+
+/** The evening's Achter de hand (M44, A2 BC-9): the band's list with this set's own adds and leave-outs, minus the
+ *  set's songs; without a set the band's list. A song played from it is logged with one tap (it was "invisible"
+ *  to Gespeeld, so "lang niet gespeeld", roestig and the derived status misread it). None for aanhang or offline. */
+async function reserveOf(setlist: SetLike | undefined, all: BandSong[]): Promise<{ song: number; title: string }[]> {
+  if (!full()) return [];
+  const r = await api<{ songs: ReserveMark[] }>('GET', '/api/setlists/reserve', undefined, true);
+  if (!r.ok) return [];
+  const by = new Map(all.map(s => [s.id, s]));
+  return evening(r.j.songs ?? [], setlist ?? { items: [] }, id => by.get(id), (a, b) => a.localeCompare(b, locale())).map(x => ({ song: x.song, title: by.get(x.song)!.title }));
 }
 
 /** Open Gespeeld for a planner event, a setlist, an existing entry, or nothing (songs by hand). */
@@ -121,8 +134,8 @@ export async function markPlayed(src: { setlist?: SetLike; event?: EventLike; en
     entry = r.j[0];
   }
   const day = entry?.day ?? event?.day ?? (setlist?.date && setlist.date <= today() ? setlist.date : today());
-  const skipped = await skipsOf(setlist?.id, day);
-  const base = { plan, skipped, setName: setlist?.name ?? '' };
+  const [skipped, reserve] = await Promise.all([skipsOf(setlist?.id, day), reserveOf(setlist, all)]);
+  const base = { plan, skipped, reserve, setName: setlist?.name ?? '' };
   draft = entry ? fromEntry(entry, base) : {
     ...base, day,
     kind: event?.kind ?? 'optreden', place: event?.place || setlist?.place || '', note: '',
@@ -173,6 +186,7 @@ function drawForm() {
       ? `<div class="pfasset"><button type="button" class="pri" data-a="asset">${icon('list')} ${uiText('uiAgenda.zoalsDeSetlijst')}</button><span class="small">${proposal.length < d.plan.length ? uiText('uiAgenda.asSetSkipped', { songs: tn('firstday.song', proposal.length) }) : `${uiText('songs.all')} ${notPlayed.length} ${uiText('uiAgenda.liedjesVanDeSetlijstAls')}`}</span></div>`
       : `<p class="small pfempty">${uiText('uiAgenda.nogGeenLiedjesZoekHieronder')}</p>`}
     ${notPlayed.length ? `<ul class="pfitems pfnot" aria-label="${uiAttribute('uiAgenda.nietGespeeldVanDeSetlijst')}">${notPlayed.map(p => `<li data-song="${p.song}" data-plan="${d.plan.indexOf(p)}"><span class="pft">${esc(p.title)}</span><span class="small">${p.song && d.skipped.includes(p.song) ? uiText('uiAgenda.overgeslagen') : uiText('uiAgenda.nietGespeeld2')}</span><button type="button" class="sm" data-a="addplan" aria-label="${esc(p.title)} toch gespeeld" data-tip="${uiAttribute('uiAgenda.tochGespeeld')}">${icon('plus')}</button></li>`).join('')}</ul>` : ''}
+    ${reserveHtml(d)}
     <div class="pfadd"><input id="pfAdd" autocomplete="off" maxlength="120" placeholder="${uiAttribute('uiAgenda.liedjeToevoegenZoekOfTyp')}" aria-label="${uiAttribute('songs.addLabel')}" aria-controls="pfSug" aria-autocomplete="list"><div id="pfSug" class="pfsug" role="listbox" hidden></div></div>
     <textarea name="note" maxlength="1000" rows="2" placeholder="${uiAttribute('uiAgenda.notitieBvGeluidWasMatig')}" aria-label="${uiAttribute('firstday.note')}">${esc(d.note)}</textarea>
     <div class="row">${live(d)
@@ -180,6 +194,14 @@ function drawForm() {
       : `<button class="pri" type="submit">${icon('check')} ${uiText('uiAgenda.vastleggen')}</button><button type="button" data-a="cancel">${uiText('firstsub.cancel')}</button>`}</div>
   </form>`;
   if (keep !== null) { const i = $('pfAdd') as HTMLInputElement; i.value = keep; i.focus(); suggest() }
+}
+
+/** Achter de hand in the form (M44): the evening's reserve songs not logged yet, one tap each. */
+function reserveHtml(d: Draft): string {
+  const logged = new Set(d.rows.flatMap(r => r.song ? [r.song] : []));
+  const left = d.reserve.filter(r => !logged.has(r.song));
+  if (!left.length) return '';
+  return `<div class="pfres"><span class="small"><b>${esc(uiText('reserve.title'))}</b> · ${esc(uiText('reserve.playedHint'))}</span>${left.map(r => `<button type="button" class="sm" data-a="addres" data-song="${r.song}" aria-label="${esc(uiText('reserve.playedAdd', { title: r.title }))}">${icon('plus')} ${esc(r.title)}</button>`).join('')}</div>`;
 }
 
 // ---------- adding: band songs, or any title as a los nummer ----------
@@ -332,6 +354,10 @@ async function formClick(e: MouseEvent) {
       d.rows = playedProposal(d.plan, d.skipped).map(p => ({ ...p }));
       drawForm(); document.querySelector<HTMLElement>('#pfItems li')?.focus();
       if (live(d)) persist(); break;
+    case 'addres': {
+      const r = d.reserve.find(x => x.song === +b.dataset.song!);
+      if (r) addRow({ song: r.song, title: r.title }); break;
+    }
     case 'addplan': {
       const p = d.plan[+b.closest<HTMLElement>('[data-plan]')!.dataset.plan!];
       if (p) addRow({ ...p }); break;
@@ -532,15 +558,14 @@ export function factsOfBody(body: string): SongFacts {
   if (!f) { f = facts(body); if (factsMemo.size > 500) factsMemo.clear(); factsMemo.set(body, f) }
   return f;
 }
-/** Suggestions to bring a set of `have` seconds up to `minutes`. */
-/** prefer: the evening's Achter de hand songs (W74), suggested first. */
-export async function suggestFill(minutes: number, onSet: number[], have: number, prefer: Set<number> = new Set()): Promise<Candidate[]> {
+/** Suggestions to bring a set of `have` seconds up to `minutes`. leave: the evening's Achter de hand songs (W74), never suggested (R2-11). */
+export async function suggestFill(minutes: number, onSet: number[], have: number, leave: Set<number> = new Set()): Promise<Candidate[]> {
   const [all, l] = await Promise.all([bandSongs(), playedLog()]);
   const klaar = all.filter(s => s.status === 'klaar');
   const bs = await songBodies(klaar.map(s => s.id));
   const last = lastPlayed(l);
   const cands = klaar.map(s => ({ id: s.id, title: s.title, status: s.status, duration: bs.has(s.id) ? factsOfBody(bs.get(s.id)!).duration : 0, last: last.get(s.id) ?? null }));
-  return fillTo(cands, new Set(onSet), minutes * 60 - have, prefer);
+  return fillTo(cands, new Set(onSet), minutes * 60 - have, leave);
 }
 
 const CSS = `
@@ -582,6 +607,7 @@ const CSS = `
 .pfbadge{display:inline-block;white-space:nowrap;font-size:11px;border:1px solid var(--line);border-radius:999px;padding:0 6px;color:var(--mut);vertical-align:1px}
 .pfact{display:flex;gap:2px;flex:none}
 .pfnot li{background:none;border-style:dashed;color:var(--mut)}
+.pfres{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 10px;border:1px dashed var(--line);border-radius:10px}.pfres>.small{flex:1 0 100%;color:var(--mut)}.pfres button{min-height:40px}
 .pfitems li.los .pft{white-space:normal}
 /* S57: Maak er een liedje van takes its own line under the title, aligned with it, so the four row
    buttons never squeeze it; on a phone it is a 44 px target. */

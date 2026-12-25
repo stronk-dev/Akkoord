@@ -192,3 +192,52 @@ func TestTakeNotice(t *testing.T) {
 		t.Fatalf("a take nobody may hear: %+v", n)
 	}
 }
+
+// Sinds je laatste keer counts a rehearsal programme as the songs of the
+// date when the date has no set (M23, leader 25 Dec "Programma telt mee"):
+// Kees practised Peper long ago, it changed, then he came to a rehearsal
+// whose programme held it, so it is no news to him; Jeroen missed it.
+func TestCatchupProgrammeCounts(t *testing.T) {
+	b := newMomentBand(t)
+	lars, kees, jeroen := b.lars, b.kees, b.jeroen
+	exec := func(q string, args ...any) int64 {
+		t.Helper()
+		res, err := b.st.DB.Exec(q, args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, _ := res.LastInsertId()
+		return id
+	}
+	songs := func(u *client) []store.BandChange {
+		t.Helper()
+		var c store.Catchup
+		want(t, u.do("GET", "/api/catchup", nil, &c), 200)
+		var out []store.BandChange
+		for _, it := range c.Items {
+			if it.Kind == "song" {
+				out = append(out, it)
+			}
+		}
+		return out
+	}
+	day := func(d int) string { return time.Now().AddDate(0, 0, d).Format("2006-01-02") }
+	peper, peperBase := mkSong(t, lars, "Title: Peper\n\n[Vers]\nAm\nheet\n")
+	exec(`UPDATE revisions SET created_at = unixepoch() - 20*86400`)
+	for _, who := range []string{"Kees", "Jeroen"} {
+		exec(`INSERT INTO practice_log(workspace_id, member_id, song_id, at) VALUES (?, ?, ?, unixepoch() - 15*86400)`, b.ws, b.ids[who], peper)
+	}
+	ev := exec(`INSERT INTO events(workspace_id, day, part, kind, place, state) VALUES (?, ?, 'avond', 'repetitie', 'Hal', 'bevestigd')`, b.ws, day(-3))
+	exec(`INSERT INTO agendas(event_id, workspace_id, body_json) VALUES (?, ?, ?)`, ev, b.ws, fmt.Sprintf(`{"items":[{"id":"a","topic":"Merch"},{"id":"b","song":%d,"section":"Vers"}]}`, peper))
+	exec(`INSERT INTO availability(workspace_id, member_id, day, part, answer) VALUES (?, ?, ?, 'avond', 'kan'), (?, ?, ?, 'avond', 'niet')`, b.ws, b.ids["Kees"], day(-3), b.ws, b.ids["Jeroen"], day(-3))
+	exec(`UPDATE members SET catchup_at = (unixepoch() - 30*86400) * 1000 WHERE workspace_id = ?`, b.ws)
+	var saved struct{ Rev int64 }
+	want(t, lars.do("PUT", "/api/songs/"+itoa(peper), map[string]any{"body": "Title: Peper\n\n[Vers]\nAm   E\nheet\n", "base": peperBase}, &saved), 200)
+	exec(`UPDATE revisions SET created_at = unixepoch() - 5*86400 WHERE id = ?`, saved.Rev)
+	if s := songs(kees); len(s) != 0 {
+		t.Fatalf("Kees played Peper at the rehearsal after it changed (its programme): %+v", s)
+	}
+	if s := songs(jeroen); len(s) != 1 || s[0].Song != peper {
+		t.Fatalf("Jeroen missed the rehearsal: %+v", s)
+	}
+}

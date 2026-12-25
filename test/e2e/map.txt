@@ -2939,6 +2939,30 @@ web/src/app/stageswap.ts        achterdehand
 web/src/app/afspraak.ts         achterdehand
 web/src/app/sethints.ts         achterdehand
 internal/server/setlists.go     achterdehand
+# Achter de hand beyond the set panel (M44): Setlijsten, Liedjes, Vul aan, Gespeeld, Podium followers and sub nights.
+test/e2e/reserveoveral.mjs      SELF
+web/src/app/reservemark.ts      reserveoveral songs
+web/src/app/reserve.ts          reserveoveral
+web/src/app/sethints.ts         reserveoveral
+web/src/app/played.ts           reserveoveral
+web/src/app/setlists.ts         reserveoveral
+web/src/app/songs.ts            reserveoveral
+internal/store/reserve.go       reserveoveral
+internal/server/reserve.go      reserveoveral
+# The songs of a date (M23): a rehearsal without a set reads its programme (status, date page, Oefenen, brief).
+test/e2e/programmatelt.mjs      SELF
+internal/store/datesongs.go     programmatelt
+internal/store/songstatus.go    programmatelt klaarna
+internal/store/catchupsince.go  programmatelt
+internal/server/briefperson.go  programmatelt
+web/src/app/practice.ts         programmatelt
+web/src/app/afspraak.ts         programmatelt
+web/src/app/songstatus.ts       programmatelt klaarna
+web/src/music/workplan.ts       programmatelt
+# Klaar after a few rehearsal plays (M24): the count in the status menu, a lid sets the band's number.
+test/e2e/klaarna.mjs            SELF
+internal/db/migrations/0286_klaar_after.sql  klaarna
+internal/server/bandprofile.go  klaarna
 test/e2e/ikwoorden.mjs          SELF
 # S96 B5 (W67): one answer covers every date of its dagdeel, Geldt voor beide.
 web/src/app/plannerpure.ts               dagdeel
@@ -3127,3 +3151,11 @@ web/src/app/stagepack.ts              midi gig
 web/src/app/nowplaying.ts             midi
 web/src/app/songs.ts                  midi
 web/src/app/ownsounds.ts              midi
+
+# W84: Achter de hand on paper and on the personal brief
+test/e2e/reserveprint.mjs       SELF
+web/src/app/setlists.ts         reserveprint
+web/src/app/songs.ts            reserveprint printfor
+internal/server/reserve.go      reserveprint
+internal/server/briefperson.go  reserveprint
+internal/store/printfor.go      reserveprint printfor
