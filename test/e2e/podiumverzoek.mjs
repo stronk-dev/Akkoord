@@ -38,8 +38,8 @@ try {
 
   await A.size(1440, 900);
   await A.ev("localStorage.removeItem('akkoord.stage.auto')");
-  // Her own sounds arrive after the Bezetting here (M74: in a loaded full run they sometimes did, and the card kept
-  // the line without her patch): hold /api/mysounds until the card shows, then the card must take the patch in.
+  // Her own sounds arrive after the Bezetting here (M74: in a loaded full run they sometimes did, and the check read
+  // the card once, before the patch was in): hold /api/mysounds until the card shows, then wait for the patch.
   // In the page itself, before the app loads: the app's band API goes through /api/b/{band}/ and its service worker.
   const holdSounds = await A.send('Page.addScriptToEvaluateOnNewDocument', { source: `(()=>{const real=window.fetch;window.__soundsWait=[];
     window.fetch=async function(u,o){const p=new URL(String(u&&u.url||u),location.href).pathname;
