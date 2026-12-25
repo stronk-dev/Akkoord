@@ -66,15 +66,20 @@ type liveEvent struct {
 	Client string          `json:"client,omitempty"` // the sending page, so it can skip its own echo
 	Data   json.RawMessage `json:"data,omitempty"`   // relay payload, opaque to the server
 	Here   []livePresence  `json:"here,omitempty"`   // presence list
+	// aanhang: a "recordings" event aanhang may hear, because it is about a
+	// published take marked for them (recAudience, liveToAanhang). The
+	// server filters on it (liveFor); it is never sent.
+	aanhang bool
 }
 
 type livePresence struct {
-	Client string `json:"client"`
-	Member int64  `json:"member"`
-	Name   string `json:"name"`
-	Where  string `json:"where,omitempty"` // the page's app path, e.g. "/liedjes/12"; the viewer's client names it
-	Doing  string `json:"doing,omitempty"` // one of liveDoing
-	State  string `json:"state,omitempty"` // "": a visible page; away: hidden but connected; left: just dropped
+	Client string      `json:"client"`
+	Member int64       `json:"member"`
+	Name   string      `json:"name"`
+	Where  string      `json:"where,omitempty"` // the page's app path, e.g. "/liedjes/12"; the viewer's client names it
+	Doing  string      `json:"doing,omitempty"` // one of liveDoing
+	State  string      `json:"state,omitempty"` // "": a visible page; away: hidden but connected; left: just dropped
+	scope  *placeScope // who may see Where as it is (presenceplace.go); nil: every full member
 }
 
 // liveDoing: the activities a page may announce beside where it is. The
@@ -83,7 +88,9 @@ var liveDoing = map[string]bool{"edit": true, "play": true, "sing": true, "pract
 
 // cleanWhere keeps an app path ("/…", at most 120 bytes) and drops anything
 // else. Only the path travels: titles are resolved by each viewer from what
-// they may open themselves, so the server never names anything.
+// they may open themselves, so the server never names anything. A path of
+// something not every bandmate may open reaches the others only as its area
+// (placeOf, presenceplace.go).
 func cleanWhere(v string) string {
 	if !strings.HasPrefix(v, "/") || len(v) > 120 || strings.ContainsAny(v, "\x00\n\r") {
 		return ""
@@ -532,6 +539,10 @@ func (h *hub) presence(ws int64) {
 	if len(h.left[ws]) == 0 {
 		delete(h.left, ws)
 	}
+	scoped := false // a page not every full member may see named: each gets their own list
+	for _, p := range here {
+		scoped = scoped || p.scope != nil && p.Where != ""
+	}
 	full, _ := json.Marshal(liveEvent{Type: "presence", Here: here})
 	thin, _ := json.Marshal(liveEvent{Type: "presence", Here: bare})
 	ev := liveEvent{Type: "presence"}
@@ -541,6 +552,13 @@ func (h *hub) presence(ws int64) {
 			continue
 		}
 		switch {
+		case store.Full(c.tier) && scoped:
+			mine := make([]livePresence, len(here))
+			for i, p := range here {
+				mine[i] = p.forViewer(c.pres.Member)
+			}
+			b, _ := json.Marshal(liveEvent{Type: "presence", Here: mine})
+			send(c, []byte("data: "+string(b)+"\n\n"))
 		case store.Full(c.tier):
 			send(c, fullMsg)
 		case c.tier == store.TierAanhang:
@@ -654,6 +672,7 @@ func (s *server) liveStream(w http.ResponseWriter, r *http.Request) {
 	if hide || bg || !awayAt.IsZero() {
 		where = ""
 	}
+	scope := s.placeOf(r.Context(), m, where)
 	mine := map[int64]bool{m.ID: true}
 	if ms, err := s.st.AccountMembers(r.Context(), m.Account); err == nil {
 		for _, o := range ms {
@@ -661,7 +680,7 @@ func (s *server) liveStream(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	c := &liveConn{ws: m.Workspace.ID, tier: m.Tier, coach: m.Coach, acct: m.Account, mine: mine, hide: hide, sess: string(store.HashToken(sessionToken(r))), bg: bg, awayAt: awayAt, ch: make(chan []byte, 64), revoked: make(chan struct{}),
-		pres: livePresence{Client: clientID(r), Member: m.ID, Name: m.DisplayName, Where: where}}
+		pres: livePresence{Client: clientID(r), Member: m.ID, Name: m.DisplayName, Where: where, scope: scope}}
 	s.streams.mu.Lock()
 	if !s.streams.add(c) {
 		s.streams.mu.Unlock()
@@ -749,6 +768,12 @@ func (s *server) livePost(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.Where != nil || in.Doing != nil { // presence update: where this page is now, what it does
 		changed := false
+		var where string
+		var scope *placeScope
+		if in.Where != nil {
+			where = cleanWhere(*in.Where)
+			scope = s.placeOf(r.Context(), m, where)
+		}
 		s.streams.mu.Lock()
 		for c := range s.streams.byMember[m.ID] {
 			if c.ws != m.Workspace.ID || c.pres.Client != client || client == "" {
@@ -756,13 +781,13 @@ func (s *server) livePost(w http.ResponseWriter, r *http.Request) {
 			}
 			p := c.pres
 			if in.Where != nil {
-				p.Where = cleanWhere(*in.Where)
+				p.Where, p.scope = where, scope
 			}
 			if in.Doing != nil {
 				p.Doing = cleanDoing(*in.Doing)
 			}
 			if c.hide {
-				p.Where, p.Doing = "", ""
+				p.Where, p.Doing, p.scope = "", "", nil
 			}
 			if p != c.pres {
 				c.pres, changed = p, true
@@ -811,6 +836,16 @@ type recorder struct {
 	status   int
 	audience func(member int64) bool // nil: the whole band (or, for recordings, only the actor)
 	audSet   bool
+	aanhang  bool // recordings: aanhang may hear it too (liveToAanhang)
+}
+
+// liveToAanhang lets this request's "recordings" event reach aanhang as
+// well: it concerns a take marked for them. Without it aanhang never hear
+// about recordings (liveFor); the browser does not filter for them.
+func liveToAanhang(w http.ResponseWriter) {
+	if rec, ok := w.(*recorder); ok {
+		rec.aanhang = true
+	}
 }
 
 // liveAudience limits the "changed" event of this request to the members

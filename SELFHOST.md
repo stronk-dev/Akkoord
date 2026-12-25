@@ -124,7 +124,7 @@ AKKOORD_PUBLIC_URL=https://akkoord.example
 For anyone but you, Akkoord needs HTTPS in front of it ([Reverse proxy and HTTPS](#reverse-proxy-and-https) has the details). Passkeys only work over HTTPS, and only on the exact address in `AKKOORD_PUBLIC_URL`: a passkey made on `https://akkoord.example` doesn't work on `https://www.akkoord.example` or an IP address. Whatever proxy you use, two headers matter:
 
 - `X-Forwarded-Proto: https`, so session cookies are marked secure. Akkoord believes it from whoever reaches its port, so publish the port only to the proxy (compose binds it to `127.0.0.1`).
-- `X-Real-IP` with the visitor's address. Akkoord believes it only from the address in `AKKOORD_TRUSTED_PROXY`; without it every visitor shares one rate limit on sign-in, invites and *Band aanvragen*. It takes one IP address: a range (`/32`), a name (`caddy`) or a port is ignored, and the log says so at start, as it does when no public address is set.
+- `X-Real-IP` with the visitor's address. Akkoord believes it only from the address in `AKKOORD_TRUSTED_PROXY`; without it every visitor shares one rate limit on sign-in, invites, briefs and *Band aanvragen*. It takes one IP address: a range (`/32`), a name (`caddy`) or a port is ignored, and the log says so at start, as it does when no public address is set. Behind Cloudflare's proxy the visitor is in `CF-Connecting-IP`: the proxy must take it from there, and only for requests from Cloudflare's own ranges (the shipped Caddyfile does), or everyone behind one Cloudflare edge shares one limit.
 
 **Caddy** (the example in compose.yaml, recommended if you have no proxy yet). It gets and renews a Let's Encrypt certificate by itself, sends `X-Forwarded-Proto` on its own, and needs only a few lines of configuration, inline at the end of compose.yaml (`configs:`, Docker Compose 2.23 or newer; the same site is [deploy/docker/Caddyfile](deploy/docker/Caddyfile)). Point a DNS name at the machine, open ports 80 and 443, set the `.env` above, and uncomment the `caddy` service, its volumes, the `configs:` block, the `networks:` lines and `AKKOORD_TRUSTED_PROXY`. Then make the first invite with your public address as `-base-url`. The compose network has a fixed range so that Caddy's address (`172.30.80.2`) never changes, because `AKKOORD_TRUSTED_PROXY` takes one address.
 
@@ -160,6 +160,8 @@ Traefik sends `X-Forwarded-Proto` but not `X-Real-IP` by default: add a headers 
 
 HAProxy, a Cloudflare tunnel or anything else works the same way: TLS, the two headers, no buffering for `/api/live`, uploads of 32 MiB.
 
+**Behind Cloudflare** (proxied DNS, orange cloud), every request reaches your proxy from a Cloudflare edge, and the visitor's address is in `CF-Connecting-IP`. The shipped [Caddyfile](deploy/docker/Caddyfile) lists Cloudflare's ranges as `trusted_proxies` with `client_ip_headers CF-Connecting-IP` and sends `X-Real-IP {client_ip}`: the header counts only from a Cloudflare edge, so nobody picks their own address by sending it. In nginx the same is `set_real_ip_from` for each range of [cloudflare.com/ips](https://www.cloudflare.com/ips/), `real_ip_header CF-Connecting-IP;` and `proxy_set_header X-Real-IP $remote_addr;`. A `cloudflared` tunnel connects from the machine itself and passes the visitor's own headers through, so do not point `AKKOORD_TRUSTED_PROXY` at it directly: put Caddy or nginx between the tunnel and Akkoord, trust the tunnel's address there and take `CF-Connecting-IP`. Compare the ranges with Cloudflare's list now and then.
+
 #### Upgrading the container
 
 ```sh
@@ -178,7 +180,7 @@ Set the address people use once, as `AKKOORD_PUBLIC_URL` (in `.env` with Docker)
 Akkoord speaks plain HTTP and expects a reverse proxy in front for TLS. Any proxy works (Caddy, Nginx, Traefik, a tunnel). What matters:
 
 - **Forward the scheme.** Send `X-Forwarded-Proto: https`, so session cookies are marked secure. The app trusts this header because it only listens on localhost: don't expose its port to the network directly.
-- **Forward the client address** in `X-Real-IP` and set `AKKOORD_TRUSTED_PROXY`, or every visitor shares one rate limit.
+- **Forward the client address** in `X-Real-IP` and set `AKKOORD_TRUSTED_PROXY`, or every visitor shares one rate limit. Behind Cloudflare take it from `CF-Connecting-IP`, only for Cloudflare's ranges ([Behind Cloudflare](#choosing-a-reverse-proxy)).
 - **Body size.** Recordings, photos and videos are uploaded in 16 MiB chunks: allow at least 32 MiB for `/api/recordings/{id}/chunk` and `/api/media/{id}/chunk` (in Nginx: `client_max_body_size 32m;` in a location for those paths). A proxy 413 leaves the upload stuck at 0%.
 - **Long-lived responses.** `/api/live` is a server-sent event stream: turn off response buffering for it and allow long read timeouts (in Nginx: `proxy_buffering off; proxy_read_timeout 1h;`). Details in [The live stream](#the-live-stream).
 - **Range requests** for `/api/recordings/…` must pass through unchanged (no compression, no buffering of whole files).
@@ -189,11 +191,13 @@ A minimal Caddy site, for example:
 ```
 akkoord.example {
 	reverse_proxy 127.0.0.1:8080 {
-		header_up X-Real-IP {remote_host}
+		header_up X-Real-IP {client_ip}
 		flush_interval -1
 	}
 }
 ```
+
+(`{client_ip}` is the peer's address unless the global `servers` option trusts a proxy in front, such as Cloudflare's ranges in [deploy/docker/Caddyfile](deploy/docker/Caddyfile).)
 
 **Check it from Beheer.** Beheer → Overzicht (`/beheer?tab=overzicht`) → *Server inrichten* → *Basis* reads what your browser's own request carried: whether it arrived over HTTPS (`X-Forwarded-Proto`), whether `X-Real-IP` came along and whether the proxy's address matches `AKKOORD_TRUSTED_PROXY` (it shows the address Akkoord sees, so you can copy it). *Proxy testen* then sends one 16 MiB upload chunk and opens a short event stream through the proxy: a refused chunk names the proxy's status (413: raise the body size), a stream that arrives in one burst means buffering is on for `/api/live`. The result is kept with its date; test again after you change the proxy.
 
@@ -219,7 +223,7 @@ The folder must already exist: Akkoord never makes it, and it writes a marker fi
 
 **Restore onto a new server** (the old host is gone; it must stay off, or both would keep writing to the same folder). Mount the backup disk on the new host (in Docker, pass it in as a volume as well), then either:
 
-- **In the browser, on a fresh server.** Start the new server once (with no band yet). Its log has a line *first start: … open /herstel and type the code* `XXXX-XXXX` (`docker compose logs akkoord`, or `journalctl -u akkoord`). Open `https://<your address>/herstel`, type that code, then the backup folder's path as the server sees it (in Docker the path inside the container) and the recovery code from the sheet, or pick the recovery file. *Back-up controleren* restores and checks everything in a staging folder next to the database and shows what it found; *Terugzetten en opnieuw starten* moves it into place and starts the server again by itself. The page restores only: a new band still starts with `akkoord invite`. Each start of a fresh server logs a new code; the page closes once the server has a band.
+- **In the browser, on a fresh server.** Start the new server once (with no band yet). It writes a one-time code `XXXX-XXXX` to `herstel-code.txt` next to its database (`docker compose exec akkoord cat /data/herstel-code.txt`, or `cat` the file next to `-data`), readable only by the server's user; started in a terminal, it also shows the code there. The code never goes into the log, so whoever reads the logs cannot restore into your fresh server; the log only says where the file is. Open `https://<your address>/herstel`, type that code, then the backup folder's path as the server sees it (in Docker the path inside the container) and the recovery code from the sheet, or pick the recovery file. *Back-up controleren* restores and checks everything in a staging folder next to the database and shows what it found; *Terugzetten en opnieuw starten* moves it into place and starts the server again by itself. The page restores only: a new band still starts with `akkoord invite`. Each start of a fresh server writes a new code; the file goes once the code is used or the server has a band, and the page closes then.
 - **On the command line, with the server stopped:**
 
 ```sh

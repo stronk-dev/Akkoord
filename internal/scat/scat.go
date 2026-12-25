@@ -189,13 +189,14 @@ func render(src string, seed uint64, chart, meta bool) string {
 			}
 		case "note":
 			// A part cue goes along as written (who sings which line, the keys
-			// sound; W85); every other note is dropped. The chart has no sung
+			// sound; W85), unless it carries a sung line of this song as
+			// written; every other note is dropped. The chart has no sung
 			// lines, so no vocal cues.
 			t, _ := noteText(l)
 			if _, vocal := sing.vocal(t); chart && vocal {
 				t = ""
 			}
-			if c := sing.scatCue(t); c != "" {
+			if c := sing.scatCue(t); c != "" && !quotesSung(c, sung) {
 				emit(c)
 				prev = "other"
 				continue

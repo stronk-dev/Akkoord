@@ -150,8 +150,13 @@ func TestAttempts(t *testing.T) {
 		want(t, send(fail, "192.0.2.2", ""), 404)
 	}
 	want(t, send(fail, "192.0.2.2", "192.0.2.3"), 429)
-	for i := perIP; i < global; i++ {
-		want(t, send(fail, "192.0.2.1", fmt.Sprintf("198.51.100.%d", i/perIP)), 404)
+	// Other clients keep their own budget: no shared ceiling to fill.
+	for i := range 30 {
+		want(t, send(fail, "192.0.2.1", fmt.Sprintf("198.51.100.%d", i)), 404)
+	}
+	want(t, send(fail, "192.0.2.4", ""), 404)
+	for range perIP - 1 {
+		send(fail, "192.0.2.4", "")
 	}
 	want(t, send(fail, "192.0.2.4", ""), 429)
 	a.minute--

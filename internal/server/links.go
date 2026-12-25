@@ -128,15 +128,60 @@ func (s *server) revoke(w http.ResponseWriter, r *http.Request) {
 
 // Reserve a failed attempt before lookup to also bound parallel requests.
 // Successful lookups and pending approval polls return the reservation.
-// The global cap bounds the map, which is discarded every minute.
-const perIP, global = 15, 300
+//
+// Each family of routes (sign-in, invites, briefs and lesbriefs, recovery,
+// the rest: attemptFamily) has its own minute, so a flood on one never
+// closes another. Within a family a client (an IPv4 address or an IPv6 /64)
+// has perIP failures and an IPv6 /48 perNet, so one network cannot pose as
+// thousands of clients. There is no shared ceiling that a few addresses can
+// fill for everyone: maxClients only bounds the memory of a family's
+// minute. The maps are discarded every minute.
+const perIP, perNet, maxClients = 15, 60, 20000
 
 type attempts struct {
 	mu     sync.Mutex
 	proxy  netip.Addr
 	minute int64
-	total  int
-	byIP   map[netip.Addr]int
+	fams   map[string]*attemptCount
+}
+
+// attemptCount is one family's minute: failures per client and per network.
+type attemptCount struct {
+	byIP  map[netip.Addr]int
+	byNet map[netip.Addr]int
+}
+
+// attemptFamily names the budget a public path draws on.
+func attemptFamily(path string) string {
+	has := func(prefixes ...string) bool {
+		for _, p := range prefixes {
+			if path == p || strings.HasPrefix(path, p+"/") {
+				return true
+			}
+		}
+		return false
+	}
+	switch {
+	case has("/api/login", "/api/passkey", "/api/account/reauth", "/api/account/link", "/api/pair", "/api/account/admin-claim"):
+		return "signin"
+	case has("/api/recover", "/api/mail/recover", "/m/h", "/api/account/return"):
+		return "recover"
+	case has("/api/invites", "/api/join", "/api/claim", "/api/reclaim", "/api/space-invites", "/api/band-requests"):
+		return "invite"
+	case strings.HasPrefix(path, "/optreden/") && strings.Contains(path, "/camera/"):
+		return "camera"
+	case has("/optreden", "/lesbrief", "/api/s", "/cal", "/podiumplan"):
+		return "brief"
+	}
+	return "other"
+}
+
+// netOf is the network a client belongs to: an IPv6 /48, or the IPv4 address itself.
+func netOf(ip netip.Addr) netip.Addr {
+	if ip.Is6() {
+		return netip.PrefixFrom(ip, 48).Masked().Addr()
+	}
+	return ip
 }
 
 func (a *attempts) client(r *http.Request) netip.Addr {
@@ -163,17 +208,29 @@ func (w *linkResponse) WriteHeader(code int) {
 	w.ResponseWriter.WriteHeader(code)
 }
 
+// Unwrap lets http.ResponseController reach the connection.
+func (w *linkResponse) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
 func (a *attempts) limit(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		ip := a.client(r)
+		ip, fam := a.client(r), attemptFamily(r.URL.Path)
+		nw := netOf(ip)
 		a.mu.Lock()
 		minute := time.Now().Unix() / 60
 		if a.minute != minute {
 			a.minute = minute
-			a.byIP = make(map[netip.Addr]int)
-			a.total = 0
+			a.fams = map[string]*attemptCount{}
 		}
-		if a.total >= global || a.byIP[ip] >= perIP {
+		if a.fams == nil {
+			a.fams = map[string]*attemptCount{}
+		}
+		c := a.fams[fam]
+		if c == nil {
+			c = &attemptCount{byIP: map[netip.Addr]int{}, byNet: map[netip.Addr]int{}}
+			a.fams[fam] = c
+		}
+		_, known := c.byIP[ip]
+		if c.byIP[ip] >= perIP || c.byNet[nw] >= perNet || !known && len(c.byIP) >= maxClients {
 			a.mu.Unlock()
 			if !strings.HasPrefix(r.URL.Path, "/api/") { // a person on a link page gets the busy page (W92)
 				busyPage(w, r, secondsLeft(time.Now()))
@@ -183,18 +240,19 @@ func (a *attempts) limit(next http.HandlerFunc) http.HandlerFunc {
 			writeErr(w, 429, "try again later")
 			return
 		}
-		a.total++
-		a.byIP[ip]++
+		c.byIP[ip]++
+		c.byNet[nw]++
 		a.mu.Unlock()
 		res := &linkResponse{ResponseWriter: w}
 		next(res, r)
 		if !res.failed {
 			a.mu.Lock()
-			if a.minute == minute {
-				a.total--
-				a.byIP[ip]--
-				if a.byIP[ip] == 0 {
-					delete(a.byIP, ip)
+			if a.minute == minute && a.fams[fam] == c {
+				if c.byIP[ip]--; c.byIP[ip] <= 0 {
+					delete(c.byIP, ip)
+				}
+				if c.byNet[nw]--; c.byNet[nw] <= 0 {
+					delete(c.byNet, nw)
 				}
 			}
 			a.mu.Unlock()

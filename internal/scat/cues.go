@@ -189,3 +189,17 @@ func (s singers) scatCue(note string) string {
 	}
 	return "> Zang: " + strings.Join(words, " + ")
 }
+
+// quotesSung: does cue hold one of the sung lines (two words or more) as
+// written? A part cue is band text that travels into every scat view
+// (W85), so it must not carry the lyrics the scat replaces.
+func quotesSung(cue string, sung []string) bool {
+	hay := " " + FoldWords(cue) + " "
+	for _, l := range sung {
+		f := FoldWords(l)
+		if len(strings.Fields(f)) >= 2 && strings.Contains(hay, " "+f+" ") {
+			return true
+		}
+	}
+	return false
+}

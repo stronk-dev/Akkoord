@@ -3178,10 +3178,16 @@ nothing more. It never sends titles: each viewer names the path from what
 they may open themselves (`GET /api/songs/{id}`, `/api/setlists/{id}`,
 `/api/recordings/{id}`, the channel, plein and space lists), cached 5 minutes
 and dropped on a `changed` ping. What can't be named shows only its area.
+The server already narrows what each viewer gets (W98): a recording or a
+conversation reaches only the members who may open it as its path; everyone
+else gets its area (`/opnames`, `/overleg`) and no activity, so nobody learns
+that a private round exists or that someone listens to it. Songs, sets, the
+planner and the other band pages every full member opens travel as they are;
+a page of another kind travels as its first segment only.
 - **Dot tip:** "Anna · Liedjes: Maybe in Time", "Anna · Setlijst: Paaspop",
   "Anna · Overleg: #algemeen", "Anna · Plein: Gear", "Anna · Agenda",
-  "Anna bewerkt Maybe in Time", "Anna luistert · Opnames" (a recording the
-  viewer can't open), "Anna · eigen instellingen" (Ik pages), "Anna heeft
+  "Anna bewerkt Maybe in Time", "Anna · Opnames" (a recording the
+  viewer can't open: no activity either), "Anna · eigen instellingen" (Ik pages), "Anna heeft
   Akkoord open" (switched off, or an unknown path). Same page adds "(op deze
   pagina)".
 - **Click a dot:** a menu-style popover *Nu in Akkoord*: everyone with their

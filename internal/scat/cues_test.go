@@ -109,3 +109,18 @@ func TestTextKeepsTheBandSheet(t *testing.T) {
 		t.Fatalf("Text = %q, want %q", got, want)
 	}
 }
+
+// The keys sound stays band text in every scat view, at most 40
+// characters, but a cue that carries a sung line as written is dropped:
+// the cue is no way around the scat.
+func TestKeysCueCarriesNoLyricLine(t *testing.T) {
+	src := "Title: Rondje\n[Couplet]\n> Toetsen: orgel, de haven is stil\nAm      F\nlantaarn in de nacht\nde haven is stil\n[Refrein]\n> Toetsen: Rhodes zacht\nfietsen naar huis\n"
+	for name, out := range map[string]string{"scat": Render(src, 3), "chart": Chart(src)} {
+		if strings.Contains(out, "haven") {
+			t.Errorf("%s carries a lyric line in a cue:\n%s", name, out)
+		}
+		if !strings.Contains(out, "> Toetsen: Rhodes zacht") {
+			t.Errorf("%s lost the plain keys cue:\n%s", name, out)
+		}
+	}
+}

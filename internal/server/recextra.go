@@ -34,8 +34,12 @@ const (
 func (s *server) shortMeta(w http.ResponseWriter, r *http.Request, q *recReq) (store.Recording, string) {
 	m := member(r)
 	p, err := s.st.Recording(r.Context(), m.Workspace.ID, q.Parent)
-	if err == nil && !p.VisibleTo(m.ID) {
-		err = store.ErrNotFound
+	if err == nil {
+		if ok, cerr := s.st.CanSee(r.Context(), m.Workspace.ID, p, m.ID); cerr != nil {
+			err = cerr
+		} else if !ok {
+			err = store.ErrNotFound
+		}
 	}
 	if errors.Is(err, store.ErrNotFound) || err == nil && (p.State == "uploading" || p.Parent != 0) {
 		writeErr(w, http.StatusBadRequest, "unknown recording")
@@ -262,8 +266,12 @@ func (s *server) setTake(w http.ResponseWriter, r *http.Request) {
 	}
 	m := member(r)
 	rec, err := s.st.Recording(r.Context(), m.Workspace.ID, q.Recording)
-	if err == nil && !rec.VisibleTo(m.ID) {
-		err = store.ErrNotFound
+	if err == nil {
+		if ok, cerr := s.st.CanSee(r.Context(), m.Workspace.ID, rec, m.ID); cerr != nil {
+			err = cerr
+		} else if !ok {
+			err = store.ErrNotFound
+		}
 	}
 	if errors.Is(err, store.ErrNotFound) || err == nil && (rec.State == "uploading" || rec.Parent != 0) {
 		writeErr(w, http.StatusBadRequest, "unknown recording")
