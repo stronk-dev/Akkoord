@@ -1853,17 +1853,24 @@ export const JOURNEYS = c => {
     // These start where the newcomer starts: the link as pasted in a chat, signed out. Each arrival
     // takes a fresh personal link from the fixture's pool (a personal link works once); afterwards the
     // visitor is signed out again and the newcomer leaves the band (c.unjoin). Counted: the 16+ tick,
-    // Meedoen, Later on the second-way sheet, then Vandaag. The journeys below start where Mila landed.
-    J('new-invite-landing', 'bezoeker', 'once', 'phone', 'The invite link: where am I, what first?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, who: 'R2',
-      home: '/i/{code} (persoonlijk, name filled in) → 16+ → Meedoen → the second-way sheet: Later → Vandaag: Welkom in {band}, Begin hier',
-      now: 'measured from Vandaag only; the banner, the 16+ tick and the second-way sheet were outside the count (A1 C9)',
+    // Meedoen, then Vandaag. A2 M28: Meedoen makes the passkey in the same tap where the browser can
+    // (this runner has none: no -public-url), and the second-way sheet waits for the first answer.
+    J('new-invite-landing', 'bezoeker', 'once', 'phone', 'The invite link: where am I, what first?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 2, who: 'R2',
+      home: '/i/{code} (persoonlijk, name filled in) → 16+ → Meedoen (the passkey in the same tap) → Vandaag: Welkom in {band}, Begin hier',
+      now: 'W95: 16+ → Meedoen → the second-way sheet: Later → Vandaag (3)',
       start: c.freshPersonal || '/', prep: secondWayDue, cleanup: c.unjoin,
-      steps: [tap('#inbAgeBox'), tap({ t: '^Meedoen$', in: '#inbA', sel: 'button' }), tap('dialog[open] [data-sw=later]')], goal: { t: 'Welkom in De Demoband', sel: 'h2' } }),
+      steps: [tap('#inbAgeBox'), tap({ t: '^Meedoen$', in: '#inbA', sel: 'button' })], goal: { t: 'Welkom in De Demoband', sel: 'h2' } }),
     // A2 FT-5: from the link in a direct message to the first real answer, Kan on the next date (budget 5).
     J('nieuw-link-tot-kan', 'bezoeker', 'once', 'phone', 'From the personal invite in a chat to my first answer: Kan on the next rehearsal', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 5, maxTaps: 5, who: 'R4', act: true,
-      home: '/i/{code} → 16+ → Meedoen → Later → Vandaag → Straks: Kom je? → Kan',
+      home: '/i/{code} → 16+ → Meedoen → Vandaag → Straks: Kom je? → Kan',
+      now: 'W95: 16+ → Meedoen → Later → Kom je? → Kan (5)',
       start: c.freshPersonal || '/', prep: secondWayDue, cleanup: c.unjoin,
-      steps: [tap('#inbAgeBox'), tap({ t: '^Meedoen$', in: '#inbA', sel: 'button' }), tap('dialog[open] [data-sw=later]'), tap('#tKom')], goal: '#inspB .plkom [data-ans=kan]' }),
+      steps: [tap('#inbAgeBox'), tap({ t: '^Meedoen$', in: '#inbA', sel: 'button' }), tap('#tKom')], goal: '#inspB .plkom [data-ans=kan]' }),
+    // A2 M28: who joined without a passkey is asked for a second way in only after the first answer.
+    J('nieuw-kan-dan-tweede-weg', 'bezoeker', 'once', 'phone', 'After my first Kan: how do I get back in if I lose my phone?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 5, maxTaps: 5, who: 'R4', act: true,
+      home: '/i/{code} → 16+ → Meedoen → Kom je? → Kan → the second-way sheet opens by itself',
+      start: c.freshPersonal || '/', prep: secondWayDue, cleanup: c.unjoin,
+      steps: [tap('#inbAgeBox'), tap({ t: '^Meedoen$', in: '#inbA', sel: 'button' }), tap('#tKom'), tap('#inspB .plkom [data-ans=kan]')], goal: '#secondWay[open] #swPhrase' }),
     // A2 FT-1, FT-5: the group link (what Begin hier proposes to a founder) needs a lid's yes. The bandmate
     // types a name, ticks 16+ and asks; the wait screen says the lids now see it (they get the notice at once).
     J('nieuw-groepslink-vragen', 'bezoeker', 'once', 'phone', 'Ask to join with the band\'s link from the group chat, and see what happens next', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, who: 'R3',
@@ -1895,8 +1902,8 @@ export const JOURNEYS = c => {
     // Jules knows a guitarist who is not on Akkoord: Ik → Uitnodigen, a link with a note, shared in WhatsApp.
     J('lid-invite-musician', 'lid', 'rare', 'phone', 'Invite a musician I know onto Akkoord (no band access)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Uitnodigen → Uitnodiging maken (Delen / Kopiëren)', act: true,
       steps: [...ik, ikSec('uitnodigen', 'Uitnodigen')], alts: [[nav('ik'), ikSec('uitnodigen', 'Uitnodigen')]], goal: '#ivNew button' }),
-    J('visitor-second-band', 'bezoeker', 'once', 'phone', 'Sign in before accepting another band’s invitation on a new device', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: '/i/{code} → Log in → device code', act: true,
-      start: c.bandInvite || '/', steps: [tap('#inbLogin')], goal: '#loginCard[open] #loginCode',
+    J('visitor-second-band', 'bezoeker', 'once', 'phone', 'Sign in before accepting another band’s invitation on a new device', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: '/i/{code} → Log in → passkey or Koppel dit apparaat', act: true,
+      start: c.bandInvite || '/', steps: [tap('#inbLogin')], goal: '#loginCard[open] #loginPair',
       trigger: { kind: 'a band invitation', path: c.bandInvite || '/', steps: [tap('#inbLogin')] } }),
     // E16 (DESIGN §6.1): Jules typed Lotte's name when he made the link and sent it in a private chat. She opens it
     // on her phone: her name is filled in, she ticks 16+ and Meedoen lets her in at once (no check number, no lid

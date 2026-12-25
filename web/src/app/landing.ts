@@ -858,7 +858,7 @@ function erbij() {
   <p class="lead">${t('landing.erLead')} <span id="lndOpErbij" hidden></span></p>
   <div class="chain" role="img" aria-label="${esc(t('landing.chainNote'))}">${face('Noor')}<span class="ar">${I('arrow')}</span>${face('Bram')}<span class="ar">${I('arrow')}</span>${face('Femke')}<small aria-hidden="true">${t('landing.chainNote')}</small></div>
   <div class="doorsG four">
-    ${door(1, t('landing.d1H'), t('landing.d1P'), `<button class="btn sm pri" data-login>${icon('key')} ${t('landing.d1Btn')}</button>`, true)}
+    ${door(1, t('landing.d1H'), t('landing.d1P'), `<button class="btn sm pri" data-login="code">${icon('key')} ${t('landing.d1Btn')}</button>`, true)}
     ${door(2, t('landing.d2H'), t('landing.d2P'), `<a class="btn sm" href="/aanvragen?muzikant=1" id="lndErbij" hidden>${icon('user')} ${t('login.musicianRequest')}</a><a class="btn sm" href="#lnd-q-muzikant"  id="lndMusician">${icon('info')} ${t('landing.d2Btn')}</a>`, false, 2)}
     ${door(3, t('landing.d3H'), t('landing.d3P'), `<a class="btn sm" href="/aanvragen" id="lndAanvraag" hidden>${icon('users')} ${t('bandStart.title')}</a><span class="mut" id="lndAanvraagDicht" hidden>${t('landing.d3Closed')}</span>`, false, 3)}
     ${door(4, t('landing.d5H'), t('landing.d5P'), `<button class="btn sm" data-login>${I('phone')} ${t('landing.barLogin')}</button>`, false, 5)}
@@ -971,7 +971,7 @@ function goTo(v: HTMLElement, id: string) {
   el.scrollIntoView({ block: 'start' });
   if (el.classList.contains('dm')) { el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1400) }
 }
-function bind(v: HTMLElement, open: () => void) {
+function bind(v: HTMLElement, open: (code?: boolean) => void) {
   const more = v.querySelector<HTMLDetailsElement>('details.examples')!;
   const wide = matchMedia('(min-width:1000px)');
   more.open = wide.matches;
@@ -980,7 +980,8 @@ function bind(v: HTMLElement, open: () => void) {
   button.hidden = true;
   v.addEventListener('click', e => {
     const tg = e.target as HTMLElement;
-    if (tg.closest('[data-login]')) { open(); return }
+    const login = tg.closest<HTMLElement>('[data-login]');
+    if (login) { open(login.dataset.login === 'code'); return } // Code invullen opens the codes first (A2 M47)
     const a = tg.closest<HTMLAnchorElement>('a[href^="#"]');
     if (a) { e.preventDefault(); goTo(v, a.getAttribute('href')!.slice(1)); return }
     const toggle = tg.closest<HTMLButtonElement>('.demoSwitch');
@@ -1061,7 +1062,7 @@ async function facts() {
 }
 
 /** Show the landing page; open() opens the Inloggen dialog over it. */
-export function showLanding(open: () => void) {
+export function showLanding(open: (code?: boolean) => void) {
   style();
   const v = $('vLanding');
   if (!v.querySelector('.lnd')) {

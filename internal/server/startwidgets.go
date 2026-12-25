@@ -77,6 +77,7 @@ var startCatalogue = []startDecl{
 type startKop struct {
 	Welcome string `json:"welcome,omitempty"`
 	Steps   int    `json:"steps,omitempty"`
+	Learn   bool   `json:"learn,omitempty"` // A2 M47: the Kop names the leerlijst beside the count
 	Title   string `json:"title,omitempty"` // "" = Vandaag; a newcomer: Welkom in {band}
 	Text    string `json:"text"`
 	Context string `json:"context"`

@@ -33,13 +33,15 @@ export interface Me { id: number; name: string; workspace: { id: number; name: s
   may?: TierRule[];
   /** A coach in this band (DESIGN §10.2 "Coach"): an invaller who reads and comments; no votes, money or line-up. */
   coach?: boolean;
+  /** M20: a band refused this person after a personal or founding group link let them in (the last 7 days): said once, in one line. */
+  refused?: { band: string; at: number };
   /** In no band (tier geen): ever let in, so the whole home stays (Muzikantkaart, Scene, invallerlijst, pleinen; ownership step 4). */
   home?: boolean;
   /** Not lid or invaller in this band, but a musician account-wide (lid or invaller in another band, or the Muzikantkaart on): the Scene's Pleinen, Prikbord and Muzikanten are theirs (server: store.Musician). */
   musician?: boolean;
   can_coffee?: boolean;
   /** Server admin (only ever sent to the admin), the one-time offer, a band paused by the admin (DESIGN §6.4). */
-  admin?: boolean; admin_offer?: boolean; /** The Bemiddelaar role (the mediated evening). */ mediator?: boolean; /** Ik → Privacy: don't show the band where I am (presence detail). */ hide_where?: boolean; /** A member's own Spotify link (spotify.ts), only while the admin offers it. */ spotify?: 'none' | 'linked' | 'expired'; band_status?: { fallback?: string; state: 'grace' | 'readonly'; reason?: 'admin' | 'plan' | 'rustend' | 'opheffen' | 'shutdown' | 'move'; note?: string; /** reason move (V10): this server's side of the move and the other server's host */ move?: { role: 'source' | 'target'; state: string; peer?: string }; /** unix ms: the band is being closed and is deleted then (bandclose.ts) */ closes?: number } }
+  admin?: boolean; admin_offer?: boolean; /** The Bemiddelaar role (the mediated evening). */ mediator?: boolean; /** Ik → Privacy: don't show the band where I am (presence detail). */ hide_where?: boolean; /** M36: unix s when the admin approved this band after it waited as a draft (last 7 days). */ band_live?: number; /** A member's own Spotify link (spotify.ts), only while the admin offers it. */ spotify?: 'none' | 'linked' | 'expired'; band_status?: { fallback?: string; state: 'grace' | 'readonly' | 'draft'; reason?: 'admin' | 'plan' | 'rustend' | 'opheffen' | 'shutdown' | 'move' | 'afgewezen'; note?: string; /** reason move (V10): this server's side of the move and the other server's host */ move?: { role: 'source' | 'target'; state: string; peer?: string }; /** unix ms: the band is being closed and is deleted then (bandclose.ts) */ closes?: number } }
 
 // ---------- the band of this tab (docs/BANDS.md) ----------
 // A person can be in several bands. Each tab is in one, named by its URL:
@@ -181,6 +183,11 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
       // The live stream drops this tab's echoes.
       dispatchEvent(new Event('akkoord-library-changed'));
     }
+    // A2 M36: a draft band reaches nobody outside yet. Said after the caller's own
+    // message (a toast replaces the one before), so the reason is what stays.
+    if (r.status === 403 && j?.draft) setTimeout(() => toast(translate('draft.blocked'), 6000), 60);
+    // A2 M28: the person's own answer on a date (secondway.ts asks after the first one).
+    if (method === 'PUT' && r.ok && path === '/api/planner/availability' && !(body as { for?: number } | undefined)?.for) dispatchEvent(new Event('akkoord-answered'));
     netHook(!r.headers.get('X-Akkoord-Offline'));
     return { ok: r.ok, status: r.status, j };
   } catch { netHook(false); return { ok: false, status: 0, j: null as T } }

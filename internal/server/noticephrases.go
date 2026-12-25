@@ -73,6 +73,12 @@ var noticePhrases = map[string][4]string{
 		"%s ist als %s dabei, mit dem persönlichen Link für %s. Ablehnen geht noch 24 Stunden",
 		"%s a rejoint le groupe comme %s avec le lien personnel pour %s. Tu peux encore refuser pendant 24 heures",
 	},
+	"group": {
+		"%s is binnen als %s, via de groepslink in jullie eerste week. Toch weigeren kan nog 24 uur",
+		"%s joined as %s through the group link in your first week. You can still refuse for 24 hours",
+		"%s ist als %s dabei, über den Gruppenlink in eurer ersten Woche. Ablehnen geht noch 24 Stunden",
+		"%s a rejoint le groupe comme %s via le lien de groupe de votre première semaine. Tu peux encore refuser pendant 24 heures",
+	},
 	"since": {
 		"%s wacht sinds %s op een antwoord om erbij te komen",
 		"%s has been waiting for a reply to a request to join since %s",

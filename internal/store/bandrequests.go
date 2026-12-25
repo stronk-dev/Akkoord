@@ -128,6 +128,31 @@ func (s *Store) AddBandRequest(ctx context.Context, q BandRequest) (string, erro
 
 func (s *Store) expireRequests(ctx context.Context, q queryer) {
 	q.ExecContext(ctx, `UPDATE band_requests SET state = 'expired', start_hash = NULL WHERE state IN ('open', 'approved') AND expires_at <= ?`, s.clock())
+	closeRefusedDrafts(ctx, q, s.clock())
+}
+
+// DraftRefusedDays: how long a draft band whose request was refused or
+// lapsed stays readable (export) before it is deleted, as a closed band.
+const DraftRefusedDays = 30
+
+// ReasonRefused: BandStatus.Reason (an overlay, workspaces.draft 2) of a draft band whose request the
+// admin refused or that lapsed (A2 M36): read-only, deleted after
+// DraftRefusedDays; no lid can undo it.
+const ReasonRefused = "afgewezen"
+
+// closeRefusedDrafts: every draft band whose request was refused or lapsed
+// becomes read-only (workspaces.draft 2: BandStatusOf shows reason
+// ReasonRefused with the admin's note) and is deleted after
+// DraftRefusedDays (bandclose.go DueClosures).
+func closeRefusedDrafts(ctx context.Context, q queryer, now int64) error {
+	if _, err := q.ExecContext(ctx, `UPDATE workspaces SET draft = 2, status_at = ?
+		WHERE draft = 1 AND id IN (SELECT workspace_id FROM band_requests WHERE workspace_id IS NOT NULL AND state IN ('rejected', 'expired'))`, now); err != nil {
+		return err
+	}
+	_, err := q.ExecContext(ctx, `INSERT INTO band_closures(workspace_id, started_name, started_at, agreed_at, wipe_at)
+		SELECT id, '', ?1, ?1, ?1 + ?2 FROM workspaces WHERE draft = 2 AND NOT EXISTS (SELECT 1 FROM band_closures c WHERE c.workspace_id = workspaces.id)`,
+		now, DraftRefusedDays*86400)
+	return err
 }
 
 // RequestStatus is what the requester sees.
@@ -144,6 +169,10 @@ type RequestStatus struct {
 	Age16   bool   `json:"age16"`           // the request carries the "16 of ouder" declaration
 	Night   int64  `json:"night,omitempty"` // "Ik wil meespelen": the night it was sent from (0 once deleted)
 	Kind    string `json:"kind"`            // band | solo (E95)
+	// Draft (M36): the band was set up already while the request waits
+	// (Slug says where); Decided: when the admin approved or refused (unix s).
+	Draft   bool  `json:"draft,omitempty"`
+	Decided int64 `json:"decided,omitempty"`
 }
 
 // BandRequestStatus looks a request up by its status code. Approved: a new
@@ -159,8 +188,8 @@ func (s *Store) BandRequestStatus(ctx context.Context, typed string) (RequestSta
 		var id int64
 		var ws sql.NullInt64
 		var inst string
-		err := tx.QueryRowContext(ctx, `SELECT id, state, name, band_name, decision_note, expires_at, created_at, workspace_id, age16_at IS NOT NULL, region, instruments_json, coalesce(event_id, 0), kind FROM band_requests WHERE status_hash = ?`,
-			HashToken("status:"+code)).Scan(&id, &st.State, &st.Name, &st.Band, &st.Note, &st.Expires, &st.Created, &ws, &st.Age16, &st.Region, &inst, &st.Night, &st.Kind)
+		err := tx.QueryRowContext(ctx, `SELECT id, state, name, band_name, decision_note, expires_at, created_at, workspace_id, age16_at IS NOT NULL, region, instruments_json, coalesce(event_id, 0), kind, coalesce(decided_at, 0) FROM band_requests WHERE status_hash = ?`,
+			HashToken("status:"+code)).Scan(&id, &st.State, &st.Name, &st.Band, &st.Note, &st.Expires, &st.Created, &ws, &st.Age16, &st.Region, &inst, &st.Night, &st.Kind, &st.Decided)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -177,8 +206,9 @@ func (s *Store) BandRequestStatus(ctx context.Context, typed string) (RequestSta
 		}
 		if ws.Valid {
 			tx.QueryRowContext(ctx, `SELECT coalesce(slug, '') FROM workspaces WHERE id = ?`, ws.Int64).Scan(&st.Slug)
+			st.Draft = st.State == "open" || st.State == "rejected" || st.State == "expired"
 		}
-		if st.State == "approved" {
+		if st.State == "approved" && !ws.Valid {
 			st.Start = RequestCode()
 			_, err = tx.ExecContext(ctx, `UPDATE band_requests SET start_hash = ? WHERE id = ?`, HashToken("start:"+st.Start), id)
 		}
@@ -199,70 +229,119 @@ func (s *Store) StartRequestedBand(ctx context.Context, typed string, acct int64
 	}
 	err = s.tx(ctx, func(tx *sql.Tx) error {
 		s.expireRequests(ctx, tx)
-		var id int64
-		var name, band, kind string
-		var declared sql.NullInt64
-		err := tx.QueryRowContext(ctx, `UPDATE band_requests SET state = 'used', start_hash = NULL WHERE start_hash = ? AND state = 'approved' AND region = ''
-			RETURNING id, name, band_name, age16_at, kind`, HashToken("start:"+code)).Scan(&id, &name, &band, &declared, &kind)
+		var r requestedBand
+		err := tx.QueryRowContext(ctx, `UPDATE band_requests SET state = 'used', start_hash = NULL WHERE start_hash = ? AND state = 'approved' AND region = '' AND workspace_id IS NULL
+			RETURNING id, name, band_name, age16_at, kind`, HashToken("start:"+code)).Scan(&r.id, &r.name, &r.band, &r.declared, &r.kind)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
 		if err != nil {
 			return err
 		}
-		res, err := tx.ExecContext(ctx, `INSERT INTO workspaces(name, slug, allowed, plan, kind) VALUES (?, ?, 1, `+defaultPlanSQL+`, ?)`, band, s.freeSlug(ctx, band), BandKindOf(kind))
-		if err != nil {
-			return err
-		}
-		ws, _ := res.LastInsertId()
-		at := nowMS()
-		for _, c := range DefaultChannels {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO conversations(scope, workspace_id, kind, title, created_at, last_at) VALUES (?, ?, 'channel', ?, ?, ?)`, c[1], ws, c[0], at, at); err != nil {
-				return err
-			}
-		}
-		if !declared.Valid && age16 {
-			declared = sql.NullInt64{Int64: s.clock(), Valid: true}
-		}
-		fresh := acct == 0
-		if fresh {
-			if !declared.Valid {
-				return ErrAge16 // rolls back: the start code stays valid
-			}
-			res, err := tx.ExecContext(ctx, "INSERT INTO accounts(age16_at) VALUES (?)", declared.Int64)
-			if err != nil {
-				return err
-			}
-			acct, _ = res.LastInsertId()
-		} else if declared.Valid {
-			if _, err := tx.ExecContext(ctx, `UPDATE accounts SET age16_at = coalesce(age16_at, ?) WHERE id = ?`, declared.Int64, acct); err != nil {
-				return err
-			}
-		}
-		if _, err := tx.ExecContext(ctx, `UPDATE workspaces SET created_by_account = ? WHERE id = ?`, acct, ws); err != nil {
-			return err
-		}
-		res, err = tx.ExecContext(ctx, `INSERT INTO members(workspace_id, display_name, account_id, tier) VALUES (?,?,?, 'lid')`, ws, name, acct)
-		if err != nil {
-			return err
-		}
-		mid, _ := res.LastInsertId()
-		if !fresh {
-			if err := copyAvatar(ctx, tx, acct, mid); err != nil {
-				return err
-			}
-		}
-		if _, err := tx.ExecContext(ctx, `UPDATE band_requests SET workspace_id = ? WHERE id = ?`, ws, id); err != nil {
-			return err
-		}
-		if fresh {
-			if token, err = newSession(ctx, tx, acct, ws, true); err != nil {
-				return err
-			}
-		}
-		m = Member{ID: mid, DisplayName: name, Account: acct}
-		return tx.QueryRowContext(ctx, `SELECT id, name, slug FROM workspaces WHERE id = ?`, ws).Scan(&m.Workspace.ID, &m.Workspace.Name, &m.Workspace.Slug)
+		token, m, err = s.makeRequestedBand(ctx, tx, r, acct, age16, false)
+		return err
 	})
+	return token, m, err
+}
+
+// StartDraftBand (A2 M36): with the status code of a band request that still
+// waits, the requester sets the band up already, as a private draft
+// (workspaces.draft): songs, a set and the first date, never an invite, a
+// share link, a public page or live (draftGate). Once per request; the
+// request keeps waiting. Approval makes it a band like any other
+// (DecideRequest), a refusal or a lapsed request closes it. acct and age16
+// as in StartRequestedBand.
+func (s *Store) StartDraftBand(ctx context.Context, typed string, acct int64, age16 bool) (token string, m Member, err error) {
+	code, ok := CanonRequestCode(typed)
+	if !ok {
+		return "", m, ErrNotFound
+	}
+	err = s.tx(ctx, func(tx *sql.Tx) error {
+		s.expireRequests(ctx, tx)
+		var r requestedBand
+		err := tx.QueryRowContext(ctx, `SELECT id, name, band_name, age16_at, kind FROM band_requests WHERE status_hash = ? AND state = 'open' AND region = '' AND workspace_id IS NULL AND event_id IS NULL`,
+			HashToken("status:"+code)).Scan(&r.id, &r.name, &r.band, &r.declared, &r.kind)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		token, m, err = s.makeRequestedBand(ctx, tx, r, acct, age16, true)
+		return err
+	})
+	return token, m, err
+}
+
+type requestedBand struct {
+	id               int64
+	name, band, kind string
+	declared         sql.NullInt64
+}
+
+// makeRequestedBand makes the band of request r with its requester as first
+// lid (a new account and session when acct is 0). draft: it waits for the
+// admin, and a new account is not let in to the server's home until then.
+func (s *Store) makeRequestedBand(ctx context.Context, tx *sql.Tx, r requestedBand, acct int64, age16, draft bool) (token string, m Member, err error) {
+	res, err := tx.ExecContext(ctx, `INSERT INTO workspaces(name, slug, allowed, plan, kind, draft) VALUES (?, ?, 1, `+defaultPlanSQL+`, ?, ?)`, r.band, s.freeSlug(ctx, r.band), BandKindOf(r.kind), draft)
+	if err != nil {
+		return "", m, err
+	}
+	ws, _ := res.LastInsertId()
+	at := nowMS()
+	for _, c := range DefaultChannels {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO conversations(scope, workspace_id, kind, title, created_at, last_at) VALUES (?, ?, 'channel', ?, ?, ?)`, c[1], ws, c[0], at, at); err != nil {
+			return "", m, err
+		}
+	}
+	declared := r.declared
+	if !declared.Valid && age16 {
+		declared = sql.NullInt64{Int64: s.clock(), Valid: true}
+	}
+	fresh := acct == 0
+	if fresh {
+		if !declared.Valid {
+			return "", m, ErrAge16 // rolls back: the code stays valid
+		}
+		res, err := tx.ExecContext(ctx, "INSERT INTO accounts(age16_at) VALUES (?)", declared.Int64)
+		if err != nil {
+			return "", m, err
+		}
+		acct, _ = res.LastInsertId()
+	} else if declared.Valid {
+		if _, err := tx.ExecContext(ctx, `UPDATE accounts SET age16_at = coalesce(age16_at, ?) WHERE id = ?`, declared.Int64, acct); err != nil {
+			return "", m, err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE workspaces SET created_by_account = ? WHERE id = ?`, acct, ws); err != nil {
+		return "", m, err
+	}
+	res, err = tx.ExecContext(ctx, `INSERT INTO members(workspace_id, display_name, account_id, tier) VALUES (?,?,?, 'lid')`, ws, r.name, acct)
+	if err != nil {
+		return "", m, err
+	}
+	mid, _ := res.LastInsertId()
+	if draft && fresh {
+		// Not let in yet: the home (Scene, Prikbord, Muzikanten) opens with the approval.
+		if _, err := tx.ExecContext(ctx, `UPDATE accounts SET let_in_at = NULL WHERE id = ?`, acct); err != nil {
+			return "", m, err
+		}
+	}
+	if !fresh {
+		if err := copyAvatar(ctx, tx, acct, mid); err != nil {
+			return "", m, err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE band_requests SET workspace_id = ? WHERE id = ?`, ws, r.id); err != nil {
+		return "", m, err
+	}
+	if fresh {
+		if token, err = newSession(ctx, tx, acct, ws, true); err != nil {
+			return "", m, err
+		}
+	}
+	m = Member{ID: mid, DisplayName: r.name, Account: acct}
+	err = tx.QueryRowContext(ctx, `SELECT id, name, slug FROM workspaces WHERE id = ?`, ws).Scan(&m.Workspace.ID, &m.Workspace.Name, &m.Workspace.Slug)
 	return token, m, err
 }
 
@@ -350,6 +429,25 @@ func (s *Store) DecideRequest(ctx context.Context, a Actor, id int64, approve bo
 		}
 		if err != nil {
 			return err
+		}
+		// A band that waited as a draft (M36): approval makes it a band like
+		// any other at once (no start code), a refusal closes it.
+		var draft sql.NullInt64
+		tx.QueryRowContext(ctx, `SELECT w.id FROM band_requests r JOIN workspaces w ON w.id = r.workspace_id WHERE r.id = ? AND w.draft = 1`, id).Scan(&draft)
+		if draft.Valid && approve {
+			if _, err := tx.ExecContext(ctx, `UPDATE band_requests SET state = 'used', start_hash = NULL WHERE id = ?`, id); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, `UPDATE workspaces SET draft = 0, live_at = ? WHERE id = ?`, s.clock(), draft.Int64); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, `UPDATE accounts SET let_in_at = coalesce(let_in_at, ?) WHERE id IN (SELECT account_id FROM members WHERE workspace_id = ? AND removed_at IS NULL AND account_id IS NOT NULL)`, s.clock(), draft.Int64); err != nil {
+				return err
+			}
+		} else if draft.Valid {
+			if err := closeRefusedDrafts(ctx, tx, s.clock()); err != nil {
+				return err
+			}
 		}
 		action := "request_reject"
 		if approve {

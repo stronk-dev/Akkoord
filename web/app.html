@@ -239,14 +239,33 @@ textarea.code{width:100%;min-height:70px;margin:8px 0;border:1px solid var(--fie
 
 /* ---- banner + toast ---- */
 #inbox{grid-column:1/-1;background:var(--action);color:#fff;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:10px 16px}
-#inbox button{background:#fff;color:#141210;border-color:#fff}#inbox button+button{background:transparent;color:#fff}
-#inbox input{background:#fff;color:#141210;border-color:#fff;width:min(220px,100%)}
-#inbExisting{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-bottom:6px}
-#inbExisting button{min-height:44px}
-#inbAanhang{display:block;margin-top:4px;font-size:.92em;opacity:.92}
+#inbox:not([data-card]) button{background:#fff;color:#141210;border-color:#fff}#inbox:not([data-card]) button+button{background:transparent;color:#fff}
+#inbox:not([data-card]) input{background:#fff;color:#141210;border-color:#fff;width:min(220px,100%)}
+#inbox #inbNoKey{border-color:transparent;text-decoration:underline;text-underline-offset:3px;padding-inline:8px} /* M28: the quiet way past the passkey */
+#inbAanhang,#inbTierWhat{display:block;margin-top:4px;font-size:.92em;opacity:.92}
 #inbox .inbage{display:inline-flex;gap:8px;align-items:center;min-height:44px;cursor:pointer}#inbox .inbage[hidden]{display:none}
-#inbox .inbage a{color:#fff;text-decoration:underline}
-#inbox .inbage input{width:20px;height:20px;min-height:0;margin:0;accent-color:#141210}
+#inbox:not([data-card]) .inbage a{color:#fff;text-decoration:underline}
+#inbox:not([data-card]) .inbage input{width:20px;height:20px;min-height:0;margin:0;accent-color:#141210}
+/* A2 M47 (FT-7): an invitation to join is a card over a plain backdrop, not a strip over the device library. */
+#inbox[data-card]{position:fixed;inset:0;z-index:40;background:var(--bg);color:var(--ink);display:flex;flex-direction:column;flex-wrap:nowrap;justify-content:safe center;align-items:center;gap:14px;padding:calc(24px + var(--safe-t,0px)) 16px calc(24px + var(--safe-b,0px));overflow:auto}
+#inbox[data-card]>*{width:min(480px,100%)}
+#inbox[data-card]>.row:first-child{flex-direction:column;align-items:flex-start;gap:12px!important;background:var(--card);border:1px solid var(--line);border-bottom:0;border-radius:18px 18px 0 0;padding:20px 20px 0;margin-bottom:-14px}
+#inbox[data-card]>.row:first-child akkoord-mascot{width:56px!important}
+#inbox[data-card]>.row:nth-child(2){display:grid;gap:10px;background:var(--card);border:1px solid var(--line);border-top:0;border-radius:0 0 18px 18px;padding:12px 20px 20px}
+#inbox[data-card] #inbT{display:grid;gap:8px;font-size:16px;line-height:1.45}
+#inbox[data-card] #inbHead{font-size:21px;line-height:1.3}
+#inbox[data-card] #inbPersonal,#inbox[data-card] #inbFounding{display:flex;gap:8px;align-items:flex-start;border-left:3px solid var(--acc);padding-left:10px;font-weight:600}
+#inbox[data-card] #inbAsk{font-weight:600;margin-top:4px}
+#inbox[data-card] input:not([type]),#inbox[data-card] #inbName{width:100%;min-height:48px;font-size:17px}
+#inbox[data-card] .inbage input{width:22px;height:22px;min-height:0;margin:0}#inbox[data-card] .inbage a{color:var(--accent-text)}
+#inbox[data-card] #inbA{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#inbox[data-card] #inbA .pri{flex:1 1 100%;min-height:52px;font-size:17px}
+#inbox[data-card] #inbA button:not(.pri){background:none;border-color:transparent;color:var(--mut)}
+#inbox[data-card] #inbA #inbNoKey{color:var(--ink)}
+#inbFoot{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:space-between;color:var(--mut);font-size:14.5px}
+#inbFoot #inbExisting{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px}
+#inbFoot #inbExisting button{min-height:44px;background:none;border-color:transparent;color:var(--accent-text);text-decoration:underline;text-underline-offset:3px;padding-inline:4px}
+#inbFoot .langSel{display:inline-flex;align-items:center;gap:6px}#inbFoot .langSel .ic{width:16px;height:16px}#inbFoot .langSel select{min-height:44px;font-size:15px}
 /* The join prompt or a read-only band's bar (beheer.ts #bandPausedBar) gets a row of its own under the header. */
 body:has(:is(#inbox,#bandPausedBar):not([hidden])){grid-template-rows:auto auto minmax(0,1fr)}
 body:has(:is(#inbox,#bandPausedBar):not([hidden])) nav.rail,body:has(:is(#inbox,#bandPausedBar):not([hidden])) main,body:has(:is(#inbox,#bandPausedBar):not([hidden])) #insp{grid-row:3}
@@ -362,13 +381,13 @@ body.insp-open.insp-dock{grid-template-columns:88px minmax(0,1fr)}
 #vSongs.active[data-library-only]{grid-template-columns:minmax(0,1fr)}#vSongs[data-library-only] .song,#vSongs[data-library-only] .vgrip{display:none}
 #vSongs.active[data-list="0"]{grid-template-columns:minmax(0,1fr)}#vSongs[data-list="0"] .slist{display:none}
 .slist{border-right:1px solid var(--line);display:flex;flex-direction:column;gap:8px;padding:12px;overflow:auto}
-#sInstall{display:flex;align-items:center;flex:none;border-radius:12px;background:var(--card);border:1px solid var(--line);padding:2px}
+#sInstall,#tInstall{display:flex;align-items:center;flex:none;border-radius:12px;background:var(--card);border:1px solid var(--line);padding:2px}
 #sMoment:not([hidden])+#sInstall{display:none}
-#sInstall button{border:0;background:transparent;padding:8px;min-height:44px}
-#sInstall button:first-child{flex:1;display:flex;gap:9px;align-items:center;text-align:left;white-space:normal;font-size:14px}
-#sInstall button:last-child{width:40px;flex:none;color:var(--mut)}
-#sInstall img{flex:none;border-radius:9px}
-#sInstall .small{display:block;font-weight:400;font-size:12px}
+:is(#sInstall,#tInstall) button{border:0;background:transparent;padding:8px;min-height:44px}
+:is(#sInstall,#tInstall) button:first-child{flex:1;display:flex;gap:9px;align-items:center;text-align:left;white-space:normal;font-size:14px}
+:is(#sInstall,#tInstall) button:last-child{width:40px;flex:none;color:var(--mut)}
+:is(#sInstall,#tInstall) img{flex:none;border-radius:9px}
+:is(#sInstall,#tInstall) .small{display:block;font-weight:400;font-size:12px}
 .dlg .install-steps{margin:0;padding-left:22px;display:grid;gap:8px}
 .slist ul{list-style:none;margin:0;padding:0;display:grid;gap:1px}
 .slist li button{width:100%;text-align:left;border:0;background:none;min-height:0;padding:7px 9px 7px 22px;border-radius:8px;display:block;white-space:normal;position:relative}

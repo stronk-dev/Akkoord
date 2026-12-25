@@ -651,6 +651,8 @@ func (s *Store) GrowthRefused(ctx context.Context, ws int64) (reason string, err
 	switch {
 	case l.Status.State == BandReadonly:
 		return "readonly", nil
+	case s.Draft(ctx, ws):
+		return "draft", nil
 	case s.Access(ctx) == AccessAllowlist && !l.Allowed:
 		return "allowlist", nil
 	case !l.Plan.MayInvite:
@@ -763,6 +765,7 @@ const (
 	BandActive   = "active"   // normal
 	BandGrace    = "grace"    // the plan is running out: works, the band is told
 	BandReadonly = "readonly" // the whole band is read-only; nothing is deleted
+	BandDraft    = "draft"    // the band's request waits for the admin (A2 M36): works inside, reaches nobody outside
 
 	ReasonAdmin = "admin" // paused by the server admin
 	ReasonPlan  = "plan"  // the plan expired
@@ -861,7 +864,34 @@ func (s *Store) BandStatusOf(ctx context.Context, ws int64) BandStatus {
 		st.Move = s.bandMove(ctx, ws) // which side of the move, and the other server (moves.go)
 	}
 	s.shutdownOverlay(ctx, &st) // the server stops: every band read-only (shutdown.go)
+	var draft int
+	s.DB.QueryRowContext(ctx, `SELECT draft FROM workspaces WHERE id = ?`, ws).Scan(&draft)
+	switch {
+	case draft == 1 && st.State == BandActive:
+		st.State = BandDraft
+	case draft == 2 && st.Reason != ReasonShutdown: // a refused or lapsed draft (M36)
+		st.State, st.Reason, st.Since = BandReadonly, ReasonRefused, since.Int64
+		s.DB.QueryRowContext(ctx, `SELECT decision_note FROM band_requests WHERE workspace_id = ?`, ws).Scan(&st.Note)
+	}
 	return st
+}
+
+// LiveAt: when the admin approved band ws after it waited as a draft (unix
+// s; 0 for a band that never waited).
+func (s *Store) LiveAt(ctx context.Context, ws int64) int64 {
+	var at sql.NullInt64
+	s.DB.QueryRowContext(ctx, `SELECT live_at FROM workspaces WHERE id = ?`, ws).Scan(&at)
+	return at.Int64
+}
+
+// Draft: band ws was set up while its request waits (A2 M36), and was not
+// approved: waiting (it works inside, songs, sets, dates, talk) or refused
+// (read-only). Every way out stays closed (server draftGate, GrowthRefused,
+// MayPublic, Invite).
+func (s *Store) Draft(ctx context.Context, ws int64) bool {
+	var d int
+	s.DB.QueryRowContext(ctx, `SELECT draft FROM workspaces WHERE id = ?`, ws).Scan(&d)
+	return d != 0
 }
 
 // ---------- badges ----------

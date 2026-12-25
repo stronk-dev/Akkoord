@@ -1,5 +1,26 @@
 [
   {
+    "id": "2026-12-25-inloggen-en-uitnodiging",
+    "date": "2026-12-25",
+    "title": "Inloggen, de uitnodiging en wie geen app heeft",
+    "items": [
+      "Inloggen begint met wat je hebt: je passkey, dan Koppel dit apparaat als je op een ander apparaat al bent ingelogd, dan je wachtwoord. Codes staan onder Ik heb een code.",
+      "Een uitnodiging zegt eerst wie je uitnodigt, voor welke band en wat je daar ziet. Je kiest er ook je taal.",
+      "Begin je een band, dan staat Nodig je band uit bovenaan, en Akkoord vraagt pas na je eerste antwoord hoe je er weer in komt.",
+      "Speelt iemand mee die geen app wil? Zet diegene bij Band → Leden onder Iemand zonder account. Jullie vullen voor diegene in, en die telt mee zodra er een antwoord is. Wil diegene later zelf meedoen, dan neemt die de plek over met een eigen link."
+    ]
+  },
+  {
+    "id": "2026-12-25-meedoen-en-beginnen",
+    "date": "2026-12-25",
+    "title": "Meedoen en beginnen",
+    "items": [
+      "Tik je op een uitnodiging op Meedoen, dan maak je in dezelfde tik je passkey, met je gezicht of vingerafdruk. Wil je dat niet, tik dan op Zonder passkey. Dan vraagt Akkoord pas na je eerste antwoord hoe je er weer in komt, en de twaalf woorden staan meteen in dat blad.",
+      "Een band die je in Akkoord begint, laat de eerste week iedereen met de groepslink meteen binnen. Jullie zien wie erbij kwam en kunnen die persoon 24 uur lang toch weigeren. Daarna laat een lid weer binnen wie erom vraagt.",
+      "Vraag je een band aan, dan kun je hem al klaarzetten terwijl de beheerder kijkt: liedjes, een set en de eerste datum. Niemand anders ziet hem. Uitnodigen, delen en de bandpagina werken zodra de beheerder hem goedkeurt."
+    ]
+  },
+  {
     "id": "2026-12-25-briefing-en-podium-offline",
     "date": "2026-12-25",
     "title": "De opbouw in de briefing, je eigen regels, en offline je klank",

@@ -11,7 +11,7 @@ test('each device instruction follows the row or control label on the signed-in 
     useLanguage(language, JSON.parse(source(`../../i18n/${language}.json`)));
     const root = [t('rail.ik'), t('menu.settings'), t('set.gApparaten')].join(' → ');
     for (const [message, action] of [
-      ['login.otherDevice', 'dev'], ['login.pairHint', 'approve'],
+      ['login.codeDevice', 'dev'], ['login.pairHint', 'approve'],
       ['device.linkSignedOut', 'approve'], ['invite.waitDevice', undefined],
     ] as const) {
       const shown = t(message, { path: pairPath(action), code: 'ABCD' });

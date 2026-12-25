@@ -113,9 +113,15 @@ func TestPersonalInviteAdmitsAtOnce(t *testing.T) {
 	want(t, vera.do("GET", "/api/personal-joins", nil, nil), 403)
 	want(t, bas.do("POST", "/api/personal-joins/"+itoa(memberID(t, anna))+"/refuse", nil, nil), 409) // not let in by a personal link
 	want(t, bas.do("POST", refuse, nil, nil), 204)
-	if code := vera.do("GET", "/api/me", nil, nil); code == 200 {
-		t.Fatal("a refused newcomer stays signed in to the band")
+	// M20: still signed in, to no band, and told so in one line (no longer signed out without a word).
+	var vme struct {
+		Tier    string
+		Refused *store.Refusal
 	}
+	if code := vera.do("GET", "/api/me", nil, &vme); code != 200 || vme.Tier != store.TierNone || vme.Refused == nil || vme.Refused.Band != "Wolven" {
+		t.Fatalf("a refused newcomer: %d %+v", code, vme)
+	}
+	want(t, vera.do("GET", "/api/songs", nil, nil), 403)
 	want(t, anna.do("POST", refuse, nil, nil), 409)
 	// The trail: the notice says who refused; the row stays with refused_by.
 	ns := personalNotices(t, anna)

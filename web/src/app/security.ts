@@ -161,6 +161,21 @@ export async function makePasskey(a?: Acc): Promise<Acc | null> {
   return r.j;
 }
 
+/** A2 M28: the passkey made in the Meedoen gesture, right after the join signed this
+ *  device in (a fresh session). Quiet: whoever cancels just goes on to Vandaag.
+ *  'gesture': the browser refused at once without asking (no user gesture left
+ *  after the join's round trips), so the invite strip offers one more tap. */
+export async function joinPasskey(): Promise<'synced' | 'device' | 'gesture' | null> {
+  const o = await api('POST', '/api/passkeys/options', undefined, true);
+  if (!o.ok) return null;
+  const t0 = performance.now();
+  let made;
+  try { made = await createPasskey(o.j) } catch (e) { return (e as DOMException)?.name === 'NotAllowedError' && performance.now() - t0 < 400 ? 'gesture' : null }
+  const r = await api<Acc>('POST', '/api/passkeys', { name: deviceName(), ...made }, true);
+  if (!r.ok) return null;
+  return r.j.passkeys.some(p => p.synced) ? 'synced' : 'device';
+}
+
 async function addPasskey(b: HTMLButtonElement) {
   if (!acc) return;
   b.disabled = true;

@@ -50,10 +50,11 @@ func (s *Store) bandless(ctx context.Context, m Member) (Member, bool, error) {
 
 // HasHome: acct was ever let in (a membership in any tier but wacht, now or
 // before: accounts.let_in_at), and is not deleted.
+// A lid of a draft band only (M36) is not let in yet: the home opens with the approval.
 func (s *Store) HasHome(ctx context.Context, acct int64) bool {
 	var ok bool
 	s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM accounts WHERE id = ?1 AND deleted_at IS NULL AND let_in_at IS NOT NULL)
-		OR EXISTS(SELECT 1 FROM members WHERE account_id = ?1 AND removed_at IS NULL AND tier != 'wacht')`, acct).Scan(&ok)
+		OR EXISTS(SELECT 1 FROM members m JOIN workspaces w ON w.id = m.workspace_id WHERE m.account_id = ?1 AND m.removed_at IS NULL AND m.tier != 'wacht' AND w.draft = 0)`, acct).Scan(&ok)
 	return ok
 }
 

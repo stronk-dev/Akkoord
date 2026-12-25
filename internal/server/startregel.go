@@ -30,6 +30,7 @@ type startRegel struct {
 	Kan   int      `json:"kan"`             // answers so far (Bevestigen says how it stands)
 	Maybe int      `json:"maybe"`
 	Niet  int      `json:"niet"`
+	NotIn int      `json:"not_in,omitempty"` // seats without an account or an answer (A2 M39): "+N nog niet binnen"
 	// Remind: Herinner may go now (not begun, the first date of its day
 	// part); Reminded: the band was already asked today (a Herinner, or the
 	// ask a new date sends, askDate), so a tap would send nothing.
@@ -89,7 +90,7 @@ func (s *server) startRegelFor(r *http.Request, bands []store.MyBand, agenda []s
 		slot[key] = true
 		a := k.Ready.Avail
 		row := startRegel{Slug: e.Slug, Band: e.Band, Event: e.ID, Day: e.Day, Part: e.Part, Kind: e.Kind, State: e.State, Start: e.Start,
-			N: len(k.Ready.Waiting), Names: k.Ready.Waiting, Kan: a.Kan, Maybe: a.Misschien, Niet: a.Niet}
+			N: len(k.Ready.Waiting), Names: k.Ready.Waiting, Kan: a.Kan, Maybe: a.Misschien, Niet: a.Niet, NotIn: a.NotIn}
 		open := e.State == "voorstel" || e.State == "optie"
 		switch {
 		case row.N > 0:

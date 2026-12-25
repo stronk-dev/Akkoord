@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -197,7 +198,7 @@ func (s *Store) ReleaseSeat(ctx context.Context, ws, id int64, tier string) erro
 		return err
 	}
 	defer tx.Rollback()
-	if err := releaseSeatTx(ctx, tx, s, ws, id, tier); err != nil {
+	if err := releaseSeatTx(ctx, tx, s, ws, id, tier, false); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
@@ -212,7 +213,7 @@ func (s *Store) ReleaseSeat(ctx context.Context, ws, id int64, tier string) erro
 // no longer names the account, device links and links it made go, and its
 // devices are signed out when this was its only band. The seat keeps its
 // name, roles, ink and revisions for the right person's claim.
-func releaseSeatTx(ctx context.Context, tx *sql.Tx, s *Store, ws, id int64, tier string) error {
+func releaseSeatTx(ctx context.Context, tx *sql.Tx, s *Store, ws, id int64, tier string, refused bool) error {
 	var acct, claimed sql.NullInt64
 	err := tx.QueryRowContext(ctx, `SELECT account_id, claimed_at FROM members WHERE id = ? AND workspace_id = ? AND removed_at IS NULL`, id, ws).Scan(&acct, &claimed)
 	if errors.Is(err, sql.ErrNoRows) || !acct.Valid || !claimed.Valid {
@@ -242,9 +243,54 @@ func releaseSeatTx(ctx context.Context, tx *sql.Tx, s *Store, ws, id int64, tier
 		{`DELETE FROM member_avatars WHERE member_id = ?`, []any{id}},
 		{`DELETE FROM sessions WHERE account_id = ? AND NOT EXISTS (SELECT 1 FROM members WHERE account_id = ? AND removed_at IS NULL)`, []any{acct.Int64, acct.Int64}},
 	} {
+		// Refused after all (Toch weigeren): the devices stay signed in, so the
+		// app can tell the person once (M20, leader 25 Dec 2026); the seat
+		// remembers whose claim it refused (refused_account, RecentRefusal).
+		if refused && strings.HasPrefix(q.sql, "DELETE FROM sessions") {
+			q.sql, q.args = `UPDATE members SET refused_account = ? WHERE id = ?`, []any{acct.Int64, id}
+		}
 		if _, err := tx.ExecContext(ctx, q.sql, q.args...); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// ErrSeatTier: a seat is a lid, an invaller or aanhang.
+var ErrSeatTier = errors.New("not a seat tier")
+
+// ErrSeatName: another member of the band already has that name (A2 M39).
+var ErrSeatName = errors.New("a member has that name")
+
+// AddSeat: a lid (by) adds someone without an account to band ws by name
+// and tier (A2 M39, FT-2): a seat like an imported band's people. Lids
+// answer for it (via), the date's group link lists it, and it counts once
+// it has an answer; its claim link (CreateSeatClaim) is that person's own
+// invite. Names are unique in the band, case aside: the seat is found by
+// name on the group link page and in "via".
+func (s *Store) AddSeat(ctx context.Context, ws, by int64, name, tier string) (Member, error) {
+	if tier != TierLid && tier != TierInvaller && tier != TierAanhang {
+		return Member{}, ErrSeatTier
+	}
+	var m Member
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		var taken bool
+		tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM members WHERE workspace_id = ? AND removed_at IS NULL AND display_name = ? COLLATE NOCASE)`, ws, name).Scan(&taken)
+		if taken {
+			return ErrSeatName
+		}
+		t := s.clock()
+		res, err := tx.ExecContext(ctx, `INSERT INTO members(workspace_id, display_name, tier, created_at) VALUES (?, ?, ?, ?)`, ws, name, tier, t)
+		if err != nil {
+			return err
+		}
+		id, _ := res.LastInsertId()
+		m = Member{ID: id, DisplayName: name, Tier: tier, Joined: t, Seat: true}
+		return nil
+	})
+	if err != nil {
+		return Member{}, err
+	}
+	s.noticed(0, 0, ws)
+	return m, nil
 }
