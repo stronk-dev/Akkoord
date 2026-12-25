@@ -691,7 +691,7 @@ h1{font:740 clamp(24px,4vw,34px)/1.15 Archivo,system-ui,sans-serif;margin:0 0 6p
 .step{color:#5d675f;font-size:14px;font-weight:600;margin:0}
 .card{background:#fffdf8;border:1px solid #ded6c6;border-radius:16px;padding:clamp(16px,4vw,28px);margin-top:18px}
 label{display:block;font-weight:700;margin:16px 0 4px}label:first-child{margin-top:0}
-input[type=text],textarea{width:100%;font:inherit;padding:11px 13px;border:1px solid #b9b09f;border-radius:10px;background:#fff}
+input[type=text],input[type=password],textarea{width:100%;font:inherit;padding:11px 13px;border:1px solid #b9b09f;border-radius:10px;background:#fff}
 textarea{min-height:5.5em;font-family:ui-monospace,Menlo,monospace;letter-spacing:.04em}
 input[type=file]{font:inherit;max-width:100%}
 .hint{color:#5d675f;font-size:14.5px;margin:4px 0 0}

@@ -107,7 +107,7 @@ try {
     await a.size(w,h);
     await a.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:dark?'dark':'light'}]});
     await a.go('/beheer?tab=inrichten&view=video');
-    check(await a.until(`const g=document.querySelector('#fwGone');return !!g&&g.querySelector('[data-fw-lost] tbody tr')?.innerText.includes('1')`,8000),w+(dark?' dark':'')+' the lost list shows the band with its one video');
+    check(await a.until(`const g=document.querySelector('#fwGone');return !!g&&g.querySelector('[data-fw-lost] tbody tr')?.textContent.includes('1')`,8000),w+(dark?' dark':'')+' the lost list shows the band with its one video');
     await a.ev(`const g=document.querySelector('#fwGone');g.open=true;g.scrollIntoView({block:'start'})`);
     check(await a.ev(`const g=document.querySelector('#fwGone');return g.scrollWidth<=g.clientWidth+1&&!g.innerText.includes('${'Private'}')&&document.querySelector('[data-fw=giveup]').disabled`),w+' fits, no titles, and waits for the server name');
     if(process.env.E2E_SHOTS)await a.shot(process.env.E2E_SHOTS+'/connector-gone-'+w+(dark?'-dark':'')+'.png');
