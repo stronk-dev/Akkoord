@@ -791,11 +791,11 @@ try {
   await submit('[data-from=folder]');
   await r3.type('[name=folder]', join(host3, 'not-mounted'));
   await r3.type('[name=key]', recCode);
-  await submit('form button[type=submit]');
+  await submit('form[data-source] button[type=submit]');
   check(await r3.until(`return document.querySelector('[data-herstel]')?.dataset.herstel==='source'&&document.querySelector('.err')?.textContent===${JSON.stringify(L['herstel.errNotThere'])}`, 10000), 'a folder that is not there: told to mount the disk');
   await r3.type('[name=folder]', usb);
   await r3.type('[name=key]', recCode.toLowerCase().replaceAll('-', ' '));
-  await submit('form button[type=submit]');
+  await submit('form[data-source] button[type=submit]');
   check(await r3.until(`return document.querySelector('[data-herstel]')?.dataset.herstel==='staged'`, 60000), 'the backup is restored and checked in a staging folder', await r3.ev(`return document.body.textContent.slice(0,500)`));
   L = await lang3();
   const stagedText = await r3.ev(`return document.querySelector('main').textContent`);
