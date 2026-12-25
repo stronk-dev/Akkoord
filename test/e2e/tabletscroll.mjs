@@ -177,7 +177,11 @@ async function run() {
   const post = async body => { for (let i = 0; ; i++) { try { return await call(p, 'POST', '/api/convs', body) } catch (e) { if (!/ 429 /.test(e.message) || i > 6) throw e; await sleep(3200) } } };
   for (let i = 0; i < 12; i++) await post({ kind: 'topic', title: `Onderwerp ${i + 1}: het intro`, song: songIds[i % songIds.length], text: 'Zullen we dit samen bekijken?' });
   for (let i = 0; i < 7; i++) await post({ kind: 'add', title: `Voorstel ${i + 1}`, artist: 'De Demoband', text: 'Een idee voor de tweede set.' });
-  for (let i = 0; i < 14; i++) await call(p, 'POST', '/api/songs', { body: `Title: Oefennummer ${i + 1}\nArtist: De Demoband\n\n[Couplet]\nC       G\nla la la la\n` });
+  const extra = [];
+  for (let i = 0; i < 14; i++) extra.push((await call(p, 'POST', '/api/songs', { body: `Title: Oefennummer ${i + 1}\nArtist: De Demoband\n\n[Couplet]\nC       G\nla la la la\n` })).id);
+  // Per liedje fills a tablet: a rehearsal with a published take of every new song.
+  const day0 = new Date(Date.now() - 9 * 864e5).toISOString().slice(0, 10);
+  await p.ev(`return (${record.toString()})(${JSON.stringify({ name: 'Repetitie', day: day0 })},${JSON.stringify(extra.map((song, i) => ({ start: i * 6, end: i * 6 + 5, song, title: 'Take ' + (i + 1) })))},true)`);
   // Jams en losse stukken: two published pieces that belong to no song.
   const day = new Date(Date.now() - 5 * 864e5).toISOString().slice(0, 10);
   await p.ev(`return (${record.toString()})(${JSON.stringify({ name: 'Zondagjam', day })},${JSON.stringify([{ start: 0, end: 10, title: 'Jam in E' }, { start: 12, end: 22, title: 'Groove op de bas met een lange naam die doorloopt' }])},true)`);
