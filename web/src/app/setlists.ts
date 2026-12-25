@@ -25,7 +25,6 @@ import { setLine } from './delenpure.ts';
 import { onLive } from './live.ts';
 import { offBadge } from './offline.ts';
 import { icon } from './icons.ts';
-import { agendaTabs } from './tiers.ts';
 import { avatarStack, type AvMember } from './avatar.ts';
 import { loadBandSongs, playSet, printSet, type SetEntry, type GigTimes } from './songs.ts';
 import { listenSet, playSetLink, embedsAllowed, type Shown } from './follow.ts';
@@ -1541,8 +1540,6 @@ function focusPosition(id: number, pos: string) {
 }
 
 export async function showSets(id: number | null, following?:()=>boolean) {
-  // Agenda on a phone (U85): Komend, Maand and Setlijsten switch above the list.
-  if (!document.querySelector('#vSets .slist .agseg')) document.querySelector('#vSets .slist > .set-create')!.insertAdjacentHTML('beforebegin', agendaTabs('sets'));
   await refresh();
   if(following && !following())return;
   openRows.clear();

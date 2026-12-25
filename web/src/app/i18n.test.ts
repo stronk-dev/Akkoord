@@ -198,8 +198,9 @@ test('product names follow the glossary of each language; Akkoord and chord name
 
 test('the personal tabs, account settings and Spotify request use their glossary names', () => {
   const keys: Record<string, string[]> = {
-    // One home for money (I09): Band → Geld and Ik → Geld, and Vandaag's line.
+    // One home for money (I09): Band → Geld, and Vandaag's line; the person's own is Ik → Mijn geld (M58, like Mijn agenda).
     Geld: ['ik.tabWbw', 'bandtab.pot', 'onehome.money'],
+    'Mijn geld': ['ik.tabMoney'],
     Muzikantkaart: ['ik.tabCard', 'firstday.musician'],
     'Mijn opnames': ['ov.own'],
     'Grepen en akkoorden': ['set.gMuziek'],

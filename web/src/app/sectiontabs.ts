@@ -23,8 +23,7 @@ export function tabPath(me: Me | null, section: Section, value: unknown, phone: 
       if (value === 'maand') return '/planner';
       if (value === 'week') return '/planner'; // Week is gone (G24): a remembered Week opens Maand
       if (value === 'geweest') return '/agenda/geweest';
-      // Setlists have a separate rail entry on a wide screen.
-      if (value === 'sets' && phone) return '/setlijsten';
+      // Setlijsten is its own place on every width (M32), never an Agenda tab: a remembered one opens Komend.
       break;
     case 'ik':
       if (value === 'instellingen' || value === 'opnames') return '/ik/' + value;

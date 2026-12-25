@@ -10,7 +10,7 @@ anchors['pot-kas'] = () => shown([document.querySelector('#vBand.active #potBal'
 anchors['pot-add'] = () => shown(document.querySelectorAll('#vBand.active [data-tour~="pot-nieuw"]'));
 anchors['pot-settle'] = () => shown([document.querySelector('#vBand.active #potSettle')]);
 
-const names = () => ({ gage: t('uiBand.gageOfInkomst'), kosten: t('uiLiedjes.kosten'), verrekenen: t('settle.go'), ik: t('rail.ik'), wbw: t('ik.tabWbw') });
+const names = () => ({ gage: t('uiBand.gageOfInkomst'), kosten: t('uiLiedjes.kosten'), verrekenen: t('settle.go'), ik: t('rail.ik'), wbw: t('ik.tabMoney') });
 
 register({
   id: 'geld',

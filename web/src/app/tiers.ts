@@ -116,13 +116,13 @@ const PART_ORDER: Record<string, number> = { ochtend: 0, middag: 1, avond: 2 };
 const ANSWERS: [string, string][] = [['kan', 'agenda.can'], ['misschien', 'agenda.maybe'], ['niet', 'agenda.cannot']];
 const answerWord = (a: string) => t(ANSWERS.find(x => x[0] === a)?.[1] ?? 'agenda.maybe').toLowerCase();
 
-/** Agenda as one place for a lid or invaller (U85): Komend, Maand (the
- *  Planner), Geweest (the past evenings, K27) and Setlijsten. The views keep
- *  their own URLs; this strip switches between them on a phone, and on the
- *  wide screen in Agenda and Maand (without Setlijsten, which the rail has). */
-export function agendaTabs(active: 'komend' | 'week' | 'maand' | 'geweest' | 'sets') {
+/** Agenda as one place for a lid or invaller (U85): Komend, Week, Maand (the
+ *  Planner) and Geweest (the past evenings, K27). The views keep their own
+ *  URLs; this strip switches between them at every width. Setlijsten is a
+ *  place of its own (M32): the rail on a wide screen, Meer on a phone. */
+export function agendaTabs(active: 'komend' | 'week' | 'maand' | 'geweest') {
   const tab = (k: typeof active, href: string, label: string) => `<a href="${href}" data-agseg="${k}" role="tab" aria-selected="${k === active}"${k === active ? ' aria-current="page"' : ''}>${esc(label)}</a>`;
-  return `<nav class="agseg" role="tablist" aria-label="${esc(t('rail.agenda'))}">${tab('komend', '/agenda', t('agenda.upcoming'))}${tab('week', '/planner/week', t('agenda.week'))}${tab('maand', '/planner', t('agenda.month'))}${tab('geweest', '/agenda/geweest', t('agenda.past'))}${tab('sets', '/setlijsten', t('rail.setlijsten'))}</nav>`;
+  return `<nav class="agseg" role="tablist" aria-label="${esc(t('rail.agenda'))}">${tab('komend', '/agenda', t('agenda.upcoming'))}${tab('week', '/planner/week', t('agenda.week'))}${tab('maand', '/planner', t('agenda.month'))}${tab('geweest', '/agenda/geweest', t('agenda.past'))}</nav>`;
 }
 
 /** Fill `box` with the agenda tab strip and `rest`. An unchanged strip
@@ -444,10 +444,10 @@ async function learnBadge() {
   b.hidden = !n; b.textContent = String(n);
 }
 
-/** Tabs never listed under Meer: Ik is the avatar, and the Planner and
- *  Setlijsten are Agenda. (Grepen has no tab: a tool reached from the song
- *  and Oefenen.) */
-const NOT_IN_MORE = ['ik', 'planner', 'setlijsten', 'agenda'];
+/** Tabs never listed under Meer: Ik is the avatar, and the Planner is
+ *  Agenda. Setlijsten has its own place under Meer (M32). (Grepen has no
+ *  tab: a tool reached from the song and Oefenen.) */
+const NOT_IN_MORE = ['ik', 'planner', 'agenda'];
 /** The tabs the phone bar folds into Meer, only those the tier opens (an
  *  aanhang's Liedjes or a lid's Sessies on another tier are no tab of theirs). */
 export function moreTabs() {

@@ -226,8 +226,8 @@ async function route(following?:()=>boolean) {
     if (a.classList.toggle('on', a.dataset.nav === selected)) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   }
-  // Agenda (the phone bar's, U85) is the Planner and Setlijsten together: lit on either.
-  if (['planner', 'setlijsten'].includes(selected)) document.querySelector('nav.rail [data-nav=agenda]')?.classList.add('on');
+  // Agenda (the phone bar's, U85) is the Planner: lit on it. Setlijsten has its own place under Meer (M32).
+  if (selected === 'planner') document.querySelector('nav.rail [data-nav=agenda]')?.classList.add('on');
   // The desktop rail's Agenda (the Planner's tab, J38) is lit on Komend (/agenda) too.
   if (selected === 'agenda') document.querySelector('nav.rail [data-nav=planner]')?.classList.add('on');
   // Meer is on when the page's own tab is folded into it (which tabs the bottom bar shows depends on the tier).
@@ -676,7 +676,7 @@ function start() {
     const b = $('railMore');
     const links = moreTabs();
     const text = (a: HTMLElement) => [...a.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join('').trim();
-    // By the loop (U85): Terugluisteren (Opnames, Sessies) under its own heading, then the scene and mediation, then Band;
+    // By the loop (U85): Setlijsten (M32) first, then Terugluisteren (Opnames, Sessies) under its own heading, then the scene and mediation, then Band;
     // signed out, the band's work comes first and Ik sits apart at the bottom, as in the rail.
     const group = (nav: string) => nav === 'opnames' ? 1 : ['overleg', 'scene', 'bemiddeling'].includes(nav) ? 2 : nav === 'band' ? 3 : nav === 'ik' ? 4 : 0;
     links.sort((x, y) => group(x.dataset.nav!) - group(y.dataset.nav!));

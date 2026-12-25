@@ -64,7 +64,7 @@ export function devicesRowsHtml(): string {
       action: `<button class="sm" data-b="dev" data-tip="${t('account.signInElsewhereTip')}">${icon('device')} ${pairRow.action('dev')}</button>
     <button class="sm" data-b="approve" data-tip="${t('account.approveTip')}">${icon('link')} ${pairRow.action('approve')}</button>` })
     + `<div id="devRequests" aria-live="polite" hidden></div><div id="devMsg" class="msgbox" role="status" hidden></div>`
-    + row({ id: 'out', label: t('account.outHere'), hint: t('account.outNote'), words: 'uitloggen afmelden logout',
+    + row({ id: 'out', label: t('account.outHere'), hint: t('account.outNote'), words: 'uitloggen afmelden logout', scope: 'device',
       action: `<button class="sm" data-b="out">${icon('logout')} ${t('account.outH')}</button>` });
 }
 

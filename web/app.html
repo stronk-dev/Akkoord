@@ -557,6 +557,9 @@ ak-preview[data-current] button[data-listen]{color:var(--accent-text);border-col
 .song{display:flex;flex-direction:column;min-height:0}
 .song-create,.set-create{display:flex}
 .set-create #lNew{flex:1}
+/* On a phone Setlijsten is reached from Meer (M32): the page names itself, as Opnames does; the rail names it on a wide screen. */
+.set-create .slh{display:none}
+@media(max-width:700px){.set-create{align-items:center;gap:8px}.set-create .slh{display:block;margin:0 auto 0 0;font-size:18px}.set-create #lNew{flex:none}.set-create .helpbox.inhead{margin-left:0}}
 .song-create #sAdd{flex:1;justify-content:center;gap:6px;font-size:15px}
 .slist #sFind{flex:none}
 .sbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line)}
@@ -1342,7 +1345,6 @@ dialog#tourBook.dlg[data-overlay][open]{--ov-width:420px}
 .ikfoot a{color:var(--mut);text-decoration:none}.ikfoot a:hover{color:var(--ink);text-decoration:underline}
 .ikSync{display:flex;gap:6px;align-items:center}.ikSync .ic{width:16px;height:16px;flex:none}
 .field.local{border-left:3px solid var(--sup);padding-left:9px}
-.devtag{color:var(--sup);font-size:12px;font-weight:600;display:inline-flex;gap:3px;align-items:center}.devtag .ic{width:13px;height:13px}
 .devonly{display:flex;gap:6px;align-items:center}.devonly input{min-height:0;margin:0}
 .members{list-style:none;padding:0;margin:0;display:grid;gap:4px}
 .dupl{background:color-mix(in srgb,var(--acc) 14%,var(--bg));border-radius:10px;padding:8px 10px;margin:0;font-size:13.5px}.dupl .ic{color:var(--acc)}
@@ -2133,7 +2135,7 @@ body:is([data-tier=aanhang],[data-tier=oud-lid],[data-tier=geen]) nav.rail a[dat
 body:is([data-tier=wacht],[data-tier=oud-lid],[data-tier=geen]) #railMore{display:none!important}
 /* The bottom bar on a phone (U85, UX §3), arranged around the band's loop.
    lid and invaller: Vandaag, Liedjes, Oefenen or Scene (body[data-bar3], SC16; Automatisch or the account's choice, E51), Agenda
-   (Komend, Maand and Setlijsten), Overleg, then Meer (Opnames, the other of Scene and Oefenen, Band).
+   (Komend, Week, Maand, Geweest), Overleg, then Meer (Setlijsten, M32; Opnames, the other of Scene and Oefenen, Band).
    aanhang: Vandaag, Agenda, Opnames, Overleg, Scene, without Meer.
    Ik is the avatar; Grepen is reached from the song and Oefenen. The desktop rail keeps every tab. */
 @media(max-width:700px){
@@ -2148,15 +2150,14 @@ body:is([data-tier=wacht],[data-tier=oud-lid],[data-tier=geen]) #railMore{displa
   body:is([data-tier=lid],[data-tier=invaller])[data-bar3=scene] nav.rail a[data-nav=oefenen]{display:none}
   body:is([data-tier=lid],[data-tier=invaller])[data-bar3=scene] nav.rail a[data-nav=scene]{display:flex}
 }
-/* Agenda (U85): Komend, Maand, Geweest and Setlijsten as one place; the strip shows on a phone, and in Agenda and Maand. */
+/* Agenda (U85): Komend, Week, Maand and Geweest as one place; Setlijsten is a place of its own (M32). */
 .agseg{display:none;gap:2px;padding:3px;border:1px solid var(--line);border-radius:12px;background:var(--bg);margin:0 0 10px}
 .agseg a{flex:1;display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:9px;color:var(--mut);text-decoration:none;font-weight:600;font-size:14px}
 .agseg a[aria-selected=true]{background:var(--card);color:var(--ink);box-shadow:0 0 0 1px var(--line)}
 body:is([data-tier=lid],[data-tier=invaller]) :is(#vAgenda,#vPlan) .agseg{display:flex}
-/* Wide screen: Setlijsten has its own rail item; the strip switches Komend, Maand and Geweest (K27). */
-@media(min-width:701px){.agseg [data-agseg=sets]{display:none}.agseg{max-width:420px}}
+@media(min-width:701px){.agseg{max-width:420px}}
 @media(max-width:420px){.agseg a{flex:1 1 auto;padding-inline:3px;font-size:13px}}
-@media(max-width:700px){body:is([data-tier=lid],[data-tier=invaller]) .agseg{display:flex}#vSets .slist .agseg{margin:0}}
+@media(max-width:700px){body:is([data-tier=lid],[data-tier=invaller]) .agseg{display:flex}}
 #vAgenda h2{margin:4px 0 6px}
 /* Komend groups dates in calendar order. Each date links to the appointment,
    with its set and day-sheet actions available independently. */
@@ -3002,7 +3003,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
 
   <div class="view" id="vSets">
     <aside class="slist" aria-label="Setlijsten" data-i18n-label="rail.setlijsten">
-      <div class="set-create"><button class="pri" id="lNew" data-tour="sets" data-i18n="tour.newSet">Nieuwe setlijst</button></div>
+      <div class="set-create"><h2 class="slh" data-i18n="rail.setlijsten">Setlijsten</h2><button class="pri" id="lNew" data-tour="sets" data-i18n="tour.newSet">Nieuwe setlijst</button></div>
       <div id="lList"></div>
     </aside>
     <section class="setl" aria-label="Setlijst" data-i18n-label="agenda.setlist"><button id="lBack" class="sm" aria-label="Terug naar de lijst" data-i18n-label="setlist.back"><span data-ic="back"></span></button><div id="lMain"></div><p id="lLive" class="vh" aria-live="polite"></p></section>
@@ -3061,7 +3062,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
     <nav class="tabs" id="ikTabs" aria-label="Ik" data-i18n-label="rail.ik">
       <a href="/ik" data-tab="overzicht" data-i18n="ik.tabOverzicht"><span data-ic="user"></span> Overzicht</a>
       <a href="/ik/agenda" data-tab="agenda" data-i18n="agenda.mine"><span data-ic="calendar"></span> Mijn agenda</a>
-      <a href="/ik/geld" data-tab="wiebetaaldwat" data-i18n="ik.tabWbw"><span data-ic="euro"></span> Geld</a>
+      <a href="/ik/geld" data-tab="wiebetaaldwat" data-i18n="ik.tabMoney"><span data-ic="euro"></span> Mijn geld</a>
       <a href="/ik/muzikantkaart" data-tab="muzikantkaart" data-i18n="ik.tabCard"><span data-ic="note"></span> Muzikantkaart</a>
       <a href="/ik/uitnodigen" data-tab="uitnodigen" data-i18n="ik.tabInvite"><span data-ic="users"></span> Uitnodigen</a>
       <a href="/ik/instellingen" data-tab="instellingen" data-i18n="menu.settings"><span data-ic="sliders"></span> Instellingen</a>

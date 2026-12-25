@@ -178,7 +178,7 @@ helper (R11), the room's technician (R12), a band after a death (M4).
 | 3. Wie speelt wat | Tiers, usual roles (*Vast*, *Soms*), invallers with an end date, the leerlijst, Bandregels. | Band → Leden; Ik → Instellingen → *Jij in {band}*; Oefenen (the invaller's side) |
 | 4. Plannen | Propose a date, answer availability (also for a bandmate who answered in the group chat, §4ay), nudge, confirm; gear and room needs. The synthetic room fixture continues on the same rehearsal through phone confirmation and cost review. | Agenda (the day part, *Herinner*, *Bevestigen*); the appointment's page `/afspraak/{id}` (*Kom je?*, *Programma*, *Wat we nodig hebben*, §4ar; *Delen* into the group chat, §4ax); Agenda → *Delen*: a few dates as a group link anyone fills in, a personal link or only text (§4bb); Band → Spullen |
 | 5. Optreden regelen | The gig pack (Draaiboek, set times, place), crew roles (*Taken*), a stand-in, the stage plot for the sound engineer. | Agenda → the gig; Band → Podiumplan (`/band/podiumplan`); outsiders get one gig link `/optreden/{token}` (old `/podiumplan/{token}` links redirect) |
-| 6. Geld | Fees and costs in the band's ledger, rent of a shared room; personal debts across bands; a dep's own jobs with fee and paid. | Band → Geld (was Pot); Ik → Geld (per band your stand, then Wie betaalde wat); Ik → Invalwerk (§4ad); the gig's *Gage en kosten*; Vandaag's *Geld* line after a gig (I09) |
+| 6. Geld | Fees and costs in the band's ledger, rent of a shared room; personal debts across bands; a dep's own jobs with fee and paid. | Band → Geld (was Pot); Ik → Mijn geld (M58; per band your stand, then Wie betaalde wat); Ik → Invalwerk (§4ad); the gig's *Gage en kosten*; Vandaag's *Geld* line after a gig (I09) |
 | 7. Terugkijken | The year in numbers, the band's history. | Band → Statistiek; Band → Overzicht → *Kroniek* |
 | 8. Bijhouden | Name and logo, plan and storage, the band export. | Band → Instellingen (*Plan en gebruik*) |
 | 9. Wisselen en stoppen | A bandmate who went quiet (one quiet notice to the other lids, §4i2), Vertrek and oud-lid, In memoriam, resting and waking, ending the band. | Ik → Instellingen → *Ingrijpend*; Band → Leden (the row); Band → Instellingen → *Ingrijpend*; `/afscheid` |
@@ -218,7 +218,7 @@ helper (R11), the room's technician (R12), a band after a death (M4).
 - **Actions on people live in Band → Leden**; Vandaag only lists them
   (§4ad). Band → Overzicht reads, it never acts.
 - **The band's money is a ledger, never a payment** (SOCIAL §7). Band → Geld
-  (the pot) is the band's; Ik → Geld is the person's, per band and across bands (I09).
+  (the pot) is the band's; Ik → Mijn geld is the person's, per band and across bands (I09; named *Mijn geld* in M58).
 - **A departing member chooses what stays.** Vertrek, oud-lid, In
   memoriam and resting keep history and the export (DESIGN §10.2).
 - **Gig access follows the role.** A one-off helper sees the assigned task.
@@ -689,7 +689,7 @@ map replaces).
 | Setlijsten | 1.5 (Lesbrief from a set) |
 | Oefenen | 1.3, 2.3 (the invaller's leerlijst) |
 | Oefenen → Grepen | 1.2, 1.3 (also from the song) |
-| Agenda (lid, invaller) → Komend, Maand and Setlijsten | 1.3, 1.5, 2.4, 2.5, 6.3 |
+| Agenda (lid, invaller) → Komend, Week and Maand | 1.3, 2.4, 2.5, 6.3 |
 | Agenda → Geweest | 1.6, 2.7 |
 | Opnames | 1.6; 4.2, 4.3 |
 | Overleg | 3.1–3.6; 1.1 |
@@ -1082,7 +1082,11 @@ and also browsable on its own.
   bar follows the band's loop (U85, band leader's decision, 19 Dec 2026;
   it replaced U50's bar by daily use). A lid, the leader and an invaller get
   Vandaag, Liedjes, a third slot, **Agenda** and Overleg, then Meer with
-  Terugluisteren (Opnames, Sessies), the other of Scene and Oefenen, and Band.
+  **Setlijsten**, Terugluisteren (Opnames, Sessies), the other of Scene and
+  Oefenen, and Band. Setlijsten is a place of its own on every width (M32,
+  band leader's decision, 25 Dec 2026): the rail on a wide screen, Meer on a
+  phone, never a tab of Agenda; links, help and the tour name it, never a
+  position (the tour shows the way through Meer).
   The third slot is **Oefenen or Scene, and it follows the person** (SC16,
   band leader's decisions, 20 and 22 Dec 2026, E51). By default it is
   *Automatisch*: **Oefenen** for a lid, the leader and an invaller, whose
@@ -1129,8 +1133,8 @@ and also browsable on its own.
   **Agenda** initially opens *Komend* (`/agenda`) on the rail and phone bar. The
   same strip switches between *Komend*, *Week* (`/planner/week`), *Maand*
   (`/planner`) and *Geweest* (`/agenda/geweest`) at all widths (G24 took
-  G23's *Week* out; S79 brought it back with more on it, §4ay). On phones
-  *Setlijsten* is a fifth tab. On larger screens it has its own rail link.
+  G23's *Week* out; S79 brought it back with more on it, §4ay). *Setlijsten*
+  is no tab of it (M32): its own rail link, or Meer on a phone.
   *De maat* links straight to appointments on both lists. A bar is one
   Monday-first week. Komend puts four before this one and Geweest twelve.
   The swipeable phone strip keeps two before this week or six in Geweest.
@@ -1396,6 +1400,15 @@ and also browsable on its own.
   (`/ik`). Profiel, Privacy and Account become groups of Instellingen,
   and their URLs (`/ik/profiel`, `/ik/privacy`, `/ik/account`) open those
   groups.
+  **The same sections on every width** (M69, band leader's decision, 25 Dec
+  2026): *Mijn agenda*, *Geld*, *Muzikantkaart*, *Uitnodigen*, *Mijn
+  opnames* (also empty: the entry for a first upload), *Invalwerk* and
+  *Eigen aantekeningen* (only for whoever has them) and *Instellingen*, in
+  that order, from one list (`iksections.ts`). The laptop shows them as tabs
+  after *Overzicht*, the phone as the list under Overzicht's Kop; the avatar
+  menu names the same ones. Overzicht's tiles summarise these sections and
+  add no place of their own. Help and the tour name a section, never its
+  position.
 
 ## 4. Views
 **Liedjes** (home)
@@ -5216,7 +5229,7 @@ line or a link to the home, never a second copy.
 | lid | Who is in the band, and who plays what? | **Band → Leden** | Band's *Leden* tile (faces) |
 | lid | What did the band do this year? | **Band → Statistiek** | Band's *Dit jaar* tile |
 | lid | What is our history? | **Band → Overzicht** → *Kroniek* | — |
-| anyone | Who paid for the van? Do I owe anyone? | **Ik → Geld**: per band your stand (a tap opens that band's Geld), then Wie betaalde wat for what falls outside a band (`/ik/wiebetaaldwat` lands there; I09) | Ik's *Geld* tile (your balance); Vandaag → *Straks*: one *Geld* line after a gig while your balance is open; Vandaag row for *Klopt dit?* |
+| anyone | Who paid for the van? Do I owe anyone? | **Ik → Mijn geld**: per band your stand (a tap opens that band's Geld), then Wie betaalde wat for what falls outside a band (`/ik/wiebetaaldwat` lands there; I09) | Ik's *Geld* tile (your balance); Vandaag → *Straks*: one *Geld* line after a gig while your balance is open; Vandaag row for *Klopt dit?* |
 | lid, invaller | How is the band's money split? | **Band → Geld** (`/band/geld`; `/band/pot` lands there; I09) | the gig page's *Gage en kosten* (that gig's lines, *In Geld ›*) |
 | anyone | Where do I change my notifications? | **Ik → Instellingen → Meldingen instellen** | a link at the foot of the bell |
 | anyone | Is my account safe? Can I get in on a new phone? | **Ik → Instellingen → Account** | Ik's account line; Vandaag row while something is missing |
@@ -5290,7 +5303,7 @@ buttons.
 | **Tegel** | One question, one large value in Archivo (a date, a number, a name), one or two short lines in Inter and the whole tile as a link to its home. A tile without data is left out, never shown empty. One component for all three pages. |
 | **Rij** | Line icon, title, short hint, then a chevron or an inline button. The same component in Te doen, Gemist, Kroniek and the Instellingen lists. |
 | **Te doen** | Vandaag's list of what waits for you, from the server, across bands, grouped *Voor jou* first, then one group per band. At most 8 rows, then *Alles tonen*. |
-| **Instellingen-rij** | Label (left), current value in plain words (right, muted), *Wijzigen* (or a switch, for on/off). *Wijzigen* unfolds the editor under the row. A row that only this device holds carries the *dit apparaat* tag, as today. |
+| **Instellingen-rij** | Label (left), current value in plain words (right, muted), *Wijzigen* (or a switch, for on/off). *Wijzigen* unfolds the editor under the row. Every setting row says where it applies with a tag: *dit apparaat*, *je account*, the band's name or *per band* (M58). |
 | **Ingrijpend** | The last group of each Instellingen tab, separated by a rule and a heading in the warning colour. Each action keeps its own confirmation; the group is named Ingrijpend and the shortcuts stay (decided, C7 and C8). |
 
 Numbers follow SOCIAL §2.3 and PRACTICE §8.4, as decided:
@@ -5852,7 +5865,8 @@ into a list. Example: `⚙ Beheer · 2 bandaanvragen · 1 melding ›` and
 ### Ik → Overzicht at 390
 
 Since U92 (U78 M8) no tab strip on a phone (up to 700 px): the sections are a
-list under the Kop, a live line each, and a section opens with *‹ Ik*. The
+list under the Kop, a live line each, and a section opens with *‹ Ik*. The list
+holds the desk tabs' sections in the same order (M69). The
 tiles for Geld and Kaart step aside. Mijn bands, Opslag and Je account stay.
 The tuner puts its strings under the needle as tappable chips. Inside a
 group of Instellingen only the group's own back shows.
@@ -6044,7 +6058,20 @@ each of those is one tap from the menu and one on the setting.
 - **Thema** and **Hand** show their choice open at the top of their tab:
   the two looked for most. The other rows are folded to label and value;
   *Wijzigen* unfolds the segmented control. A screen setting keeps its
-  *Alleen op dit apparaat* tick inside the unfolded editor.
+  *Alleen op dit apparaat* tick inside the unfolded editor, the one way to
+  set something for this device only (M58).
+- **Where it applies** (M58, A2 COH-8). Every setting row carries a tag after
+  its label: *dit apparaat*, *je account*, the band's name (*Jij in {band}*,
+  the instrument when chosen for that band or taken from its roles) or *per
+  band* (reminders, quiet chats). The group gives the default (Overal: the
+  account; Per band: the band; Dit apparaat: the device; in Account only
+  the privacy switches, the account by the tab's name), a row its own (a ticked screen setting, *Uitloggen op dit
+  apparaat*). Signed out every row reads *dit apparaat*. Actions and links
+  (*Vertrekken*, *Je gegevens en hulp*, *Blad*'s link to Opmaak) carry none;
+  *Wat komt waar* says it per column. *Anders op dit apparaat* is no group:
+  one row in *App en offline* counts the rows set that way, and *Bekijken*
+  fills the filter with *dit apparaat*, which shows every row that applies
+  only here, each in its own place (`#anders` lands there).
 - **Filter.** Typing searches every tab and narrows the page to matching
   rows (label, value, hint, the words of `registerPlaces`), with group
   headings kept. Esc clears it and returns to the tab. "Geen instelling
@@ -6275,7 +6302,7 @@ job: Vandaag is about now, Ik about you, Band about the band.
 | Te doen, request | "Joris wil aanhang worden" · the request's note in quotes · "Beslissen bij Leden" |
 | Ik → Vandaag line | "4 dingen wachten op je · Vandaag ›" |
 | Kroniek foot | "Hele kroniek ›" |
-| Instellingen sync line (Dit apparaat, Ik als muzikant) | "Bewaard in je account en zo ook op je andere apparaten, behalve een instelling met ‘dit apparaat’ erbij." / "Nog niet in je account bewaard. Gaat vanzelf zodra er verbinding is." |
+| Instellingen sync line (Dit apparaat, Ik als muzikant) | "Bewaard in je account. Bij elke instelling staat waar die geldt: je account (dan ook op je andere apparaten), dit apparaat of een band." (M58) / "Nog niet in je account bewaard. Gaat vanzelf zodra er verbinding is." |
 | Filter, nothing found | "Geen instelling gevonden. Zoek in heel Akkoord ›" |
 | Ingrijpend intro | "Dingen die je niet zomaar terugdraait. Elke stap vraagt nog om bevestiging." |
 | Account verwijderen | "Dit gaat over je hele account, niet over één band." |
