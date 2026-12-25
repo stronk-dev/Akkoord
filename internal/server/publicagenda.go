@@ -593,6 +593,7 @@ footer .house{font-weight:700;color:var(--ink)}
 .top .login,.chips a,.btn,.acts .ics{display:inline-flex;align-items:center;min-height:44px;padding-block:0}
 .ev h3 a{display:inline-block;padding-block:12px;margin-block:-12px}
 }
+@media (pointer:coarse){.top .login,.chips a,.btn,.acts .ics{display:inline-flex;align-items:center;min-height:44px}} /* COH-12: the same targets for a finger at any width */
 `+langCSS+`</style></head>
 <body>
 <header class="top"><div class="wrap"><img src="/brand/akkoord-logo.svg" alt="Akkoord"><h1>{{.Title}}</h1>

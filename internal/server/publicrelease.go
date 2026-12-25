@@ -539,6 +539,7 @@ button{color:inherit;background:none;font:inherit;cursor:pointer}
 #listen span{font-size:13px;font-variant-numeric:tabular-nums}
 .foot{display:flex;gap:10px 20px;flex-wrap:wrap;align-items:center;margin-top:34px;font-size:14px}
 .foot a{display:inline-flex;align-items:center;min-height:44px}@media(max-width:700px){.foot a{justify-content:center;min-width:44px}}
+@media (pointer:coarse){.foot a{min-width:44px}} /* COH-12: the same targets for a finger at any width */
 @media(max-width:640px){.rel{grid-template-columns:1fr}.cov{max-width:240px}}
 `+langCSS+`</style></head>
 <body><main class="wrap">

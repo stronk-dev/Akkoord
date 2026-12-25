@@ -815,6 +815,7 @@ body>#recNow.np-along .np-time{justify-content:space-between}
   body>#recNow.np-along.np-rep:not(.np-more) #dkSlow:not([hidden]){display:inline-flex;align-items:center;gap:4px;grid-row:2;grid-column:3/6;min-height:44px}
   body>#recNow.np-along.np-rep:not(.np-more):has(#dkSlow[hidden]) .np-time>#dkSec{grid-column:1/-1}
 }
+@media (pointer:coarse){body>#recNow.np-along #dkMore{min-height:44px}body>#recNow.np-along:not(.np-more) #dkPrac [data-pitch]{min-height:44px}body>#recNow.np-along:not(.np-more) #dkPlay{min-width:44px;min-height:44px}body>#recNow.np-along:not(.np-more) #dkSources{min-height:44px}body>#recNow.np-along.np-rep:not(.np-more) .np-time>#dkSec{min-height:44px}body>#recNow.np-along.np-rep:not(.np-more) #dkSlow:not([hidden]){min-height:44px}} /* COH-12: the same targets for a finger at any width */
 #recNow.np-along #dkMedia{min-width:0}
 #recNow.np-along .dk-tr{gap:8px}
 @media(max-width:700px){
@@ -822,6 +823,7 @@ body>#recNow.np-along .np-time{justify-content:space-between}
   body>#recNow .np-h button,body>#recNow .np-opts button{min-height:44px}
   body>#recNow #dkSources{min-height:32px}
 }
+@media (pointer:coarse){body>#recNow .np-h button,body>#recNow .np-opts button{min-height:44px}} /* COH-12: the same targets for a finger at any width */
 #dkSources .ic{width:16px;height:16px;flex:none;color:var(--accent-text)}
 #dkSources[aria-expanded=true] .ic{transform:rotate(180deg)}
 .np-along .dk-row,.np-along .dk-src{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
@@ -840,6 +842,7 @@ body>#recNow.np-along .np-time{justify-content:space-between}
   body>#recNow.np-along:not(.np-more) .dk-ctxrow{flex-wrap:nowrap}
   body>#recNow.np-along:not(.np-more) .dk-ctxrow>#dkSources{min-width:0;overflow:hidden}
   body>#recNow.np-along:not(.np-more) .dk-takesl{display:none}}
+@media (pointer:coarse){.dk-takesbtn{min-height:44px;min-width:44px}} /* COH-12: the same targets for a finger at any width */
 .dk-takes{display:grid;gap:2px;width:100%;min-width:0;max-height:min(40vh,260px);overflow-y:auto;padding:6px 8px;background:var(--card);border-radius:10px}
 .dk-takes>b{color:var(--mut);font-weight:600;padding:0 2px 2px}
 .dk-take{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:2px 10px;width:100%;min-height:44px;height:auto;padding:6px 8px;text-align:left;white-space:normal;border:1px solid transparent;border-radius:8px;background:none;color:var(--ink)}
@@ -896,6 +899,7 @@ body>#recNow.np-along .np-time{justify-content:space-between}
 @media(max-width:700px){
   .np-along .dk-row button,.np-along .dk-src :is(button,a),.np-along #dkRate{min-height:44px}
 }
+@media (pointer:coarse){.np-along .dk-row button,.np-along .dk-src :is(button,a),.np-along #dkRate{min-height:44px}} /* COH-12: the same targets for a finger at any width */
 .np-along .dk-fail,.np-along .dk-note{display:flex;gap:6px;align-items:flex-start;padding:6px 8px;border-radius:10px;background:var(--card);line-height:1.35}.np-along .dk-note[hidden]{display:none}
 .np-along .dk-fail .ic,.np-along .dk-note .ic{flex:none;color:var(--acc)}.np-along .dk-fail a,.np-along .dk-note a{white-space:nowrap;font-weight:600}
 body:has(#stage:not([hidden]))>#recNow.np-along{z-index:65}

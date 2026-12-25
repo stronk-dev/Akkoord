@@ -286,7 +286,7 @@ export async function showAgenda(root: HTMLElement) {
   const thisWeek = monday(iso(from)), nextWeek = (() => { const x = new Date(thisWeek + 'T12:00'); x.setDate(x.getDate() + 7); return iso(x) })();
   const weeks = new Map<string, MyEvent[]>();
   for (const e of r.j) (weeks.get(monday(e.day)) ?? weeks.set(monday(e.day), []).get(monday(e.day))!).push(e);
-  const weekName = (w: string) => w === thisWeek ? t('agenda.thisWeek') : w === nextWeek ? t('agenda.nextWeek')
+  const weekName = (w: string) => w === thisWeek ? t('agenda.weekThis') : w === nextWeek ? t('agenda.nextWeek')
     : t('agenda.weekOf', { day: new Date(w + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' }) });
   // The week as lanes (wide screens, by choice): a row per band, a column per day.
   const lanes = (w: string, es: MyEvent[]) => {

@@ -1,6 +1,7 @@
-// Browser test of touch targets on a phone (U88, U78 M4, WCAG 2.5.5):
-//   - at 390×844 with touch emulation (pointer:coarse, hover:none), walk the
-//     main phone pages of the demo band as a lid: Vandaag, Liedjes, a song,
+// Browser test of touch targets on a touch screen (U88, U78 M4, WCAG 2.5.5, COH-12):
+//   - at 390×844, 768×1024 (a tablet on a music stand) and 844×390 (a phone
+//     held sideways) with touch emulation (pointer:coarse, hover:none), walk the
+//     main pages of the demo band as a lid: Vandaag, Liedjes, a song,
 //     Oefenen, Agenda, Overleg, Opnames, a take, Band and Ik;
 //   - the top bar is measured as well (SC16): the logo (a link to Vandaag,
 //     a div with role=link) and the faces of who is here, one button; the
@@ -18,9 +19,9 @@
 //     Scene → Spelen and /avond as a member; signed out the landing page,
 //     /avond, /melden, the policy pages, the Uitagenda and the public band
 //     page, header and footer links included;
-//   - from 701 px up the controls keep their desktop size (the band menu
-//     stays a compact pill, a small button 32 px): the bigger hit area is a
-//     phone's;
+//   - with a mouse (pointer:fine) from 701 px up the controls keep their
+//     desktop size (the band menu stays a compact pill, a small button 32 px),
+//     at 1440×900 and at 900×700: the bigger hit area is a finger's;
 //   - the hints a phone user reads say "tik" and "lang drukken", never
 //     "rechtsklik" (the empty werklijst says "tik op een sectiekop"; the
 //     song page and Oefenen carry no "rechtsklik" anywhere).
@@ -31,7 +32,8 @@
 //   - controls that are not in the page flow on a phone: the skip link and
 //     anything inside a closed or inert part;
 //   - ALLOW below: selectors with a reason each.
-// TARGETS_OUT=<dir> writes targets.json with every control measured.
+// TARGETS_OUT=<dir> writes targets.json with every control measured; with
+// E2E_SHOTS each walked page is also saved, light, and a few pages dark.
 // usage: node test/e2e/targets.mjs <baseURL> <newDemoband> <bin> <db>
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { page, check, finish, sleep } from './cdp.mjs';
@@ -39,6 +41,21 @@ import { seedDemo } from './demo-band.mjs';
 
 const [base, invite, bin, db] = process.argv.slice(2);
 const OUT = process.env.TARGETS_OUT || process.env.E2E_SHOTS;
+const SHOTS = process.env.E2E_SHOTS;
+const SIZES = [[390, 844], [768, 1024], [844, 390]];
+const TOUCH = [{ name: 'pointer', value: 'coarse' }, { name: 'hover', value: 'none' }, { name: 'any-pointer', value: 'coarse' }, { name: 'any-hover', value: 'none' }];
+async function touch(q, w, h, scheme = 'light') {
+  await q.size(w, h);
+  await q.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  await q.send('Emulation.setEmulatedMedia', { features: [...TOUCH, { name: 'prefers-color-scheme', value: scheme }] });
+}
+async function mouse(q, w, h, scheme = 'light') {
+  await q.size(w, h);
+  await q.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+  await q.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+}
+const slug = s => s.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const shot = async (q, name) => { if (SHOTS) { mkdirSync(SHOTS, { recursive: true }); await sleep(150); await q.shot(`${SHOTS}/targets-${slug(name)}.png`) } };
 
 // Each entry: a selector and why it may stay under 44 px on a phone.
 const ALLOW = [
@@ -119,9 +136,6 @@ async function run() {
   check(seen, 'setup: the bandmates show in the top bar', await p.ev(`return document.getElementById('here').outerHTML.slice(0,200)`));
   const take = (await p.ev(`return (await (await fetch('/api/recordings')).json())`)).find(r => r.take && r.song === song)?.id;
   check(take, 'setup: a published take of the song', take);
-  await p.size(390, 844);
-  await p.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-  await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'pointer', value: 'coarse' }, { name: 'hover', value: 'none' }, { name: 'any-pointer', value: 'coarse' }, { name: 'any-hover', value: 'none' }] });
   const pages = [
     ['Vandaag', '/', `return document.getElementById('vToday').classList.contains('active')&&!!document.querySelector('#vToday .tkop')`],
     ['Liedjes', '/liedjes', `return document.getElementById('vSongs').classList.contains('active')&&!!document.querySelector('#vSongs .song, #vSongs [data-id]')`],
@@ -148,9 +162,12 @@ async function run() {
     ['Avond (lid)', '/avond', active],
   );
   const all = {};
-  for (const [name, path, ready, then] of pages) {
+  for (const [w, h] of SIZES) {
+  await touch(p, w, h);
+  for (const [page0, path, ready, then] of pages) {
+    const name = w === 390 ? page0 : `${page0} ${w}×${h}`;
     await p.go(path);
-    check(await p.until(ready, 9000), `${name}: the page opens at 390`, await p.ev(`return location.pathname`));
+    check(await p.until(ready, 9000), `${name}: the page opens at ${w}×${h}`, await p.ev(`return location.pathname`));
     // A fresh page hears who is here a moment after its stream opens: wait for the faces (where the top bar shows).
     // Below 601 px Samen takes the faces' place once a bandmate is here (app.html; who is here is then in the Samen menu).
     const bar = await p.until(`const t=document.querySelector('body>.top'),v=e=>!!e&&e.offsetWidth>0;return !t.offsetWidth?'none':v(document.getElementById('samen'))?'samen':v(document.getElementById('here'))?'here':''`, 10000);
@@ -169,6 +186,9 @@ async function run() {
       const said = await p.ev(`return [...document.querySelectorAll('[data-tip]')].map(e=>e.dataset.tip).concat(document.querySelector('.view.active')?.innerText??'').join(' ')`);
       check(!/rechtsklik/i.test(said), `${name}: no "rechtsklik" for a phone user`, said.match(/.{0,40}rechtsklik.{0,40}/i)?.[0]);
     }
+    await p.ev(`scrollTo(0,0);document.querySelector('.view.active')?.scrollTo?.(0,0)`);
+    await shot(p, `${page0}-${w}x${h}-light`);
+  }
   }
   // Signed out: the landing page, the organiser's form, the report form, the policy pages, the
   // Uitagenda and the public band page (their header and footer links are controls too).
@@ -176,9 +196,6 @@ async function run() {
   const slug = await p.ev(`return (await (await fetch('/api/band/page')).json())?.page?.public?.slug||''`);
   check(slug, 'setup: the band page is public', slug);
   const out = await page(base);
-  await out.size(390, 844);
-  await out.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-  await out.send('Emulation.setEmulatedMedia', { features: [{ name: 'pointer', value: 'coarse' }, { name: 'hover', value: 'none' }, { name: 'any-pointer', value: 'coarse' }, { name: 'any-hover', value: 'none' }] });
   const text = `return document.body.innerText.trim().length>40`;
   const outside = [
     ['Landing', '/', `return !!document.querySelector('.lnd')&&document.body.innerText.trim().length>40`],
@@ -190,27 +207,45 @@ async function run() {
     ['Uitagenda', '/uitagenda', text],
     ['Bandpagina', `/p/${slug}`, text],
   ];
-  for (const [name, path, ready] of outside) {
+  for (const [w, h] of SIZES) {
+  await touch(out, w, h);
+  for (const [page0, path, ready] of outside) {
+    const name = w === 390 ? page0 : `${page0} ${w}×${h}`;
     await out.go(path);
-    check(await out.until(ready, 9000), `${name}: the page opens at 390, signed out`, await out.ev(`return location.pathname`));
+    check(await out.until(ready, 9000), `${name}: the page opens at ${w}×${h}, signed out`, await out.ev(`return location.pathname`));
     await sleep(400);
     const rows = await out.ev(MEASURE);
     all[name] = rows;
     const bad = rows.filter(r => !r.ok && !r.allowed);
     for (const r of bad) check(false, `${name}: ${r.path} “${r.label}” ${r.w}×${r.h}, at most ${r.side}×${r.side} its own (next to ${r.lost.join(', ')})`);
     check(rows.length > 1 && bad.length === 0, `${name}: every control takes a 44×44 tap (${rows.length} measured, ${rows.filter(r => r.allowed).length} allowed, ${bad.length} too small)`);
+    if (w !== 390) { await out.ev(`scrollTo(0,0)`); await shot(out, `${page0}-${w}x${h}-light`) }
   }
-  // From 701 px up the look stays: the band menu a compact pill, a setting row's small button 32 px.
-  await p.size(1440, 900);
-  await p.send('Emulation.setTouchEmulationEnabled', { enabled: false });
-  await p.send('Emulation.setEmulatedMedia', { features: [] });
-  await p.go('/ik/instellingen');
-  await p.until(`return !!document.querySelector('.view.active .srbtn')`, 9000);
-  const desk = await p.ev(`const h=s=>{const e=document.querySelector(s);return e?Math.round(e.getBoundingClientRect().height):0};return {band:h('#bandBtn'),row:h('.view.active .srbtn'),filter:h('#ikFilter')}`);
-  check(desk.band > 0 && desk.band < 40 && desk.row > 0 && desk.row <= 34, 'at 1440 the band menu and a setting row\'s small button keep their desktop size', desk);
-  await p.size(390, 844);
-  await p.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-  await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'pointer', value: 'coarse' }, { name: 'hover', value: 'none' }, { name: 'any-pointer', value: 'coarse' }, { name: 'any-hover', value: 'none' }] });
+  }
+  // With a mouse from 701 px up the look stays: the band menu a compact pill, a setting row's small button 32 px,
+  // a small button in a toolbar 32 px; the same page with a finger at that width takes 44 px taps (COH-12).
+  for (const [w, h] of [[1440, 900], [900, 700]]) {
+    await mouse(p, w, h);
+    await p.go('/ik/instellingen');
+    await p.until(`return !!document.querySelector('.view.active .srbtn')`, 9000);
+    const desk = await p.ev(`const h=s=>{const e=document.querySelector(s);return e?Math.round(e.getBoundingClientRect().height):0};return {band:h('#bandBtn'),row:h('.view.active .srbtn'),filter:h('#ikFilter')}`);
+    check(desk.band > 0 && desk.band < 40 && desk.row > 0 && desk.row <= 34, `at ${w} with a mouse the band menu and a setting row's small button keep their desktop size`, desk);
+    await touch(p, w, h);
+    await p.go('/ik/instellingen');
+    await p.until(`return !!document.querySelector('.view.active .srbtn')`, 9000);
+    const finger = await p.ev(`const h=s=>{const e=document.querySelector(s);return e?Math.round(e.getBoundingClientRect().height):0};return {row:h('.view.active .srbtn')}`);
+    check(finger.row >= 44, `at ${w} with a finger a setting row's small button is 44 px`, finger);
+  }
+  // Light and dark at every size, mouse at 1440, for the visual review (no measuring).
+  if (SHOTS) for (const scheme of ['light', 'dark']) for (const [w, h, fine] of [...SIZES, [1440, 900, true]]) {
+    if (fine) await mouse(p, w, h, scheme); else await touch(p, w, h, scheme);
+    if (scheme === 'light' && !fine) continue; // walked above
+    for (const [page0, path, ready] of pages.filter(x => ['Vandaag', 'Liedje', 'Agenda', 'Opnames', 'Ik', 'Ik → Instellingen', 'Planner', 'Overleg'].includes(x[0]))) {
+      await p.go(path); await p.until(ready, 9000); await sleep(400);
+      await shot(p, `${page0}-${w}x${h}-${scheme}`);
+    }
+  }
+  await touch(p, 390, 844);
   // The faces themselves, where a phone shows them (601 to 700 px): one 44 px target (SC16).
   await p.size(650, 900); await p.go('/');
   check(await p.until(`return document.getElementById('here').offsetWidth>0`, 10000), 'Vandaag 650: the faces of who is here show in the top bar');

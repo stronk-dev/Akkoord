@@ -61,7 +61,8 @@ const CSS = `
 #srch .srnote{padding:14px 12px;color:var(--mut)}
 @media (max-width:700px){#srch{padding:8px}#srch .srbox{max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px)}
 #srch .sropt{min-height:44px;align-items:center}#srch .srin{padding-block:4px}#srch .srin kbd{display:none}
-#srch .srclose{display:inline-flex;min-width:44px;min-height:44px;padding:8px;align-items:center;justify-content:center}}`;
+#srch .srclose{display:inline-flex;min-width:44px;min-height:44px;padding:8px;align-items:center;justify-content:center}}
+@media (pointer:coarse){#srch .sropt{min-height:44px}#srch .srclose{min-width:44px;min-height:44px}} /* COH-12: the same targets for a finger at any width */`;
 
 let el: HTMLElement, inp: HTMLInputElement, list: HTMLElement;
 let timer = 0, seq = 0, hits: Hit[] = [], sel = 0, back: HTMLElement | null = null;

@@ -464,6 +464,7 @@ body.landing nav.rail,body.landing header.top{display:none}
   .lnd .how{min-height:44px;margin-top:0;padding-bottom:0;border-bottom:0;text-decoration:underline dashed;text-underline-offset:4px;text-decoration-thickness:1px}
   #lndGigList a{display:inline-block;padding-block:14px;margin-block:-14px}
 }
+@media (pointer:coarse){.lnd .logo,.lnd .chipsM a,.lnd .role .door,.lndFoot a{display:inline-flex;align-items:center;min-height:44px}.lnd .how{min-height:44px}} /* COH-12: the same targets for a finger at any width */
 `;
 let styled = false;
 function style() { if (styled) return; styled = true; const s = document.createElement('style'); s.textContent = CSS; document.head.append(s) }

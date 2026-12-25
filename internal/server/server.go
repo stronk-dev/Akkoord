@@ -200,6 +200,12 @@ func (h Handler) Close() {
 }
 
 // New returns the root handler.
+// appPagePatterns: every path the client routes (main.ts route(), talkview.ts,
+// sceneview.ts, prikbord.ts) that is not served by a handler of its own. Routing
+// is client-side; the server only has to answer a reload or a copied link with
+// the app. TestEveryClientRouteReloads keeps this list in step with the client.
+var appPagePatterns = []string{"/{$}", "/vandaag", "/sessies", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/band/videos", "/band/leden", "/band/bandpagina", "/band/instellingen", "/band/leerlijst", "/band/afspraken", "/band/kroniek", "/afscheid", "/ik", "/ik/profiel", "/ik/instellingen", "/ik/account", "/ik/agenda", "/ik/privacy", "/ik/muzikantkaart", "/ik/uitnodigen", "/ik/wiebetaaldwat", "/ik/geld", "/ik/opnames", "/ik/invalwerk", "/ik/aantekeningen", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/planner/week/{day}", "/band/statistiek", "/band/podiumplan", "/band/podium", "/band/pot", "/band/geld", "/band/spullen", "/oefenen", "/opnames", "/opnames/{id}", "/opnames/{id}/{sub}", "/opnames/sessie/{night}/bewerken", "/repetitie/{id}", "/afspraak/{id}", "/afspraak/los/{id}", "/live/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}", "/overleg", "/overleg/{id}", "/overleg/ruimte/{id}", "/overleg/nieuw/{id}", "/ruimte/{token}", "/agenda", "/agenda/geweest", "/overleg/band/{id}", "/overleg/plein/{id}", "/overleg/prikbord/{sub}", "/overleg/prikbord/{id}/bewerken", "/overleg/scene/{id}", "/scene", "/scene/{sub}", "/scene/{sub}/{id}", "/scene/spelen/wil-spelen/nieuw", "/scene/spelen/support/nieuw", "/scene/bands/{id}/r/{rid}", "/scene/bands/{id}/bericht/{pid}", "/scene/muzikanten/{id}/r/{rid}", "/scene/muzikanten/{id}/bericht/{pid}", "/scene/prikbord/{id}/bewerken", "/scene/spelen/bericht/{id}", "/scene/spelen/bericht/{id}/bewerken", "/aanvragen", "/aanhang/{slug}", "/avond", "/avond/{code}", "/hulp"}
+
 func New(db *sql.DB, opts ...Option) http.Handler {
 	page, err := fs.ReadFile(web.Files, web.App)
 	if err != nil {
@@ -285,7 +291,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 
 	// One app; routing is client-side. /i/<token> (invite) and /s/<token>
 	// (share) are handled by the app too.
-	for _, p := range []string{"/{$}", "/vandaag", "/sessies", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/band/videos", "/band/leden", "/band/bandpagina", "/band/instellingen", "/band/leerlijst", "/band/afspraken", "/band/kroniek", "/afscheid", "/ik", "/ik/profiel", "/ik/instellingen", "/ik/account", "/ik/agenda", "/ik/privacy", "/ik/muzikantkaart", "/ik/uitnodigen", "/ik/wiebetaaldwat", "/ik/geld", "/ik/opnames", "/ik/invalwerk", "/ik/aantekeningen", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/planner/week/{day}", "/band/statistiek", "/band/podiumplan", "/band/podium", "/band/pot", "/band/geld", "/band/spullen", "/oefenen", "/opnames", "/opnames/{id}", "/opnames/{id}/{sub}", "/opnames/sessie/{night}/bewerken", "/repetitie/{id}", "/afspraak/{id}", "/live/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}", "/overleg", "/overleg/{id}", "/overleg/ruimte/{id}", "/overleg/nieuw/{id}", "/ruimte/{token}", "/agenda", "/agenda/geweest", "/overleg/band/{id}", "/overleg/plein/{id}", "/overleg/prikbord/{sub}", "/overleg/prikbord/{id}/bewerken", "/overleg/scene/{id}", "/scene", "/scene/{sub}", "/scene/{sub}/{id}", "/scene/spelen/wil-spelen/nieuw", "/scene/spelen/support/nieuw", "/scene/bands/{id}/r/{rid}", "/scene/bands/{id}/bericht/{pid}", "/scene/muzikanten/{id}/r/{rid}", "/scene/muzikanten/{id}/bericht/{pid}", "/scene/prikbord/{id}/bewerken", "/aanvragen", "/aanhang/{slug}", "/avond", "/avond/{code}"} {
+	for _, p := range appPagePatterns {
 		mux.HandleFunc("GET "+p, s.appPage)
 	}
 	// Every app page also lives under its band: /b/{slug}/liedjes/12 (docs/BANDS.md).

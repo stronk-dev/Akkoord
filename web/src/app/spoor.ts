@@ -337,4 +337,5 @@ export const SPOOR_CSS = `
   .lpchip.me::before{border-color:var(--accent-text);box-shadow:0 0 0 1px var(--accent-text) inset}
   .lpchip.more::before{border-style:dashed}
 }
+@media (pointer:coarse){.lpname{min-height:44px}.lpchip{min-height:44px;min-width:44px}} /* COH-12: the same targets for a finger at any width */
 `;
