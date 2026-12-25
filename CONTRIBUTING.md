@@ -11,11 +11,10 @@ You need Go (the version in [go.mod](go.mod)), Node 22.18 or newer (for the Type
 ```sh
 git clone https://github.com/stronk-dev/Akkoord.git
 cd Akkoord
-make run          # bundles web/src into web/dist, serves on 127.0.0.1:8080 with ./akkoord.db
-go run ./cmd/akkoord invite -data akkoord.db -base-url http://127.0.0.1:8080 -new-workspace "Testband"
+make dev          # bundles web/src into web/dist, serves on 127.0.0.1:8080 with ./akkoord.db
 ```
 
-Open the printed link to join your local band. [SELFHOST.md](SELFHOST.md) explains the flags.
+On an empty database `make dev` creates the band "Testband" and prints its invite link; open it to join. Later runs print a sign-in link instead. `make demo` serves a throwaway server with a populated demo band. [DEVELOPING.md](DEVELOPING.md) has the code map, the rules every change keeps and how to run a single test; [SELFHOST.md](SELFHOST.md) explains the flags.
 
 ## Tests
 

@@ -1,4 +1,4 @@
-.PHONY: hooks e2e-remote verify-remote load-remote web run build build-linux notices test test-go test-web vet e2e e2e-changed e2e-clean samples screenshots screenshots-remote release corpus deploy deploy-plan test-roles stems stems-setup test-stems machine invite admin clean
+.PHONY: hooks e2e-remote verify-remote load-remote web run dev demo build build-linux notices test test-go test-web vet e2e e2e-changed e2e-clean samples screenshots screenshots-remote release corpus deploy deploy-plan test-roles stems stems-setup test-stems machine invite admin clean
 
 BIN := bin/akkoord
 DATA ?= akkoord.db
@@ -14,6 +14,24 @@ web:
 
 run: web
 	go run -ldflags "$(LDFLAGS)" ./cmd/akkoord -addr $(ADDR) -data $(DATA)
+
+# Development in one terminal (DEVELOPING.md): bundle web, then serve $(DATA).
+# An empty database gets the band "Testband" and prints its invite link;
+# later runs print a sign-in link for the first account.
+dev: web
+	CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o $(BIN) ./cmd/akkoord
+	$(BIN) dev -data $(DATA) -base-url http://$(ADDR)
+	exec $(BIN) -addr $(ADDR) -data $(DATA)
+
+# A populated band on a throwaway server (DEVELOPING.md): De Demoband with
+# songs, a set, planning, recordings and chat, one sign-in link per member.
+# bin/demo is wiped on each run; DEMO_DB=path keeps a database between runs
+# (the seeder refuses one that holds anything but the demo).
+DEMO_DB ?=
+demo: web
+	CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o $(BIN) ./cmd/akkoord
+	@db='$(DEMO_DB)'; if [ -z "$$db" ]; then rm -rf bin/demo; db=bin/demo/akkoord.db; fi; \
+	$(BIN) demo -data "$$db" -base-url http://$(ADDR) && exec $(BIN) -addr $(ADDR) -data "$$db"
 
 build: web
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN) ./cmd/akkoord

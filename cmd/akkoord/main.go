@@ -11,6 +11,8 @@
 //	akkoord -admin-note                   print this version's admin notes as JSON (updater.go)
 //	akkoord updater -project NAME …       the Compose update helper on one box (updater.go)
 //	akkoord invite -data db -base-url https://host [-workspace-id N | -new-workspace NAME]
+//	akkoord dev -data db [-base-url URL]   development: an empty database gets "Testband" and its first invite, else a sign-in link (make dev)
+//	akkoord demo -data db [-base-url URL]  development: seed De Demoband into a throwaway database, print a sign-in link per member (make demo)
 //	akkoord link-accounts -data db -into MEMBER -from MEMBER [-yes]   one person, two accounts (docs/BANDS.md)
 //	akkoord admin COMMAND -data db …      server admin (admin.go; `akkoord admin help`)
 //	akkoord healthcheck [-addr 127.0.0.1:8080]   exit 0 if /healthz answers ok (the container HEALTHCHECK)
@@ -58,6 +60,10 @@ func main() {
 		err = transfer.MoveBand(os.Args[2:], os.Stdout)
 	} else if len(os.Args) > 1 && os.Args[1] == "invite" {
 		err = invite(os.Args[2:])
+	} else if len(os.Args) > 1 && os.Args[1] == "demo" {
+		err = demoCmd(os.Args[2:], os.Stdout)
+	} else if len(os.Args) > 1 && os.Args[1] == "dev" {
+		err = devCmd(os.Args[2:], os.Stdout)
 	} else if len(os.Args) > 1 && os.Args[1] == "claim-seat" {
 		err = claimSeat(os.Args[2:], os.Stdout)
 	} else if len(os.Args) > 1 && os.Args[1] == "link-accounts" {

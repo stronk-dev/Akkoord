@@ -216,6 +216,8 @@ bin/akkoord -data akkoord.db
 
 Open the printed link in your browser and you're in your band, at <http://127.0.0.1:8080>. Invite the others from *Band → Leden*.
 
+Working on the code, or just looking around? `make demo` serves a populated demo band and `make dev` a local band of your own, each in one command; [DEVELOPING.md](DEVELOPING.md) has the details.
+
 ### Run with Docker
 
 Images for amd64 and arm64 are published on every release: `ghcr.io/stronk-dev/akkoord:latest` (with ffmpeg) and `:slim` (distroless, without).

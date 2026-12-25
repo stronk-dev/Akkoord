@@ -418,6 +418,8 @@ test/e2e/editor-ui.mjs          editview tabedit tabsheet align review aanvullen
 web/src/song/lanes.ts           tabedit instruments layout gig songs kant lesbrief review
 web/src/song/laneops.ts         tabedit songs history
 internal/samples/**             samples
+# make demo's seeder: CLI only, no browser script uses it (its Go test drives the app in process)
+internal/demo/**                NONE
 internal/server/samples.go      samples
 internal/store/samples.go       samples
 web/src/app/sheetdrag.ts        songs align anchor kant pen
