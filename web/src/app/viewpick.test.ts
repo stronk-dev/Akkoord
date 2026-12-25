@@ -8,7 +8,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { pickStep } from './viewpick.ts';
+import { pickStep, pageOf } from './viewpick.ts';
 
 const web = new URL('../../', import.meta.url);
 const read = (p: string) => readFileSync(new URL(p, web), 'utf8');
@@ -91,4 +91,12 @@ test('pickStep moves to the neighbour and wraps; Home and End go to the ends', (
   assert.equal(pickStep('ArrowDown', 0, 3), undefined);
   assert.equal(pickStep('Enter', 0, 3), undefined);
   assert.equal(pickStep('ArrowRight', 0, 0), undefined);
+});
+
+test('pageOf drops the band prefix a link gains on use', () => {
+  assert.equal(pageOf('/planner/week'), '/planner/week');
+  assert.equal(pageOf('/b/wolven/planner/week'), '/planner/week');
+  assert.equal(pageOf('/b/wolven'), '/');
+  assert.equal(pageOf('https://example.test/b/wolven/ik/agenda'), '/ik/agenda');
+  assert.equal(pageOf('/band/leden'), '/band/leden', 'only a /b/{slug} prefix goes');
 });

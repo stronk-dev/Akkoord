@@ -30,6 +30,15 @@ export function pickStep(key: string, i: number, n: number): number | undefined 
 const STRIP = '[role=tablist],nav.tabs';
 const ENTRY = ':is([role=tab],a[href],button)';
 
+/** The page a link opens, without the band prefix (/b/{slug}) that links gain on use. */
+export const pageOf = (href: string) => href.replace(/^https?:\/\/[^/]+/, '').replace(/^\/b\/[^/?#]+(?=\/|$)/, '') || '/';
+
+function sameEntry(dest: HTMLElement): (x: HTMLElement) => boolean {
+  if (dest.id) return x => x.id === dest.id;
+  const href = dest.getAttribute('href');
+  return href ? x => !!x.getAttribute('href') && pageOf(x.getAttribute('href')!) === pageOf(href) : x => x === dest;
+}
+
 const usable = (el: HTMLElement) =>
   !el.hidden && !el.matches(':disabled,[aria-disabled=true]') && el.getClientRects().length > 0;
 
@@ -48,14 +57,15 @@ function onKey(e: KeyboardEvent) {
   if (dest === own) return;
   dest.focus({ preventScroll: true });
   dest.click();
-  // A view that redraws its strip on the change (Band, Ik) would drop the focus:
-  // give it back to the same entry in the new strip.
-  const key = dest.id ? `#${CSS.escape(dest.id)}` : dest.getAttribute('href') ? `:is(${STRIP}) a[href="${CSS.escape(dest.getAttribute('href')!)}"]` : '';
+  // A view that redraws its strip on the change (Band, Ik), or opens another view
+  // with its own copy of the strip (Agenda → Week), would drop the focus: give it
+  // back to the same entry, found by id or by its page (a band path or not).
+  const same = sameEntry(dest);
   // The new view may draw after a fetch: look again for a moment.
-  if (key) for (const ms of [0, 150, 400, 1000, 2000, 3500]) setTimeout(() => {
+  for (const ms of [0, 150, 400, 1000, 2000, 3500]) setTimeout(() => {
     const now = document.activeElement as HTMLElement | null;
     if (now && now !== document.body && now.getClientRects().length) return;
-    [...document.querySelectorAll<HTMLElement>(key)].find(x => x.getClientRects().length)?.focus({ preventScroll: true });
+    [...document.querySelectorAll<HTMLElement>(`:is(${STRIP}) ${ENTRY}`)].find(x => same(x) && x.getClientRects().length)?.focus({ preventScroll: true });
   }, ms);
 }
 
