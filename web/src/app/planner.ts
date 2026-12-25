@@ -278,7 +278,8 @@ button.pname.plfor:hover,button.pname.plfor:focus-visible{background:var(--hover
   #plHead .plnav .plconf .plfsum{flex-basis:100%}
   #plHead .plnav .plconf .plflink{flex:none;min-height:32px;min-width:0;padding:0 2px}
   .plask :is(button,.btn),.plchg summary{min-height:44px}
-}`;
+}
+@media (pointer:coarse){#plHead .plnav button{min-height:44px;min-width:44px}.plask :is(button,.btn),.plchg summary{min-height:44px}} /* COH-12: the same targets for a finger at any width */`;
 
 /* G24: the Filter button and its bar, the list beside the month. */
 const CSS_G24 = `
@@ -360,7 +361,8 @@ html[data-band-ro] .plrow.asks{border-color:var(--line);box-shadow:none}
   .plfbar{gap:10px}.plfx{margin-left:0;width:100%}.plfx button{flex:1;justify-content:center;min-height:44px}
   .plchipf{min-height:40px}
   .pllist{padding:0 4px}
-}`;
+}
+@media (pointer:coarse){.plfx button{min-height:44px}} /* COH-12: the same targets for a finger at any width */`;
 
 /* Agenda → Week (S79): seven days side by side at a desk, a list on a phone; per day part the faces by answer. */
 const CSS_S79 = `

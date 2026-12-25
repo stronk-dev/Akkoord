@@ -280,6 +280,7 @@ export function settingsCss() {
   .ikset.tabbed:not(.filtering)[data-at] .ikgroups{display:grid}
   .ikset.tabbed:not(.filtering):not([data-at=""]) .sgroup:not(.sgat):not(.sgoff){display:block}
   .ikset.tabbed:not(.filtering) .sgback{display:none}
-}`;
+}
+@media (pointer:coarse){.ikset:not(.filtering) .sgback{min-height:44px;min-width:44px}.iksethead input{min-height:44px}.srhead{min-height:44px}} /* COH-12: the same targets for a finger at any width */`;
   document.head.append(s);
 }

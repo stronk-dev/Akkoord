@@ -590,6 +590,7 @@ const CSS = `
    stays in the account menu and the object header. */
 @media(max-width:420px){.top:has(#admBtn:not([hidden])) #padBtn{display:none}}
 @media(max-width:700px){#padBtn span{display:none}#padBtn{min-width:44px;min-height:44px;justify-content:center;padding:0;border:0;margin-right:0}}
+@media (pointer:coarse){#padBtn{min-width:44px;min-height:44px}} /* COH-12: the same targets for a finger at any width */
 #pad{position:fixed;z-index:56;background:var(--card);color:var(--ink);display:flex;flex-direction:column;box-shadow:0 -12px 30px -16px #0008}
 #pad[hidden]{display:none}
 #padScrim{position:fixed;inset:0;z-index:55;background:transparent}

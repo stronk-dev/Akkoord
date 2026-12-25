@@ -37,6 +37,6 @@ export function sceneMusic(rows: Evening[], today: string) {
       <time datetime="${d.day}"${d.day===today?' aria-current="date"':''}>${d.date.toLocaleDateString(locale(), {weekday:'short', timeZone:'UTC'})} ${d.date.getUTCDate()}</time>
       ${d.events.map(eventLink).join('') || `<svg width="44" height="44" viewBox="0 0 44 44" aria-label="${t('firstscene.empty')}" role="img">${restQ(22,22)}</svg>`}
       ${d.more ? `<a href="/scene/spelen" aria-label="${t('firstscene.more',{n:d.more})}">+${d.more}</a>` : ''}</div>`).join('')}</div></div>`;
-  return `<div class="scene-score"><div>${measure(0,t('agenda.thisWeek'))}${measure(7,t('agenda.nextWeek'))}</div>
+  return `<div class="scene-score"><div>${measure(0,t('agenda.weekThis'))}${measure(7,t('agenda.nextWeek'))}</div>
     <p class="small">${rows.some(r=>!r.host&&r.spot) ? `<b class="spot">○ ${t('firstscene.spot')}</b> · ` : ''}${rows.some(r=>!r.host&&r.going) ? `<b class="going">○ ${t('firstscene.going')}</b> · ` : ''}${t('firstscene.legend')}</p></div>`;
 }

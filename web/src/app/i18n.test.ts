@@ -632,3 +632,17 @@ test('the Leerlijst has one glossary name in each language', () => {
     for (const [k, v] of Object.entries(nl)) if (/leerlijst/i.test(v) && !/werklijst/i.test(v) && c[k]) assert.ok(!c[k].toLowerCase().includes(g.Werklijst.toLowerCase()), `${l}: ${k} says “${g.Werklijst}” for a leerlijst: ${c[k]}`);
   }
 });
+
+test('a week heading has its own words, not the planner button\'s "Terug naar deze week" (COH-7)', () => {
+  // agenda.thisWeek is the tooltip of the planner's Vandaag button; headings and filters read agenda.weekThis.
+  for (const l of LANGS) {
+    const c = l === 'nl' ? nl : cat(l);
+    assert.ok(c['agenda.weekThis'], l + ': agenda.weekThis');
+    assert.notEqual(c['agenda.weekThis'], c['agenda.thisWeek'], l);
+  }
+  assert.equal(nl['agenda.weekThis'], 'Deze week');
+  const dir = new URL('./', import.meta.url);
+  const users = readdirSync(dir).filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts'))
+    .filter(f => /['"]agenda\.thisWeek['"]/.test(readFileSync(new URL(f, dir), 'utf8')));
+  assert.deepEqual(users, ['planner.ts']);
+});

@@ -79,6 +79,7 @@ export function nameHtml(n: TakeName, tag = 'b'): string {
 }
 export { takeLine };
 
+/** Global: scoped to the take subtitle's span (takeName), never a tile's a.tsub or button.tsub row (Ik → Mijn bands). */
 export const PILL_CSS = `
 .tpills{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px;min-width:0;max-width:100%}
 .tpill{display:inline-flex;align-items:center;gap:3px;max-width:100%;min-width:0;font-size:11.5px;font-weight:500;line-height:1.5;padding:0 7px;border-radius:20px;
@@ -88,8 +89,8 @@ export const PILL_CSS = `
 .tpill[data-href]{cursor:pointer}.tpill[data-href]:hover{border-color:var(--acc)}.tpill[data-href]:hover>span{text-decoration:underline}
 .tpill[data-href]:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
 .tpill.ref{background:color-mix(in srgb,#1c7ed6 18%,var(--card))}
-.tsub{font-weight:400;color:var(--mut);font-size:.92em}
-.tsub::before{content:"· "}
+span.tsub{font-weight:400;color:var(--mut);font-size:.92em}
+span.tsub::before{content:"· "}
 .tfacts{color:var(--mut)}`;
 
 let ready = false;

@@ -48,7 +48,8 @@ const STYLE = `
   #sfPanel .sfPlayed{display:grid}
   #sfPanel .sfFoot .pri{min-height:44px}
   #sfActive [data-fx]{min-height:36px}
-}`;
+}
+@media (pointer:coarse){#sfPanel .sfFoot .pri{min-height:44px}} /* COH-12: the same targets for a finger at any width */`;
 
 let f: Filters = NONE;
 let ws = 0;

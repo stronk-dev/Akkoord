@@ -401,6 +401,7 @@ footer{display:flex;flex-wrap:wrap;gap:18px;border-top:1px solid var(--line);pad
 .askmsg{padding:12px 16px;border-radius:12px;font-weight:650}.askmsg.err{background:#fde2d8}.askmsg.ok{background:#d9ebd9}
 @media(max-width:680px){main{grid-template-columns:1fr}.live .ds{display:inline}.live .dl{display:none}}
 @media(max-width:700px){footer{row-gap:4px}footer a{display:inline-flex;align-items:center;min-height:44px}}
+@media (pointer:coarse){footer a{display:inline-flex;align-items:center;min-height:44px}} /* COH-12: the same targets for a finger at any width */
 `+langCSS+`</style></head>
 <body><main><header>{{if .Photo}}<img src="{{.Photo}}" alt="">{{end}}<h1><a href="{{.Path}}">{{.Name}}</a></h1>
 {{if .Music}}<p><b>{{.Music}}</b></p>{{end}}{{if .Region}}<p>{{.Region}}</p>{{end}}{{if .About}}<p>{{.About}}</p>{{end}}

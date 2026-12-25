@@ -275,6 +275,8 @@ try {
   const bands = await A.ev(`return [...document.querySelectorAll('#ovBands .ovband')].map(a=>a.textContent.replace(/\\s+/g,' ').trim())`);
   check(bands.length === 2 && bands[0].startsWith('De Wolven') && /Koperkapel invaller · t\/m .*, daarna aanhang/.test(bands[1]), 'Mijn bands: one row per band; the invaller row says until when', bands);
   check(await A.ev(`return !!document.querySelector('#ovBands [data-code]')`), 'Mijn bands: + Aansluiten met een code');
+  // COH-10: the take subtitle's "· " belongs to the takes, never to a band row.
+  check(await A.ev(`const rows=[...document.querySelectorAll('#ovBands .tsub')];return rows.length>=3&&rows.every(r=>getComputedStyle(r,'::before').content==='none')`), '1440: Mijn bands rows carry no stray dot', await A.ev(`return [...document.querySelectorAll('#ovBands .tsub')].map(r=>getComputedStyle(r,'::before').content)`));
   check(await A.ev(`const a=document.getElementById('ovAccount');return a.querySelector('.tv').textContent==='Nog 3 dingen'&&a.querySelector('a.tmain').getAttribute('href').endsWith('/ik/instellingen#personal')&&/Herstelcode/.test(a.textContent)`), 'Je account: three strings missing; it opens the first one');
   check(await A.ev(`return document.querySelector('#ikOverview .tksum').textContent.startsWith('Nog 3 dingen te regelen voor je account.')`), 'the summary is about you: the account first');
   check(await A.ev(`const a=document.querySelector('#ovWait a');return /^(\\d+ dingen wachten op je|1 ding wacht op je|Niets dat op je wacht) · Vandaag ›$/.test(a.textContent.trim())&&a.getAttribute('href').endsWith('/vandaag')`), 'one line to Vandaag with its count', await A.ev(`return document.querySelector('#ovWait')?.textContent`));
@@ -314,6 +316,8 @@ try {
     await A.ev(`const v=document.querySelector('#vIk.active');return {h:innerHeight,bands:document.getElementById('ovBands')?.getBoundingClientRect().bottom,above:[...(v?.querySelectorAll(':scope > *, #ikOverview > *, .tkop > *')??[])].filter(e=>e.getClientRects().length).map(e=>(e.id||e.className||e.tagName).toString().slice(0,30)+':'+Math.round(e.getBoundingClientRect().top)+'+'+Math.round(e.getBoundingClientRect().height))}`));
   check(await fits(A), '390: Overzicht fits');
   await shot(A, 'overzicht-390');
+  check(await A.ev(`const rows=[...document.querySelectorAll('#ovBands .tsub')];return rows.length>=3&&rows.every(r=>getComputedStyle(r,'::before').content==='none')&&[...document.querySelectorAll('#ovBands .ovband')].every(r=>Math.abs(r.querySelector('b').getBoundingClientRect().left-r.getBoundingClientRect().left)<=24)`),
+    '390: Mijn bands: no stray dot, each band name starts at its row\'s left', await A.ev(`return [...document.querySelectorAll('#ovBands .ovband')].map(r=>[getComputedStyle(r,'::before').content,Math.round(r.querySelector('b').getBoundingClientRect().left-r.getBoundingClientRect().left)])`));
   // U92 (U78 M8): on a phone no tab strip; Overzicht lists the sections under the Kop, a line each.
   const l = await A.until(`const n=document.getElementById('ikSecs');if(!n?.offsetWidth)return null;const sum=k=>n.querySelector('[data-sum='+k+']')?.textContent||'';
     if(!sum('agenda')||!sum('instellingen'))return null;

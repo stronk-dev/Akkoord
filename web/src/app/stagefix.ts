@@ -15,7 +15,7 @@ export interface StageFix {
 }
 
 const CSS = `#stageFix{--ov-width:760px}
-#stageFix textarea{display:block;width:100%;box-sizing:border-box;height:min(calc(var(--safe-h) * .48),480px);font:16px/1.45 ui-monospace,Menlo,Consolas,"Courier New",monospace;white-space:pre;overflow:auto;tab-size:4;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);resize:vertical}
+#stageFix textarea{display:block;width:100%;box-sizing:border-box;height:min(calc(var(--safe-h) * .48),480px);font:16px/1.45 ui-monospace,Menlo,Consolas,"Courier New",monospace;white-space:pre;overflow:auto;tab-size:4;padding:10px;border:1px solid var(--field);border-radius:10px;background:var(--bg);color:var(--ink);resize:vertical}
 #stageFix .dlga button{min-height:44px}
 #stageFix .sfmsg{color:var(--danger,#c0392b)}`;
 

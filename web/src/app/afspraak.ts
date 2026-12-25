@@ -670,6 +670,7 @@ ${BILL_CSS}
 @media (max-width:640px){
   #vAfspraak .rnCheck li:is([data-wrap=notities],[data-wrap=kosten]) :is(button,a,.row){min-height:44px}
 }
+@media (pointer:coarse){#vAfspraak .rnCheck li:is([data-wrap=notities],[data-wrap=kosten]) :is(button,a,.row){min-height:44px}} /* COH-12: the same targets for a finger at any width */
 #vAfspraak .afready{margin-inline-start:auto;font-size:14px;color:var(--mut);font-weight:600}
 #vAfspraak .afb[data-b=klaar]{border-color:var(--ink)}
 #vAfspraak .brrows{display:grid;gap:6px;margin-top:2px}
@@ -727,4 +728,5 @@ ${BILL_CSS}
   #vAfspraak .afb{padding:12px}
   #vAfspraak .afb .row :is(.btn,button){min-height:44px}
   #vAfspraak .afset{columns:1}
-}`;
+}
+@media (pointer:coarse){#vAfspraak .afphase button{min-height:44px}#vAfspraak .afb .row :is(.btn,button){min-height:44px}} /* COH-12: the same targets for a finger at any width */`;
