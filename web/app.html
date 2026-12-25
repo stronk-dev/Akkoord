@@ -169,7 +169,7 @@ nav.rail a{display:flex;flex-direction:column;align-items:center;gap:3px;padding
 nav.rail a svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 @media(min-width:701px){
   nav.rail{gap:clamp(2px,calc(2dvh - 14px),4px)}
-  nav.rail a{padding-block:clamp(3px,calc(4dvh - 30px),9px);min-height:44px}
+  nav.rail a{padding-block:clamp(3px,calc(4dvh - 30px),9px);min-height:44px;flex-shrink:0} /* a low window (a phone held sideways) scrolls the rail; an item never shrinks under its icon and label */
 }
 nav.rail a:hover{color:var(--ink)}
 nav.rail a.on{background:var(--bg);color:var(--accent-text);box-shadow:inset 0 0 0 1px var(--line)}
@@ -2781,8 +2781,10 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
    has the phone layout's rules to win against. Here the minimum wins outright; the exemptions are the
    O22 ones (a control laid inside a target of its own). A mouse never matches. */
 @media (pointer:coarse) and (min-width:701px){
-  html body :is(button,a.btn,[role=button],[role=tab],summary,select,input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file],[type=hidden])):not(.ak-showparts){min-height:44px!important}
-  html body :is(button,a.btn,[role=button],[role=tab],summary):not(.ak-showparts){min-width:44px!important}
+  /* Not the pen's palette (#penPal, ink.ts): it opens beside a hovering pen, for the pen, and at 44 px it
+     would cover the middle of a sideways phone where two fingers take a stroke back. */
+  html body :is(button,a.btn,[role=button],[role=tab],summary,select,input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file],[type=hidden])):not(.ak-showparts,#penPal *){min-height:44px!important}
+  html body :is(button,a.btn,[role=button],[role=tab],summary):not(.ak-showparts,#penPal *){min-width:44px!important}
   /* Links that are a row's or a list's target, as on a phone. */
   html body :is(.ikjump a,.prq-a){min-height:44px}
   html body .lpname{min-width:44px}
