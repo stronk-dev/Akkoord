@@ -272,7 +272,7 @@ const JOBS = {
   // A backup stamp (the script touches it) so a quiet day has nothing waiting for the admin (E57).
   vandaag:        { est: 60,  server: c => ['-backup-stamp', c.db + '.stamp'], setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(1), c.direct(1), c.direct(2), c.direct(2), c.bin, c.db] } },
   lineup:         { est: 90,  setup: c => [c.newBand('Lijnband'), c.direct(1), c.direct(1), c.direct(1)] },
-  // The invaller learns (U48): a notice on assignment, ticks on Oefenen and the start page, Op leerlijst van… (Vera becomes invaller by sqlite3).
+  // The invaller learns (U48): a notice on assignment, ticks on Oefenen and the start page, Op de werklijst van… (Vera becomes invaller by sqlite3).
   leren:          { est: 30,  setup: c => [c.newBand('De Wolven'), c.direct(1), c.db] },
   // Deleting what is already gone (O20): a song, setlist, collectie and leerlijst removed elsewhere answer 404, the app drops them.
   alreadygone:    { est: 25,  setup: c => [c.newBand('Dubbelband')] },
