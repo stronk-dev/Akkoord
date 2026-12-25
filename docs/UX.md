@@ -1373,6 +1373,15 @@ and also browsable on its own.
   (`/ik`). Profiel, Privacy and Account become groups of Instellingen,
   and their URLs (`/ik/profiel`, `/ik/privacy`, `/ik/account`) open those
   groups.
+  **The same sections on every width** (M69, band leader's decision, 25 Dec
+  2026): *Mijn agenda*, *Geld*, *Muzikantkaart*, *Uitnodigen*, *Mijn
+  opnames* (also empty: the entry for a first upload), *Invalwerk* and
+  *Eigen aantekeningen* (only for whoever has them) and *Instellingen*, in
+  that order, from one list (`iksections.ts`). The laptop shows them as tabs
+  after *Overzicht*, the phone as the list under Overzicht's Kop; the avatar
+  menu names the same ones. Overzicht's tiles summarise these sections and
+  add no place of their own. Help and the tour name a section, never its
+  position.
 
 ## 4. Views
 **Liedjes** (home)
@@ -5755,7 +5764,8 @@ into a list. Example: `⚙ Beheer · 2 bandaanvragen · 1 melding ›` and
 ### Ik → Overzicht at 390
 
 Since U92 (U78 M8) no tab strip on a phone (up to 700 px): the sections are a
-list under the Kop, a live line each, and a section opens with *‹ Ik*. The
+list under the Kop, a live line each, and a section opens with *‹ Ik*. The list
+holds the desk tabs' sections in the same order (M69). The
 tiles for Geld and Kaart step aside. Mijn bands, Opslag and Je account stay.
 The tuner puts its strings under the needle as tappable chips. Inside a
 group of Instellingen only the group's own back shows.

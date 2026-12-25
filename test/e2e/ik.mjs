@@ -80,7 +80,7 @@ try {
   await A.go('/b/de-wolven/ik/instellingen#overal');
   await A.until(`return document.querySelector('#ikSetTabs a.on')?.dataset.settab==='overal'`);
   const tabs = await A.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab).join(',')`);
-  check(tabs === 'overzicht,agenda,wiebetaaldwat,muzikantkaart,uitnodigen,instellingen', 'Ik: six tabs (Uitnodigen: SC08), Overzicht first, no Profiel, Privacy or Account tab', tabs);
+  check(tabs === 'overzicht,agenda,wiebetaaldwat,muzikantkaart,uitnodigen,opnames,instellingen', 'Ik: seven tabs (Uitnodigen: SC08; Mijn opnames as on a phone, M69), Overzicht first, no Profiel, Privacy or Account tab', tabs);
   check(await A.ev(`const nav=document.getElementById('ikJump').getBoundingClientRect();
     const row=[...document.querySelectorAll('#ikSet .srhead')].find(e=>e.offsetWidth)?.getBoundingClientRect();
     return row && row.left>=nav.right && row.width>=800 && row.right<=innerWidth+1`),
@@ -216,7 +216,7 @@ try {
     await A.go('/b/de-wolven/liedjes');
     await A.click('#whoBtn');
     const rows = await A.until(`const m=document.querySelector('[role=menu]');return m&&[...m.querySelectorAll('[role=menuitem]')].map(x=>x.querySelector('.mi-l').firstChild.textContent.trim())`);
-    check(JSON.stringify(rows) === JSON.stringify(['Bram · 2 bands', 'Mijn agenda', 'Geld', 'Muzikantkaart', 'Uitnodigen', 'Overal', 'Per band', 'Dit apparaat', 'Account', 'Hulp', 'Probleem melden', 'Wat is nieuw', 'Kladblok', 'Uitloggen']), `${w}: the avatar menu lists every Ik tab, the four settings tabs under Instellingen, and Hulp (I20 F18)`, rows);
+    check(JSON.stringify(rows) === JSON.stringify(['Bram · 2 bands', 'Mijn agenda', 'Geld', 'Muzikantkaart', 'Uitnodigen', 'Mijn opnames', 'Overal', 'Per band', 'Dit apparaat', 'Account', 'Hulp', 'Probleem melden', 'Wat is nieuw', 'Kladblok', 'Uitloggen']), `${w}: the avatar menu lists every Ik section (Mijn opnames as in the list and the tabs, M69), the four settings tabs under Instellingen, and Hulp (I20 F18)`, rows);
     check(await A.ev(`const h=document.querySelector('[role=menu] .ctxh');return h?.textContent==='Instellingen'&&h.nextElementSibling?.textContent.includes('Overal')`), `${w}: Instellingen heads its four tabs`);
     check(await A.ev(`const m=document.querySelector('[role=menu]').getBoundingClientRect();return m.top>=0&&m.bottom<=innerHeight`), `${w}: the menu fits the screen`);
     await shot(A, 'avatar-' + w);
@@ -241,7 +241,9 @@ try {
   check(await A.until(`return location.pathname==='/b/de-wolven/ik'&&document.querySelector('#ikTabs a.on')?.dataset.tab==='overzicht'&&!!document.querySelector('#ovBands .ovband')`, 10000), '1440: one tap on Ik opens Overzicht');
   // W27 (S97 §1 row 11): an invaller's jobs get a desk tab and an avatar row of their own, not only Overzicht's tile.
   check(await A.until(`const a=document.querySelector('#ikTabs a[data-tab=invalwerk]');return !!a&&!a.hidden&&a.offsetWidth>0&&a.getAttribute('href')==='/ik/invalwerk'`), '1440: Invalwerk has a desk tab once Bram is an invaller');
-  check(await A.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab).join()`) === 'overzicht,agenda,wiebetaaldwat,muzikantkaart,uitnodigen,invalwerk,instellingen', '1440: no Mijn opnames or Eigen aantekeningen tab without any', await A.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab).join()`));
+  // M69 (A2 R2-15, "Zelfde onderdelen"): the desk tabs are the phone's section list, in the same order (Overzicht is the page the list sits on).
+  const deskTabs = await A.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab).join()`);
+  check(deskTabs === 'overzicht,agenda,wiebetaaldwat,muzikantkaart,uitnodigen,opnames,invalwerk,instellingen', '1440: Mijn opnames (the entry for a first upload, as on a phone) and Invalwerk have tabs; no Eigen aantekeningen tab without any', deskTabs);
   await A.click('#whoBtn');
   check(await A.until(`return [...document.querySelectorAll('[role=menu] [role=menuitem]')].some(x=>x.querySelector('.mi-l').firstChild.textContent.trim()==='Invalwerk')`), '1440: the avatar menu has an Invalwerk row');
   await A.ev(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find(x=>x.querySelector('.mi-l').firstChild.textContent.trim()==='Invalwerk').click()`);
@@ -322,6 +324,7 @@ try {
       h:Math.min(...[...n.querySelectorAll('a.secrow')].map(r=>r.offsetHeight)),after:n.compareDocumentPosition(document.querySelector('#ikOverview .tkop'))&Node.DOCUMENT_POSITION_PRECEDING,
       tiles:[...document.querySelectorAll('#ikOverview .tile')].filter(t=>t.offsetWidth).map(t=>t.id).join()}`, 10000);
   check(l && l.strip === 0 && l.back === 0 && l.rows === 'agenda,wiebetaaldwat,muzikantkaart,uitnodigen,opnames,invalwerk,instellingen' && l.h >= 44 && l.after, '390: a section list under the Kop instead of the tab strip', l);
+  check(l && 'overzicht,' + l.rows === deskTabs, '390 and 1440: the same Ik sections in the same order (M69); the laptop shows them as tabs', { phone: l?.rows, desk: deskTabs });
   check(l && /^(Volgende: |Niets gepland)/.test(l.agenda) && /^Je account: nog 3 dingen$/.test(l.inst) && l.instHref.endsWith('/ik/instellingen#personal'), '390: live lines: the next date, the account (it opens what is missing)', l);
   check(l && !/ovMoney|ovCard/.test(l.tiles) && /ovBands/.test(l.tiles) && /ovAccount/.test(l.tiles), '390: Mijn bands and the tuner stay below the list', l?.tiles);
   check(await A.ev(`const a=document.getElementById('ovAccount'), g=a.querySelector('.tuneGauge').getBoundingClientRect();

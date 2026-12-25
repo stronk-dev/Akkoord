@@ -74,6 +74,7 @@ import { spotifyHtml, loadSpotify, wireSpotify, spotifyReturn, spotifyLinked } f
 import { pairRow, row, sub, group, jumpList, filterRows, toggleRow, reveal, settingsCss, tabStrip, showSetTab, type Group, type SetTab } from './settingsui.ts';
 import { openSearch } from './search.ts';
 import { PHONE } from './widths.ts';
+import { OWN, ownDoors, sectionAllowed, ikSections, type Own } from './iksections.ts';
 
 export type IkTab = 'overzicht' | 'profiel' | 'instellingen' | 'account' | 'agenda' | 'privacy' | 'muzikantkaart' | 'uitnodigen' | 'wiebetaaldwat' | 'opnames' | 'invalwerk' | 'aantekeningen';
 type Pane = Exclude<IkTab, 'account' | 'privacy' | 'profiel'>;
@@ -83,10 +84,8 @@ let tab: Pane = 'overzicht';
 /** The Ik tabs as the avatar menu names them (the same words and icons as #ikTabs). */
 const TAB_LABEL: Partial<Record<Pane, () => string>> = { agenda: () => t('agenda.mine'), wiebetaaldwat: () => t('ik.tabWbw'), muzikantkaart: () => t('ik.tabCard'), uitnodigen: () => t('ik.tabInvite'), opnames: () => t('ov.own'), invalwerk: () => t('dep.title'), aantekeningen: () => t('keptNotes.title') };
 const TAB_ICON: Partial<Record<Pane, string>> = { agenda: 'calendar', wiebetaaldwat: 'euro', muzikantkaart: 'note', uitnodigen: 'users', opnames: 'mic', invalwerk: 'card', aantekeningen: 'pencil' };
-/** The own jobs (W27, S97 §1 row 11): Mijn opnames, Invalwerk and Eigen aantekeningen get a desk tab and an
- *  avatar row once the person has any, as the overview says (overzicht.go: own, deps, notes_kept). */
-type Own = 'opnames' | 'invalwerk' | 'aantekeningen';
-const OWN: Own[] = ['opnames', 'invalwerk', 'aantekeningen'];
+/** The own jobs (W27, S97 §1 row 11; iksections.ts): Mijn opnames, Invalwerk and Eigen aantekeningen are
+ *  sections, on the phone and the laptop alike (M69), once the overview names them (overzicht.go: own, deps, notes_kept). */
 let doors: { who: number; have: Set<Own>; at: number } | null = null;
 /** The doors this device saw last (at 0: not asked yet on this page), so the first paint already has the
  *  tabs the answer will bring and the bar does not reflow or wrap under the reader when it arrives. */
@@ -99,15 +98,16 @@ function remembered() {
     if (Number(who) === me.id) doors = { who: me.id, have: new Set((list ?? '').split(',').filter((x): x is Own => (OWN as string[]).includes(x))), at: 0 };
   } catch { /* storage blocked: the answer draws the tabs */ }
 }
-const hasOwn = (p: Pane) => { remembered(); return !(OWN as Pane[]).includes(p) || (!!doors && doors.who === app.me?.id && doors.have.has(p as Own)) };
+/** The own jobs this page knows of (the overview's answer, or what this device saw last). */
+const haveOwn = (): Set<Own> => { remembered(); return doors && doors.who === app.me?.id ? doors.have : new Set() };
+const who = () => ({ signedIn: !!app.me, tier: app.me?.tier, home: !!app.me?.home });
+/** Ik's sections for this person (iksections.ts, M69): the phone list, the desk tabs and the avatar menu. */
+const sections = () => ikSections(who(), haveOwn());
 /** Remember which own jobs the overview listed (from showOverview, or a quiet fetch for the avatar menu). */
 function noteDoors(o: Overzicht) {
   const me = app.me;
   if (!me) return;
-  const have = new Set<Own>();
-  if (o.own && o.own.recordings + o.own.media > 0) have.add('opnames'); // a door once there is something behind it, also in no band
-  if (o.deps) have.add('invalwerk');
-  if (o.notes_kept) have.add('aantekeningen');
+  const have = ownDoors(o); // Mijn opnames empty too: the entry for a first upload on both widths (M69)
   remembered();
   const same = doors?.who === me.id && [...have].join() === [...doors.have].join();
   doors = { who: me.id, have, at: Date.now() };
@@ -161,7 +161,7 @@ export function showIk(want: IkTab) {
   if (pane === 'aantekeningen') void showKeptNotes($('ikNotes'));
 }
 
-/** The desk tabs: the six of every Ik, then the own jobs this person has (W27), the current one always. */
+/** The desk tabs: Overzicht, then Ik's sections in the phone list's order (M69), the current one always. */
 function drawIkTabs() {
   const strip = $('ikTabs');
   for (const p of OWN) {
@@ -171,11 +171,12 @@ function drawIkTabs() {
     a.innerHTML = `${icon(TAB_ICON[p]!)} ${esc(TAB_LABEL[p]!())}`;
     strip.querySelector('a[data-tab=instellingen]')!.before(a);
   }
+  const shown = new Set<string>(['overzicht', ...sections()]);
   for (const a of strip.querySelectorAll<HTMLAnchorElement>('a')) {
     const p = a.dataset.tab as Pane, on = p === tab;
     if ((OWN as Pane[]).includes(p)) a.lastChild!.textContent = ' ' + TAB_LABEL[p]!();
     a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
-    a.hidden = !allowed(p) || (!on && !hasOwn(p));
+    a.hidden = !allowed(p) || (!on && !shown.has(p));
   }
   // Set once this page has the overview's answer (a check waits for it before measuring the bar).
   if (doors?.at) strip.dataset.doors = '1'; else delete strip.dataset.doors;
@@ -187,9 +188,7 @@ function drawIkTabs() {
  *  Uitnodigen, Agenda and Wie betaalde wat too. Uitnodigen (uitnodigen.ts):
  *  anyone signed in; the pane itself says when inviting is not possible yet. */
 function allowed(p: Pane): boolean {
-  const me = app.me;
-  if (!me) return p === 'instellingen';
-  return me.tier !== 'geen' || p === 'instellingen' || p === 'overzicht' || p === 'opnames' || p === 'invalwerk' || p === 'aantekeningen' || ((p === 'muzikantkaart' || p === 'uitnodigen' || p === 'agenda' || p === 'wiebetaaldwat') && !!me.home);
+  return sectionAllowed(who(), p);
 }
 
 /** The Mijn opnames, Invalwerk and Eigen aantekeningen panes: made once, next to the others (no tab of their own). */
@@ -204,29 +203,26 @@ function ownPane() {
 const active = () => $('vIk').classList.contains('active');
 
 // ---------- the phone's section list (U92, seclist.ts) ----------
-// Up to 700 px the tab strip gives way: Overzicht lists Agenda, Wie betaalde wat,
-// Muzikantkaart, Mijn opnames, Invalwerk and Instellingen under the Kop, each with a summary; a section
-// opens with "‹ Ik" (#ikBack in app.html).
+// Up to 700 px the tab strip gives way: Overzicht lists Ik's sections (iksections.ts, the
+// desk tabs' set and order, M69) under the Kop, each with a summary; a section opens with
+// "‹ Ik" (#ikBack in app.html). Mijn opnames is also the entry point for a first upload;
+// Invalwerk (E92) is for whoever is or was an invaller; Eigen aantekeningen (E93) only with any.
 let agendaSum: { who: number; text: string; at: number } | null = null;
 function ikList(o?: Overzicht): string {
-  if (!app.me) return '';
-  const none = app.me.tier === 'geen', s = o ? ikSums(o) : null;
-  const card: SecRow = { tab: 'muzikantkaart', href: '/ik/muzikantkaart', icon: 'note', name: t('ik.tabCard'), sum: s?.muzikantkaart ?? '' };
-  const invite: SecRow = { tab: 'uitnodigen', href: '/ik/uitnodigen', icon: 'users', name: t('ik.tabInvite'), sum: '' };
-  const rows: SecRow[] = none && !app.me.home ? [] : [
-    { tab: 'agenda', href: '/ik/agenda', icon: 'calendar', name: t('agenda.mine'), sum: agendaSum?.who === app.me.id ? agendaSum.text : '' },
-    { tab: 'wiebetaaldwat', href: '/ik/geld', icon: 'euro', name: t('ik.tabWbw'), sum: s?.wiebetaaldwat ?? '' },
-    card, invite,
-  ];
-  // Mijn opnames is also the entry point for a first upload.
-  if (o?.own) rows.push({ tab: 'opnames', href: '/ik/opnames', icon: 'mic', name: t('ov.own'), sum: s?.opnames ?? '' });
-  // Invalwerk (E92): for whoever is or was an invaller, keeps jobs, or is on the invallerlijst.
-  if (o?.deps) rows.push({ tab: 'invalwerk', href: '/ik/invalwerk', icon: 'card', name: t('dep.title'), sum: s?.invalwerk ?? '' });
-  // Own notes a former membership handed over (E93): only when there are any.
-  if (o?.notes_kept) rows.push({ tab: 'aantekeningen', href: '/ik/aantekeningen', icon: 'pencil', name: t('keptNotes.title'), sum: tn('keptNotes.count', o.notes_kept) });
-  const tuning = o && accountTuning(o.account);
-  rows.push({ tab: 'instellingen', href: tuning?.missing ? tuning.href : '/ik/instellingen', icon: 'sliders', name: t('menu.settings'), sum: s?.instellingen ?? '' });
-  return secListHtml('ikSecs', t('ik.secsLabel'), rows);
+  const me = app.me;
+  if (!me) return '';
+  const s = o ? ikSums(o) : null, tuning = o && accountTuning(o.account);
+  const row: Record<Exclude<Pane, 'overzicht'>, () => SecRow> = {
+    agenda: () => ({ tab: 'agenda', href: '/ik/agenda', icon: 'calendar', name: t('agenda.mine'), sum: agendaSum?.who === me.id ? agendaSum.text : '' }),
+    wiebetaaldwat: () => ({ tab: 'wiebetaaldwat', href: '/ik/geld', icon: 'euro', name: t('ik.tabWbw'), sum: s?.wiebetaaldwat ?? '' }),
+    muzikantkaart: () => ({ tab: 'muzikantkaart', href: '/ik/muzikantkaart', icon: 'note', name: t('ik.tabCard'), sum: s?.muzikantkaart ?? '' }),
+    uitnodigen: () => ({ tab: 'uitnodigen', href: '/ik/uitnodigen', icon: 'users', name: t('ik.tabInvite'), sum: '' }),
+    opnames: () => ({ tab: 'opnames', href: '/ik/opnames', icon: 'mic', name: t('ov.own'), sum: s?.opnames ?? '' }),
+    invalwerk: () => ({ tab: 'invalwerk', href: '/ik/invalwerk', icon: 'card', name: t('dep.title'), sum: s?.invalwerk ?? '' }),
+    aantekeningen: () => ({ tab: 'aantekeningen', href: '/ik/aantekeningen', icon: 'pencil', name: t('keptNotes.title'), sum: o?.notes_kept ? tn('keptNotes.count', o.notes_kept) : '' }),
+    instellingen: () => ({ tab: 'instellingen', href: tuning?.missing ? tuning.href : '/ik/instellingen', icon: 'sliders', name: t('menu.settings'), sum: s?.instellingen ?? '' }),
+  };
+  return secListHtml('ikSecs', t('ik.secsLabel'), sections().map(x => row[x]()));
 }
 /** Agenda's line: the next thing in any of your bands (the same list as Ik → Agenda). */
 async function loadAgendaSum() {
@@ -258,7 +254,7 @@ export function whoItems(): CtxItem[] {
   const path = here(), inSettings = /^\/ik\/(instellingen|profiel|account|privacy)\/?$/.test(path);
   const onTab = inSettings ? (document.getElementById('ikSet')?.dataset.tab ?? '') : '';
   // The own jobs (W27): a row once the person has any, so Invalwerk and the rest never depend on finding Overzicht's tile.
-  const paneItems: CtxItem[] = (['agenda', 'wiebetaaldwat', 'muzikantkaart', 'uitnodigen', ...OWN] as Pane[]).filter(p => allowed(p) && hasOwn(p)).map(p => ({
+  const paneItems: CtxItem[] = sections().filter(p => p !== 'instellingen').map(p => ({
     label: TAB_LABEL[p]!(), icon: TAB_ICON[p], on: path === '/ik/' + p, run: () => nav('/ik/' + p) }));
   const items: CtxItem[] = me ? [
     // Ik lives here on every width (U85): the name row reopens the chosen section.
