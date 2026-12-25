@@ -295,6 +295,9 @@ func (s *server) meOut(r *http.Request, m store.Member) map[string]any {
 	if s.st.IsMediator(r.Context(), m.Account) {
 		out["mediator"] = true // the Bemiddeling rail item (mediation.go)
 	}
+	if at := s.st.LiveAt(r.Context(), m.Workspace.ID); at > 0 && s.now().Unix()-at < 7*86400 {
+		out["band_live"] = at // M36: approved after waiting as a draft; the app says so once
+	}
 	if bs := s.st.BandStatusOf(r.Context(), m.Workspace.ID); bs.State != store.BandActive {
 		out["band_status"] = bs // grace or read-only: the app shows a bar
 	} else if q, err := s.st.OpenMoveRequest(r.Context(), m.Workspace.ID); err == nil && (q.State == store.MoveAgreed || q.State == store.MoveApproved) {

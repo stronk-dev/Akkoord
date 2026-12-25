@@ -43,6 +43,8 @@ const PAUSE: Record<string, string> = uiTable(() => ({
 /** A band's state (grace or read-only) and why, in words. */
 export function bandStateText(s: { state: string; reason?: string; closes?: number; fallback?: string; move?: { role: string; state: string; peer?: string } }): string {
   if (s.reason === 'move') return moveText(s.move);
+  if (s.state === 'draft') return uiText('draft.bar'); // M36: the request waits
+  if (s.reason === 'afgewezen') return s.closes ? uiText('draft.refusedBar', { date: new Date(s.closes).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }) }) : uiText('draft.refusedShort');
   if (s.reason === 'opheffen') {
     const when = s.closes ? `${uiText('uiBeheer.op')} ${new Date(s.closes).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' })}` : uiText('uiIk.over30Dagen');
     const t = tier();
@@ -71,6 +73,7 @@ export function refusedText(j: any): string | null {
   if (j.paused && PAUSE[j.paused]) return PAUSE[j.paused] + msg;
   if ((j.readonly || j.refused === 'readonly') && j.reason === 'move') return uiText('moved.notSaved');
   if (j.readonly || j.refused === 'readonly') return bandStateText({ state: 'readonly', reason: j.reason }) + msg;
+  if (j.draft || j.refused === 'draft') return uiText('draft.blocked');
   if (j.refused === 'allowlist') return uiText('uiIk.dezeServerLaatAlleenToegestane');
   if (j.refused === 'plan') return uiText('uiIk.hetPlanVanDezeBand2');
   if (j.refused === 'members') return uiText('uiIk.dezeBandHeeftHetMaximum');

@@ -201,6 +201,6 @@ const RefusalShown = 7 * 24 * time.Hour
 // it was not founded in the app or the week is over.
 func (s *Store) FoundingUntil(ctx context.Context, ws int64) int64 {
 	var end int64
-	s.DB.QueryRowContext(ctx, `SELECT fw.created_at + ? FROM workspaces fw WHERE fw.id = ? AND `+foundingBand, int64(FoundingWeek/time.Second), ws).Scan(&end)
+	s.DB.QueryRowContext(ctx, `SELECT coalesce(fw.live_at, fw.created_at) + ? FROM workspaces fw WHERE fw.id = ? AND `+foundingBand, int64(FoundingWeek/time.Second), ws).Scan(&end)
 	return end
 }

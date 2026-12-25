@@ -173,7 +173,7 @@ helper (R11), the room's technician (R12), a band after a death (M4).
 
 | Step | What happens | Where |
 |---|---|---|
-| 1. Beginnen | Request a band, the operator approves, the start code makes the first lid. | `/aanvragen`; the no-band start page → *Band aanvragen* |
+| 1. Beginnen | Request a band, set it up already as a private draft while it waits (*Alvast klaarzetten*, A2 M36), the operator approves and the same band goes live (or the start code makes the first lid). | `/aanvragen`; the no-band start page → *Band aanvragen* |
 | 2. Erbij halen | Invite as lid, invaller or aanhang; four eyes approve; revoke links. | Band → Leden → *Uitnodigen*, *Wacht op jullie*, *Links en zoeken* |
 | 3. Wie speelt wat | Tiers, usual roles (*Vast*, *Soms*), invallers with an end date, the leerlijst, Bandregels. | Band → Leden; Ik → Instellingen → *Jij in {band}*; Oefenen (the invaller's side) |
 | 4. Plannen | Propose a date, answer availability (also for a bandmate who answered in the group chat, §4ay), nudge, confirm; gear and room needs. The synthetic room fixture continues on the same rehearsal through phone confirmation and cost review. | Agenda (the day part, *Herinner*, *Bevestigen*); the appointment's page `/afspraak/{id}` (*Kom je?*, *Programma*, *Wat we nodig hebben*, §4ar; *Delen* into the group chat, §4ax); Agenda → *Delen*: a few dates as a group link anyone fills in, a personal link or only text (§4bb); Band → Spullen |

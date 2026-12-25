@@ -17,7 +17,7 @@ import { coversLine, type Covered } from './coverline.ts';
 export interface BeginRow {
   kind: string; icon: string; title: string; hint?: string; href: string; group?: string; band?: string;
   done?: boolean; chapter?: number; place?: string;
-  details?: { day?: string; part?: string; kind?: string; state?: string; start?: string; name?: string; place?: string; n?: number; covers?: Covered[]; until?: number };
+  details?: { day?: string; part?: string; kind?: string; state?: string; start?: string; name?: string; place?: string; n?: number; covers?: Covered[]; until?: number; draft?: boolean };
 }
 export interface BeginList {
   kind: string; band?: string; slug?: string; rows: BeginRow[];
@@ -76,6 +76,7 @@ export function beginText(r: BeginRow, list = ''): { title: string; hint: string
       if (!d.day) return { title: t('begin.take'), hint: t('rail.opnames') };
       return { title: t(d.kind === 'repetitie' ? 'begin.takeReh' : gig ? 'begin.takeGig' : 'begin.takeOther', { day }), hint: t('rail.opnames') + ' · ' + day };
     case 'begin_invite': // M20: how the group link admits now
+      if (d.draft) return { title: t('begin.invite'), hint: t('begin.inviteHintDraft') }; // M36: works after approval
       return { title: t('begin.invite'), hint: d.until ? t('begin.inviteHintFounding', { date: new Date(d.until * 1000).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' }) }) : t('begin.inviteHint') };
     case 'coach_set':
       if (!d.day) return { title: t('begin.coachSet'), hint: t('rail.setlijsten') };

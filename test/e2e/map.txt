@@ -2973,3 +2973,16 @@ web/src/app/beginhier.ts         oprichting
 web/src/app/talkview.ts          oprichting
 web/src/app/bands.ts             oprichting
 internal/db/migrations/0276_founding_link.sql oprichting tiers bands
+
+# A2 M36: the band that waits as a private draft (Alvast klaarzetten, draftGate, approval and refusal)
+internal/server/draftgate.go     oprichting
+internal/server/bandrequests.go  oprichting
+internal/store/bandrequests.go   oprichting
+internal/store/home.go           oprichting
+internal/store/bandclose.go      oprichting
+internal/store/admin.go          oprichting
+internal/store/bandpage.go       oprichting
+web/src/app/aanvraag.ts          oprichting
+web/src/app/badges.ts            oprichting
+web/src/app/beheer.ts            oprichting
+internal/db/migrations/0277_draft_band.sql oprichting aanvraag bands admin

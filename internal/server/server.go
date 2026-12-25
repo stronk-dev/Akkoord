@@ -810,6 +810,10 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 				return
 			}
 		}
+		// A draft band (draftgate.go, M36) reaches nobody outside until the admin approves.
+		if !home && s.draftRefused(w, r, m.Workspace.ID) {
+			return
+		}
 		// A read-only band (paused by the admin, or its plan expired;
 		// admin.go) refuses every change; reads, playback, export and the
 		// person's own things (sign-in, settings, leaving) still work.

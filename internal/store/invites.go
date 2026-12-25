@@ -142,7 +142,7 @@ const FoundingWeek = 7 * 24 * time.Hour
 // foundingBand: band fw was founded in the app (Band aanvragen or Band
 // beginnen: created_by_account) and its founding week still runs. A band an
 // admin made on the command line has no founding week: its group links ask.
-const foundingBand = `fw.created_by_account IS NOT NULL AND fw.created_at > unixepoch() - 604800`
+const foundingBand = `fw.created_by_account IS NOT NULL AND fw.draft = 0 AND coalesce(fw.live_at, fw.created_at) > unixepoch() - 604800`
 
 // foundingInvite: invite i is a group invite (no person, device or seat) of
 // a band in its founding week.
@@ -156,8 +156,12 @@ const inviteAlive = `(i.expires_at IS NULL OR i.expires_at>unixepoch())
  AND m.workspace_id=i.workspace_id AND m.removed_at IS NULL))`
 
 // Use the same eligibility check at lookup, approval and redemption: alive
-// and not held for an admin (a band on invite review, trust.go).
-const validInvite = inviteAlive + ` AND i.held=0` + seatOpen
+// and not held for an admin (a band on invite review, trust.go), and not of
+// a draft band (M36: invites start working with the approval; signing in a
+// member's own device still works).
+const validInvite = inviteAlive + ` AND i.held=0` + seatOpen + draftClosed
+
+const draftClosed = ` AND (i.member_id IS NOT NULL OR NOT EXISTS(SELECT 1 FROM workspaces dw WHERE dw.id=i.workspace_id AND dw.draft!=0))`
 
 // seatOpen: a seat claim (seatclaim.go) works only while its seat is still
 // an unclaimed member of the band.

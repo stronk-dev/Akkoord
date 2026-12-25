@@ -218,11 +218,21 @@ function refusedLine() {
   toast(uiText('refused.line', { band: r.band }), 12000);
 }
 
+// A2 M36: the band waited as a draft and the admin approved it: say so once per device.
+function liveLine() {
+  const at = app.me?.band_live, ws = app.me?.workspace;
+  if (!at || !ws) return false;
+  const key = 'akkoord.bandLiveSeen', mark = ws.id + '@' + at;
+  try { if (localStorage.getItem(key) === mark) return false; localStorage.setItem(key, mark) } catch { return false }
+  toast(uiText('draft.live', { band: ws.name }), 10000, 'sing');
+  return true;
+}
+
 /** Shows a message left by the page before a band switch. */
 export function hello() {
   const m = sessionStorage.getItem('akkoord.hello');
   if (m) { sessionStorage.removeItem('akkoord.hello'); toast(m, 7000, 'nod') }
-  else refusedLine();
+  else if (!liveLine()) refusedLine();
   // Just joined or started a band: ask once for a second way in (secondway.ts).
   if (sessionStorage.getItem('akkoord.joined') && app.me) { sessionStorage.removeItem('akkoord.joined'); void afterJoin() }
 }

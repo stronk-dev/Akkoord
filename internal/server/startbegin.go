@@ -98,6 +98,8 @@ type startDetails struct {
 	// Until: on Nodig je band uit, the end of the founding week (unix s, M20):
 	// until then the group link lets people in at once.
 	Until int64 `json:"until,omitempty"`
+	// Draft: on Nodig je band uit, the band waits for the admin (M36).
+	Draft bool `json:"draft,omitempty"`
 }
 
 type startStateLine struct {
@@ -191,7 +193,10 @@ func beginRows(f store.BeginFacts, b store.MyBand, now time.Time) (*startBegin, 
 		add(beginRow("begin_songs", "note", "Zet jullie liedjes erin", "Een hele lijst in één keer, of één voor één", "/liedjes", 2, "liedjes", f.OwnSongs >= bandSongsFew))
 		// M20: the hint says how the group link admits now (at once in the founding week, else a lid lets people in).
 		invite := beginRow("begin_invite", "users", "Nodig je band uit", "Eén link voor jullie groepsapp. Wie hem opent, vraagt erbij te komen en een lid laat hem binnen", "/band/leden#uitnodigen", 11, "leden", f.Others > 0)
-		if !f.FoundingUntil.IsZero() {
+		if f.Draft { // M36: the band waits for the admin; the link works after approval
+			invite.Hint = "Uitnodigen kan zodra de beheerder jullie band goedkeurt. Zet intussen liedjes en de eerste datum klaar"
+			invite.Details = &startDetails{Draft: true}
+		} else if !f.FoundingUntil.IsZero() {
 			invite.Hint = "Eén link voor jullie groepsapp. Deze eerste week is iedereen met de link meteen binnen; jullie kunnen 24 uur toch weigeren"
 			invite.Details = &startDetails{Until: f.FoundingUntil.Unix()}
 		}
