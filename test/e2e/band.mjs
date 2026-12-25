@@ -229,7 +229,7 @@ try {
     await B.go(old);
     // The section's own content has loaded and the view has scrolled to it (it may settle for a moment).
     const at = `const s=document.getElementById('${sec}'),v=document.getElementById('vBand');if(!s||s.hidden||!s.querySelector('.bpane')?.childElementCount)return null;const t=s.getBoundingClientRect().top-v.getBoundingClientRect().top;
-      return {path:location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''),hash:location.hash,tab:document.querySelector('#bTabs a.on')?.dataset.tab,top:Math.round(t),st:Math.round(v.scrollTop),max:v.scrollHeight-v.clientHeight,scrolled:t>=-2&&(t<200||v.scrollTop>=v.scrollHeight-v.clientHeight-2)}`; // at the top, or the page ends below it
+      return {path:location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''),hash:location.hash,tab:document.querySelector('#bTabs a.on')?.dataset.tab,top:Math.round(t),st:Math.round(v.scrollTop),max:v.scrollHeight-v.clientHeight,empty:s.hasAttribute('data-empty'),scrolled:s.hasAttribute('data-empty')?v.scrollTop<=2:t>=-2&&(t<200||v.scrollTop>=v.scrollHeight-v.clientHeight-2)}`; // at the top, or the page ends below it; an empty section (Werklijsten with none given, M54) stays out of sight and Leden opens at its top
     const r = await B.until(`const r=await (async()=>{${at}})();return r?.scrolled?r:null`, 8000) || await B.ev(at);
     check(r && r.path === to && r.hash === '#' + sec && r.tab === (to === '/band' ? 'overzicht' : 'leden') && r.scrolled, `band tabs: ${old} opens ${to}#${sec}, scrolled to the section`, r);
   }

@@ -129,7 +129,7 @@ try {
   await call(A, 'PUT', '/api/admin/pauses/invites', { on: false, message: '' });
   const jn = await waitNotice(A, n => n.kind === 'scene-server' && n.what === 'jobs' && !n.read, 15000);
   check(jn?.alert?.path === '/beheer?tab=bewaken&view=taken&jobs=failed&focus=admRuns', 'admin: a failed job reaches the bell, pointing at the failed jobs', jn);
-  check(await openBellItem(A, 'taak is mislukt'), 'admin: the bell names the failed job');
+  check(await openBellItem(A, 'verwerking is mislukt'), 'admin: the bell names the failed job');
   check(await A.until(`return location.search.includes('jobs=failed')&&!!document.querySelector('#admJobs [data-view=failed][aria-current], #admJobs')`, 10000), 'admin: the notice opens the failed jobs');
   check(!!await (async () => { for (let i = 0; i < 40; i++) { if (!(await notices(A)).some(n => n.kind === 'scene-server' && n.what === 'jobs' && !n.read)) return true; await sleep(250) } return false })(),
     'admin: looking at the failed jobs answers the notice');

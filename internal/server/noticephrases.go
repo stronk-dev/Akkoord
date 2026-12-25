@@ -343,8 +343,8 @@ var noticePhrases = map[string][4]string{
 	"plans":       {"%d planaanvragen wachten op je besluit", "%d plan requests need your decision", "%d Tarifanfragen warten auf deine Entscheidung", "%d demandes de formule attendent ta décision"},
 	"heldOne":     {"1 uitnodiging wacht op je goedkeuring", "One invite is waiting for your approval", "Eine Einladung wartet auf deine Freigabe", "Une invitation attend ton accord"},
 	"held":        {"%d uitnodigingen wachten op je goedkeuring", "%d invites are waiting for your approval", "%d Einladungen warten auf deine Freigabe", "%d invitations attendent ton accord"},
-	"jobsOne":     {"1 taak is mislukt", "One job failed", "Eine Aufgabe ist fehlgeschlagen", "Une tâche a échoué"},
-	"jobs":        {"%d taken zijn mislukt", "%d jobs failed", "%d Aufgaben sind fehlgeschlagen", "%d tâches ont échoué"},
+	"jobsOne":     {"1 verwerking is mislukt", "One processing step failed", "Eine Verarbeitung ist fehlgeschlagen", "Un traitement a échoué"},
+	"jobs":        {"%d verwerkingen zijn mislukt", "%d processing steps failed", "%d Verarbeitungen sind fehlgeschlagen", "%d traitements ont échoué"},
 	"madeLid": {
 		"Je bent nu lid van %s",
 		"You are now a member of %s",

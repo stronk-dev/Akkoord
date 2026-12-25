@@ -181,6 +181,8 @@ const CSS = `
 #ikOverview .ovActions{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:start}
 #ikOverview #ovWeek{max-width:none;min-width:0;margin:0}
 #ikOverview #ovWeek>summary{cursor:pointer;line-height:48px}
+#ikOverview #ovWeekBody a{color:var(--accent-text);text-underline-offset:3px} /* the plein lines (M67) read like Deze week in je pleinen */
+#ikOverview #ovWeekBody .plwlines{padding-left:18px}
 @container overview (min-width:880px){
   #ikOverview .ovActions{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
   #ikOverview .ovActions:has(#ikCrew),#ikOverview .ovActions:has(#ovDeps){grid-template-columns:repeat(3,minmax(0,1fr))}
