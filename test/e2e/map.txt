@@ -3064,6 +3064,9 @@ web/src/app/remarkmarks.ts      fetchloop
 web/src/app/songs.ts            fetchloop
 web/src/app/setlists.ts         fetchloop
 web/src/app/recpeaks.ts         fetchloop
+web/src/app/recsongs.ts          tabletscroll
+web/src/app/overleg.ts           tabletscroll
+web/src/app/talkview.ts          tabletscroll
 # A2 M20: the founding group link (in at once in the band's first week, Toch weigeren, the refused newcomer's line)
 internal/store/invites.go        oprichting
 internal/store/personal.go       oprichting
@@ -3198,3 +3201,4 @@ internal/server/cardfollow.go     muzikantpagina mail
 internal/server/cardfollow_test.go NONE
 internal/server/watchfollow_test.go NONE
 internal/db/migrations/0292_card_mail_follows.sql muzikantpagina mail
+web/src/app/rescroll.ts tabletscroll

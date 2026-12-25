@@ -17,7 +17,7 @@ const CSS = `
 .cvm:focus-visible{box-shadow:inset 0 0 0 2px var(--sup)}
 .cvm>.av{margin-top:2px}
 .cvgt{font-size:11px;color:var(--mut);text-align:right;padding-top:3px;opacity:0;font-variant-numeric:tabular-nums}
-.cvm:hover .cvgt,.cvm:focus-within .cvgt{opacity:1}
+.cvm:focus-within .cvgt{opacity:1}@media not all and (hover:none) and (pointer:coarse){.cvm:hover .cvgt{opacity:1}} /* M72: iOS withholds the first tap where a hover reveals something */
 .cvm.at{background:color-mix(in srgb,var(--acc) 9%,transparent);box-shadow:inset 3px 0 0 var(--acc)}
 .cvm.flash{background:color-mix(in srgb,var(--sup) 22%,transparent);transition:background .6s}
 .cvm.del{opacity:.7}
@@ -49,9 +49,9 @@ const CSS = `
 .cvr .e{font-size:15px;line-height:1}
 .cvr.on{border-color:var(--sup);background:color-mix(in srgb,var(--sup) 16%,var(--bg))}
 .cvr.add{opacity:0;padding:0 7px}.cvr.add .ic{width:15px;height:15px}
-.cvm:hover .cvr.add,.cvm:focus-within .cvr.add{opacity:1}
+.cvm:focus-within .cvr.add{opacity:1}@media not all and (hover:none) and (pointer:coarse){.cvm:hover .cvr.add{opacity:1}}
 .cvbar{position:absolute;top:-16px;right:10px;display:none;gap:1px;background:var(--card);border:1px solid var(--line);border-radius:9px;padding:2px;box-shadow:0 3px 12px rgba(0,0,0,.18);z-index:2}
-.cvm:hover>.cvbar,.cvm:focus-within>.cvbar{display:flex}
+.cvm:focus-within>.cvbar{display:flex}@media not all and (hover:none) and (pointer:coarse){.cvm:hover>.cvbar{display:flex}}
 .cvm.editing>.cvbar,.cvm.del>.cvbar{display:none}
 .cvtb{min-height:0;height:30px;min-width:30px;padding:0 6px;border:0;background:none;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;gap:5px;font-weight:500;color:inherit}
 .cvtb:hover,.cvtb:focus-visible{background:var(--bg)}
@@ -235,10 +235,8 @@ button.cvctitle{color:inherit;font-size:15px}
 .tkixl{color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tkix:not(.unread) .tkixl{color:var(--mut)}
 .jdrow.tkix small{margin-top:0}
 .tkixl.none{color:var(--mut)}
-/* 1440 (S48): the Inbox lists every conversation with its last line, so the
-   side list beside it keeps only what the Inbox does not show (Onderwerpen,
-   the spaces; ✓ and + sit in the Inbox header); in a conversation it lists them all. */
-@media(min-width:701px){#vTalk.inbox .tkside :is(a.tch[data-conv],h4.tkdm,h4.tkch,details.tkarch){display:none}}
+/* The side list is the same on every Overleg page (M72): opening Overleg shows
+   Kanalen and Gesprekken at once, as after a tap on Onderwerpen. */
 .tkallread:empty{display:none}
 @container inbox (min-width:820px){
   .tkixm{grid-template-columns:minmax(0,34%) minmax(0,1fr) auto;column-gap:20px;align-items:center}

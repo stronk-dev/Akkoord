@@ -366,7 +366,7 @@ export const JUDGE_CSS = `
 .jline{grid-column:2/-1;gap:4px 10px;font-size:12px;color:var(--mut);padding:0 0 4px;line-height:1.35}
 .jline button.sm{max-width:100%;padding:4px 6px;font-size:12px;background:transparent;color:inherit;white-space:normal;gap:5px;border:1px solid var(--line);border-radius:8px;justify-content:flex-start}
 .jline button.sm:hover,.jline button.sm:focus-visible{color:var(--ink);border-color:var(--acc)}
-.jline .avs{display:none}.jline button:is(:hover,:focus-visible) .avs{display:inline-flex}
+.jline .avs{display:none}.jline button:focus-visible .avs{display:inline-flex}@media not all and (hover:none) and (pointer:coarse){.jline button:hover .avs{display:inline-flex}}
 .jbarline button.sm{flex:1 1 100%;display:flex;flex-wrap:wrap;column-gap:10px;row-gap:4px;align-items:center}
 .jbar{flex:1 0 100%;display:flex;height:6px;border-radius:3px;overflow:hidden;background:var(--line);gap:2px}
 .jbar i{display:block;min-width:4px}.jb1{background:#2f9e44}.jb2{background:#d9a400}.jb3{background:#c92a2a}

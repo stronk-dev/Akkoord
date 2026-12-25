@@ -38,6 +38,7 @@ import { parseClock, parseSong } from '../song/parse.ts';
 import type { Grip } from '../song/resolve.ts';
 import { markPlayed, suggestFill, factsOfBody, today, type EventLike } from './played.ts';
 import { transitions } from './sethints.ts';
+import { finePointer } from './touch.ts';
 import { biggestChange, silhouette, nextDated, layout as curveLayout, draw as curveDraw, legend as curveLegend, CURVE_CSS, type CurveItem } from './setcurve.ts';
 import { installStaffCss, motion } from './staff.ts';
 import type { Candidate } from './sethints.ts';
@@ -623,7 +624,7 @@ function rowHtml(it: Item, i: number, n: number, event: number, p?: M.Place) {
   const rm = `<button data-a="rm" class="rm" data-tip="${esc(msg('setlist.removeHint'))}">${icon('x')} ${msg('setlist.remove')}</button>`;
   const note = `<label class="lnote"><span class="vh">${msg('setlist.note')}</span><input data-a="note" value="${esc(it.note ?? '')}" placeholder="${it.break ? msg('setlist.breakHint') : msg('setlist.noteHint')}"></label>`;
   const noteLine = it.note ? `<span class="lnoteline">${esc(it.note)}</span>` : '';
-  if (it.break) return `<li class="brk${open ? ' open' : ''}" draggable="true" data-i="${i}">${handle}<span class="n"></span><span class="t">${it.note ? (/^pauze/i.test(it.note.trim()) ? esc(it.note) : msg('context.pause') + ' · ' + esc(it.note)) : msg('context.pause')}</span>${toggle}
+  if (it.break) return `<li class="brk${open ? ' open' : ''}" draggable="${finePointer()}" data-i="${i}">${handle}<span class="n"></span><span class="t">${it.note ? (/^pauze/i.test(it.note.trim()) ? esc(it.note) : msg('context.pause') + ' · ' + esc(it.note)) : msg('context.pause')}</span>${toggle}
     <div class="led" id="lEd${i}"${open ? '' : ' hidden'}>${note}${move}${rm}</div></li>`;
   const s = songOf(it.song);
   const tr = it.transpose ?? 0;
@@ -642,7 +643,7 @@ function rowHtml(it: Item, i: number, n: number, event: number, p?: M.Place) {
   const goneTag = gone ? `<span class="vertag gone" data-a="pickver" data-tip="${esc(msg('verGone.pick'))}">${icon('warn')}${esc(msg('verGone.tag', { name: gone.name }))}</span>` : '';
   const status = s ? `<i class="dot st-${s.status}" aria-hidden="true"></i><span class="vh">${esc(statusLabel(s.status))}</span>` : '';
   const medCls = med ? ` med${p!.pos === p!.size - 1 ? ' med-end' : ''}` : '';
-  return `<li class="${open ? 'open' : ''}${medCls}" draggable="true" data-i="${i}"${med ? ` data-med="${p!.start}"` : ''}>${handle}<span class="n">${med ? '' : n}</span>
+  return `<li class="${open ? 'open' : ''}${medCls}" draggable="${finePointer()}" data-i="${i}"${med ? ` data-med="${p!.start}"` : ''}>${handle}<span class="n">${med ? '' : n}</span>
     <span class="tw"><span class="tl"><a class="t" href="${esc(setSongPath(it.song!, it.version, cur?.id, event, gone?.id))}" data-tip="${esc(msg('setlist.openSong'))}">${status}<b>${esc(s?.title || msg('setlist.gone'))}</b></a>${learnFaces(it.song)}</span><span class="small lsub${gone ? ' lgone' : ''}">${esc(s?.artist ?? '')}${it.version ? ` · <span class="vertag">${icon('branch')}${esc(vs.find(v => v.id === it.version)?.name ?? msg('setlist.version'))}</span>` : goneTag ? (s?.artist ? ' · ' : '') + goneTag : ''}${noteLine ? (s?.artist || it.version || gone ? ' · ' : '') + noteLine : ''}</span></span>
     <span class="lmeta"><span class="ktr" data-tip="${esc(msg('setlist.stepHint'))}"><button type="button" data-a="dn" aria-label="${msg('setlist.stepDown')}: ${esc(s?.title || msg('setlist.song'))}">−½</button><button type="button" data-a="up" aria-label="${msg('setlist.stepUp')}: ${esc(s?.title || msg('setlist.song'))}">+½</button></span><button type="button" class="key slotKey" data-a="keyopen" aria-controls="lEd${i}" data-tip="${esc(msg('setlist.keyHint'))}">${keyFor(it) || '<span class="small">–</span>'}${it.capo ? ` <span class="small">capo ${it.capo}</span>` : ''}</button>${tempoButton(it)}<span class="dur" data-tip="${esc(msg('setlist.duration'))}">${sec ? clock(sec) : '–:–'}</span></span>${toggle}
     <div class="led" id="lEd${i}"${open ? '' : ' hidden'}>

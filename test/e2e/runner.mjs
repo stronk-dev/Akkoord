@@ -290,6 +290,8 @@ const JOBS = {
   // Everything tappable looks tappable at a desk (S45): cursor, hover, focus and the menu marker, every page.
   affordance:     { est: 700, timeout: 2400, env: () => ({ TZ: 'Europe/Amsterdam' }), server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
   targets:        { est: 60,  server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
+  // A finger drag on a list scrolls it and never selects its row (M72); Opnames rows line up on a tablet.
+  tabletscroll:   { est: 120, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
   // What each tier's pages ask in the background (no ffmpeg: recordings without server waveform levels).
   achtergrond:    { est: 240, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
   thuis:          { est: 60,  setup: c => [c.newBand('Thuisband'), c.direct(1), c.direct(1), c.newBand('Buurband')] },

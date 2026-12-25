@@ -318,7 +318,7 @@ const CSS = `
 .vc .vc-100{position:absolute;left:calc(8px + (100% - 16px) * .5);top:50%;width:2px;height:12px;margin:-6px 0 0 -1px;border-radius:1px;background:var(--mut);opacity:.55;pointer-events:none}
 .vc.vc-boost .vc-r{accent-color:#d9822b}
 .vc .vc-o{position:absolute;left:50%;bottom:calc(100% + 4px);transform:translateX(-50%);background:var(--ink);color:var(--bg);font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;padding:2px 7px;border-radius:6px;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .12s;z-index:2}
-.vc .vc-s:hover .vc-o,.vc .vc-r:focus-visible~.vc-o,.vc .vc-r:active~.vc-o{opacity:1}
+.vc .vc-r:focus-visible~.vc-o,.vc .vc-r:active~.vc-o{opacity:1}@media not all and (hover:none) and (pointer:coarse){.vc .vc-s:hover .vc-o{opacity:1}}
 .vc-pop .vc-s{display:none}
 @media (max-width:700px){.vc-auto .vc-s{display:none}}
 #lvPop{position:fixed;z-index:90;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.22);padding:8px 10px}
