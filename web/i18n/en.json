@@ -3874,6 +3874,7 @@
   "agenda.clashWith": "clashes with {bands}",
   "agenda.elsewhere": "elsewhere: {fx}",
   "agenda.thisWeek": "Back to this week",
+  "agenda.weekThis": "This week",
   "agenda.week": "Week",
   "agenda.prevWeek": "Previous week",
   "agenda.nextWeek": "Next week",

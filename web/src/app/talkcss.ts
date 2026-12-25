@@ -162,7 +162,7 @@ dialog.dlg.rTool[open]{display:flex;flex-direction:column}
 .tkback{justify-self:start}.tknsb{color:inherit;text-decoration:none}.tknsb:hover{text-decoration:underline}.tkkind{display:flex;gap:4px;align-items:center}.tkh{display:flex;gap:6px;align-items:center;margin:0}
 .tkren input{flex:1;min-height:32px}
 .tkform{display:grid;gap:8px}.tkform label{display:grid;gap:3px;font-size:13px}.tkform input,.tkform select{min-height:34px}
-.tkform textarea,.tkf textarea,.tkedit textarea{width:100%;border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:6px 10px;resize:vertical}
+.tkform textarea,.tkf textarea,.tkedit textarea{width:100%;border:1px solid var(--field);border-radius:9px;background:var(--bg);padding:6px 10px;resize:vertical}
 .tkarchnote{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:0;background:var(--card)}
 /* Waarover? (E70): the thing first, the whole band last and quiet. */
 .tkabout h3{margin:0}.tkabout>p{margin:0}
@@ -182,7 +182,7 @@ dialog.dlg.rTool[open]{display:flex;flex-direction:column}
 .kzrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .kzrow .kzvote{flex:1 1 260px}
 .kzlisten{min-height:40px}.kzthen{flex:none}
-.kzdlg textarea{width:100%;font-size:16px;font-weight:400;color:var(--ink);border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:6px 10px;resize:vertical}
+.kzdlg textarea{width:100%;font-size:16px;font-weight:400;color:var(--ink);border:1px solid var(--field);border-radius:9px;background:var(--bg);padding:6px 10px;resize:vertical}
 @media(max-width:700px){.kzbox{padding:6px 8px 0}.kzlisten{flex:1 1 100%;min-height:44px}.kzthen{flex:1 1 100%}}
 .tkdone summary{cursor:pointer;font-size:13px;color:var(--mut);margin:6px 0}
 .tkarch{list-style:none;margin:0;padding:0;display:grid;gap:4px}.tkarch li{display:flex;gap:8px;align-items:center}.tkarch a{color:var(--sup)}

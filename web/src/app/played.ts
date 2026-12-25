@@ -557,7 +557,7 @@ const CSS = `
 .rrActions{display:flex;gap:8px;flex-wrap:wrap}
 .rrActions button{flex:1 1 auto;min-height:44px}
 
-.pform{display:grid;gap:8px}.pform textarea{border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:6px 10px;resize:vertical}
+.pform{display:grid;gap:8px}.pform textarea{border:1px solid var(--field);border-radius:9px;background:var(--bg);padding:6px 10px;resize:vertical}
 .pform h3{margin:0}.pform input[name=place]{flex:1}
 .pfev{margin:0;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}.pfev .ic{width:16px;height:16px;color:var(--acc)}.pfev .small{flex-basis:100%}
 .pfsrc{margin:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border-radius:10px;background:var(--bg);border:1px solid var(--line)}
@@ -572,7 +572,7 @@ const CSS = `
 #pfDetail header h2{flex:1;min-width:0;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #pfDetail header button{width:44px;height:44px}
 #pfDetail form{overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere}
-#pfDetail :is(select,textarea){width:100%;min-width:0;font:inherit;font-weight:400;font-size:16px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px}
+#pfDetail :is(select,textarea){width:100%;min-width:0;font:inherit;font-weight:400;font-size:16px;color:var(--ink);background:var(--card);border:1px solid var(--field);border-radius:8px;padding:10px}
 #pfDetail button,#pfDetail select{min-height:44px}
 .pfitems li{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:3px 6px;border:1px solid var(--line);border-radius:9px;background:var(--card);min-height:40px}
 .pfitems button{min-height:32px;padding:0 6px;flex:none}

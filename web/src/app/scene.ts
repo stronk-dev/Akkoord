@@ -388,7 +388,7 @@ async function showAgenda(main: HTMLElement) {
       <div class="scOptions">
       <nav class="jlinks" id="scLinks"><a href="/ik/agenda">${uiText('agenda.mine')}</a>${musician() ? `<a href="/scene/spelen/wil-spelen/nieuw">${uiText('uiScene.wilSpelenPlaatsen')}</a>` : ''}<a href="/uitagenda" target="_blank" rel="noopener">${uiText('uiScene.openbareUitagenda')}</a></nav>
       <div id="scPeriods" role="group" aria-label="${uiAttribute('firstcard.when')}">
-        <button data-period="tonight">${uiText('uiScene.vanavond')}</button><button data-period="week">${uiText('agenda.thisWeek')}</button><button data-period="series">${uiText('uiScene.vasteAvonden')}</button>
+        <button data-period="tonight">${uiText('uiScene.vanavond')}</button><button data-period="week">${uiText('agenda.weekThis')}</button><button data-period="series">${uiText('uiScene.vasteAvonden')}</button>
       </div>
       <nav class="scfind" aria-label="${uiAttribute('uiScene.oproepen')}">${musician() ? `<a class="btn sm" href="/scene/spelen/support">${icon('users')} ${uiText('uiScene.gezochtVoorEenAvond')}</a><a class="btn sm" href="/scene/spelen/wil-spelen">${icon('note')} ${uiText('uiScene.wilSpelen')}</a>` : ''}<a class="btn sm" id="scOrganize" href="/scene/spelen?organiseren=1">${icon('plus')} ${uiText('uiScene.eenAvondOrganiseren')}</a><a class="btn sm" id="scVaste" href="/scene/spelen?vaste-avond=1">${icon('repeat')} ${uiText('uiScene.vasteAvondTitel')}</a></nav>
       <div class="scfilter" role="group" aria-label="${uiAttribute('uiOpnames.filters')}">

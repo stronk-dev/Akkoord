@@ -60,7 +60,7 @@ const CSS = `
 .cvextra{gap:6px}
 .cvedit{display:grid;gap:6px}
 .cvedit textarea,.cvf textarea{width:100%;border:0;background:none;padding:8px 10px;resize:none;line-height:1.45;min-height:40px;max-height:40vh;outline:none;display:block}
-.cvedit textarea{border:1px solid var(--line);border-radius:9px;background:var(--bg)}
+.cvedit textarea{border:1px solid var(--field);border-radius:9px;background:var(--bg)}
 .cvdock{position:sticky;bottom:0;z-index:3;background:var(--bg);padding:4px 0 8px}
 .cvjump{position:absolute;right:12px;top:-44px;min-height:34px;border-radius:17px;box-shadow:0 4px 14px rgba(0,0,0,.25);display:inline-flex;align-items:center;gap:6px;background:var(--sup);border-color:var(--sup);color:#fff;font-size:13px}
 .cvjump .ic{width:16px;height:16px}

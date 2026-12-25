@@ -283,7 +283,7 @@ export const RECSONGS_CSS = `
 /* The song's state as words with a small dot in its colour: never a filled pill (the shared .st-* colours paint backgrounds). */
 .rs-st{display:inline-flex;align-items:center;gap:4px;font-size:11px;border:1px solid var(--line);border-radius:20px;padding:0 7px;color:var(--mut);background:none!important}
 .rs-st::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--mut)}
-.rs-st.st-suggestie::before{background:#d9a400}.rs-st.st-oefenen::before{background:var(--sup)}.rs-st.st-klaar::before{background:var(--ok)}
+.rs-st.st-suggestie::before{background:var(--maybe)}.rs-st.st-oefenen::before{background:var(--sup)}.rs-st.st-klaar::before{background:var(--ok)}
 .rs-new{width:8px;height:8px;border-radius:50%;background:var(--acc);display:inline-block}
 .rs-preview .rs-sec{margin:0 2px;padding:2px 6px;border:0;border-radius:0;background:transparent}
 .rs-preview .rs-lnote,.rs-preview .rs-sec h3{display:none}
