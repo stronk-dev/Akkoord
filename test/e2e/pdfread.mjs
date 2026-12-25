@@ -24,6 +24,16 @@ const dark = (p, on) => p.send('Emulation.setEmulatedMedia', { features: [{ name
 const inked = `const c=[...document.querySelectorAll('#stage .ak-pdf')].find(e=>!e.hidden)?.querySelector('canvas');if(!c||!c.width)return 0;
   const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0;for(let i=0;i<d.length;i+=16)if(d[i]<128)n++;return n`;
 const shownPage = `return [...document.querySelectorAll('#stage>.ak-page')].findIndex(e=>!e.hidden)`;
+const status = (p, txt) => p.until(`return samenGroup.textContent.includes(${JSON.stringify(txt)}) && !samen.hidden && (samen.textContent.includes(${JSON.stringify(txt)})||(!samenResume.hidden&&samenResume.textContent.includes(${JSON.stringify(txt)})))`);
+// The Samen control on Podium (as followset.mjs): Samen leiden starts at once; the rest is a menu row.
+async function samen(p, name) {
+  await p.until("return !samen.hidden && samen.textContent!=='Offline' && samen.textContent!=='Verbinden…'");
+  if (await p.ev("return !stage.hidden&&stageMore.offsetWidth&&!samen.offsetWidth&&stageTools.contains(samen)")) await p.click('#stageMore');
+  if (name === 'Samen starten' && await p.ev("return samen.dataset.mode==='start'")) { await p.click('#samen'); return }
+  await p.click('#samen');
+  const ok = await p.until(`const b=[...document.querySelectorAll('.ctx button')].find(x=>x.querySelector('.mi-l')?.firstChild?.textContent===${JSON.stringify(name)});b?.click();return !!b`);
+  if (!ok) throw Error(name + ' unavailable: ' + await p.text('#samen'));
+}
 
 try {
   const A = await page(BASE), B = await page(BASE);
@@ -54,6 +64,14 @@ try {
   if (SHOTS) await A.shot(`${SHOTS}/pdfread-menu-1440.png`);
   await A.ev(`[...document.querySelectorAll('.ctx [role=menuitem]')].find(b=>b.textContent.includes('Lezen op het Podium')).click()`);
   check(await A.until(`return document.querySelector('#sFiles .pdf-mine')?.textContent==='Podium'`), 'the chip says Podium after one tap');
+  if (SHOTS) {
+    await A.size(390, 844); await sleep(300);
+    await A.click('#sFiles [data-file]'); await sleep(300);
+    await A.shot(`${SHOTS}/pdfread-menu-390.png`);
+    await dark(A, true); await sleep(200); await A.shot(`${SHOTS}/pdfread-menu-390-dark.png`); await dark(A, false);
+    await A.ev("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))"); await sleep(200);
+    await A.size(1440, 900); await sleep(200);
+  }
   const mine = (await call(A, 'GET', '/api/readings')).j;
   check(mine.length === 1 && mine[0].song === s1 && mine[0].file === files[0].id, 'Anna reads the song as the PDF', mine);
   check((await call(B, 'GET', '/api/readings')).j.length === 0, 'Bram still reads the band\'s text');
@@ -106,6 +124,34 @@ try {
   await B.click('#lMain [data-a=playall]');
   check(await B.until("return !stage.hidden&&!!document.querySelector('#stage .ak-head')&&!document.querySelector('#stage .ak-pdf')&&document.getElementById('stageRead').hidden"), 'Bram\'s Podium shows the band\'s text, no PDF and no switch');
   await B.click('#stageX');
+  await B.until("return stage.hidden");
+
+  // ---------- Samen: the song follows the leader, the pages stay the reader's own ----------
+  check((await call(B, 'PUT', `/api/songs/${s1}/reading`, { file: files[0].id })).status === 204, 'Bram picks the PDF too');
+  for (const p of [A, B]) {
+    await p.ev("localStorage.removeItem('akkoord.stage.auto')");
+    await p.go('/setlijsten/' + set);
+    await p.until("return !!document.querySelector('#lMain [data-a=playall]')");
+    await p.click('#lMain [data-a=playall]');
+    await p.until("return !stage.hidden&&document.querySelectorAll('#stage .ak-pdf').length===2", 10000);
+  }
+  await A.size(1440, 900); await B.size(390, 844);
+  await samen(A, 'Samen starten');
+  check(await status(B, 'Anna leidt'), 'Samen: Bram is invited');
+  await samen(B, 'Stil volgen');
+  check(await B.until("return samen.dataset.mode==='follow'&&stageQ.textContent.startsWith('1/')&&document.querySelectorAll('#stage .ak-pdf').length===2", 8000), 'Samen: Bram follows on his PDF of the first song',
+    await B.ev("return [samen.dataset.mode,stageQ.textContent]"));
+  await key(B, 'ArrowRight');
+  check(await B.until(`return (${shownPage.replace('return ', '')})===1&&samen.dataset.mode==='follow'`), 'Samen: Bram turns his own PDF page and still follows');
+  await key(A, 'ArrowRight');
+  check(await A.until(`return (${shownPage.replace('return ', '')})===1`), 'Samen: Anna turns her own PDF page');
+  await sleep(1500);
+  check(await B.ev(`return (${shownPage.replace('return ', '')})===1&&stageQ.textContent.startsWith('1/')`), 'Samen: the leader\'s PDF page is not sent to Bram');
+  await key(A, 'ArrowRight');
+  check(await B.until("return stageQ.textContent.startsWith('2/')&&!!document.querySelector('#stage .ak-head')", 8000), 'Samen: the next song reaches Bram as the band\'s text',
+    await B.ev("return [samen.dataset.mode,stageQ.textContent]"));
+  await samen(A, 'Stoppen');
+  for (const p of [A, B]) { await p.click('#stageX'); await p.until("return stage.hidden") }
 
   // ---------- Vervangen keeps the choice ----------
   const rep = await A.ev(`const bytes=Uint8Array.from(atob(${JSON.stringify(PDF)}),c=>c.charCodeAt(0));const r=await fetch('/api/songs/${s1}/files/${files[0].id}?name=hoornpartij-v2.pdf',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/pdf'},body:bytes});return r.json()`);

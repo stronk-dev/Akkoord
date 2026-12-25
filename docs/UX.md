@@ -4232,9 +4232,17 @@ For bands that play out. The set, clock and page controls work locally. Live fol
   song, defaults to Overslaan, names the song) or *Overgeslagen*, each with
   Importeren/Overslaan and a Voorbeeld of the converted text; then one
   button imports them all, each as its first revision. A PDF becomes a new
-  song (status Uitzoeken) with the PDF attached; on the song a chip opens
-  **Overtypen**: the PDF in a frame beside an editor, Bewaren writes into
-  the song (a new revision). Attachments: PDF only, 25 MB, 8 per song.
+  song (status Uitzoeken) with the PDF attached. On the song (and in
+  Bronnen, which also has **PDF toevoegen**) a chip per PDF opens its menu:
+  **Lezen op het Podium** (M29: the member's own choice, the chip then says
+  *Podium*), *PDF apart openen*, **Overtypen** (the PDF in a frame beside an
+  editor, Bewaren writes into the song as a new revision), *Vervangen…* and
+  *Verwijderen*. On Podium and in the set a song read as PDF shows its pages,
+  fitted to the screen and tinted by the stage light; the pedal and swipe turn
+  them and go on to the next song after the last page; Samen follows the song,
+  never the page. *Dit liedje* offers **Bandtekst lezen** / **PDF lezen** for
+  this screen; transpose, Letters and the layout switch are hidden on a PDF.
+  Attachments: PDF only, 25 MB, 8 per song.
 - **Draaiboek** (planner, an Optreden): load-in, soundcheck, doors, set
   start, curfew, contact + phone, address, parking, catering, notes. The
   event card shows the times; *Draaiboek* opens the day sheet with the

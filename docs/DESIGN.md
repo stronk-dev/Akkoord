@@ -4980,6 +4980,34 @@ UX in docs/UX.md §4k.
   song, must start with `%PDF-`), served inline with `frame-ancestors
   'self'`. Band-only (not in the aanhang allowlist). Not counted in the
   storage plan yet; Litestream backs them up with the database.
+  `rev` counts replacements: `PUT /api/songs/{id}/files/{fid}` (*Vervangen*)
+  keeps the id with new bytes, so a reading view and the own pen (M30) stay
+  attached. The file is served without `Last-Modified` and with
+  `X-Akkoord-Rev`.
+- `song_readings` (migration 0276, M29): a member's choice to read a song as
+  one of its PDFs on Podium and in the set (`GET /api/readings`,
+  `PUT /api/songs/{id}/reading {file}`, 0 back to the text). Personal like
+  `song_views`: fence-free, kept by a member merge, in the personal export
+  (`pdf_leesweergave`, the file name only), removed at account deletion,
+  cascades with the attachment, never part of a band move. The song text stays
+  the source for scat, transpose, Samen and everyone else.
+- **PDF reading view, rendering.** Akkoord draws PDF pages itself, in the
+  browser, with its own reader (`web/src/pdf/`, TypeScript, no dependency) on
+  a canvas per page. Native `<embed>` has no inline viewer on Android Chrome,
+  shows only the first page on iOS and keeps keys (the pedal) inside the
+  plugin; server ffmpeg has no PDF decoder; pdf.js would be an npm
+  dependency. The reader covers xref tables and streams, object streams,
+  repair of damaged files, standard encryption with an empty user password
+  (RC4, AES-128, AES-256), Flate, LZW, ASCII85, ASCIIHex, RunLength and CCITT
+  G3/G4 (JPEG goes to the browser), embedded TrueType, CFF and Type 1 fonts
+  drawn from their outlines, Type 3 fonts, the standard faces with a system
+  face, paths, clipping, gradients, images with masks, forms, optional content
+  and annotation appearances. What it cannot draw (JBIG2, JPEG 2000 outside
+  Safari, soft masks, tiling patterns, a missing non-text font) is a gap: the
+  page says *Deze pagina mist iets* with *PDF apart openen* (the browser's
+  viewer). Podium draws the shown page and its neighbours only. The offline
+  plan keeps the reading-view PDFs of the kept songs (`offlineplan.keptPdfs`);
+  the service worker allows `/api/readings` and `/api/songs/{id}/files/{fid}`.
 - `stage_plots` (migration 0159): one per band plus edited gig copies.
   `GET /api/stageplot?event=ID` inherits the band plan with the date's
   players. The first edit checks `band_rev`. Further edits check the copy's

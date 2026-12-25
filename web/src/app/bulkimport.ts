@@ -404,7 +404,6 @@ addEventListener('akkoord-readings', () => { if (shown) void showSongFiles(shown
 function fileMenu(song: number, f: FileInfo, at: HTMLElement) {
   const on = readingOf(song)?.file === f.id;
   openMenu([
-    { label: f.name },
     { label: uiText('pdfRead.read'), lead: icon('eye'), on, hint: uiText('pdfRead.readHint'), run: async () => {
       const ok = await setReading(song, on ? 0 : f.id, f);
       toast(uiText(ok ? (on ? 'pdfRead.off' : 'pdfRead.on') : 'pdfRead.failed'), 4000, ok ? 'nod' : 'shake');

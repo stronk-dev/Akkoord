@@ -5241,6 +5241,9 @@ async function stageOpen(source?:{id:number;rev:number}, remote=false) {
   if(replacing){autoStop();inkStop();viewSemis=0}
   $('stage').scrollTop=0;
   stagePage = 0; autoP = 0; drawAuto(); $('stage').hidden = false; $('stageNav').hidden = false; stageRender();
+  // Another device of mine may have changed a reading view (M29): read the list again, redraw if it moved.
+  { const id = stageSongId(), was = pdfFor(id)?.file + ':' + pdfFor(id)?.rev;
+    void loadReadings(true).then(() => { if (!$('stage').hidden && id === stageSongId() && pdfFor(id)?.file + ':' + pdfFor(id)?.rev !== was) stageRender() }) }
   const e=curEntry();
   const solo=queue ? undefined : e?.kind==='song' && e.id ? {id:e.id,version:e.version} : sheetSelection();
   stageView(stageReader(source,solo));
