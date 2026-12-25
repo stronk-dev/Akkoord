@@ -382,8 +382,9 @@ func (s *server) putPleinPrefs(w http.ResponseWriter, r *http.Request) {
 }
 
 // pleinDigest: "deze week in je pleinen" for Scene → Pleinen, read on
-// request (also while the weekly tick is off); weekly says whether the same
-// summary is in the person's weekly overview (Ik → Instellingen).
+// request (also while the weekly tick is off). weekly says where the person's
+// weekly overview carries it (Ik → Instellingen): "app" (the week in Ik with
+// these lines), "mail" (a count-free line on Monday), or "" (not ticked).
 func (s *server) pleinDigest(w http.ResponseWriter, r *http.Request) {
 	m := member(r)
 	d, err := s.st.Digest(r.Context(), m, s.now())
@@ -391,7 +392,19 @@ func (s *server) pleinDigest(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"weekly": s.st.PleinPrefsOf(r.Context(), m.Account).Digest, "pleinen": d})
+	p, err := s.st.NotificationPrefs(r.Context(), m.Account)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	weekly := ""
+	if p.Digest {
+		weekly = "app"
+		if p.Email && !p.Legacy {
+			weekly = "mail"
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"weekly": weekly, "pleinen": d})
 }
 
 // ---------- takes in the hub ----------

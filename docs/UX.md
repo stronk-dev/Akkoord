@@ -7347,8 +7347,9 @@ and the relevant group.
   others wrote this week (or *Het is stil in je pleinen.*); unfolded, per
   plein the three topics that moved, newest first, each with who wrote last
   and the first line, linking to the topic, then one line saying it is also
-  in the weekoverzicht (→ `/ik#week`) or where to switch that on (→
-  Instellingen, *Rust en weekoverzicht*). A failed load says so with
+  in the weekoverzicht (→ `/ik#week`), that the weekoverzicht by e-mail
+  mentions it on Monday, or where to switch that on (→ Instellingen,
+  *Rust en weekoverzicht*). A failed load says so with
   *Opnieuw*; the list below stays usable. Then *Jouw pleinen* (the joined ones, newest activity
   first) and then the others by kind (Regio's, Genres, Instrumenten,
   Onderwerpen) as rows: how lively it is in words (*Vandaag actief*, *Deze week actief*,

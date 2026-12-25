@@ -44,7 +44,7 @@ func TestPleinDigestTopics(t *testing.T) {
 		Text  string
 	}
 	type dig struct {
-		Weekly  bool
+		Weekly  string
 		Pleinen []struct {
 			ID    int64
 			Title string
@@ -53,7 +53,7 @@ func TestPleinDigestTopics(t *testing.T) {
 	}
 	var d dig
 	want(t, a.do("GET", "/api/pleinen/digest", nil, &d), 200)
-	if d.Weekly || len(d.Pleinen) != 1 || d.Pleinen[0].Title != "Gitaar" {
+	if d.Weekly != "" || len(d.Pleinen) != 1 || d.Pleinen[0].Title != "Gitaar" {
 		t.Fatalf("summary while the weekly tick is off: %+v", d)
 	}
 	got := d.Pleinen[0].Lines
@@ -84,8 +84,8 @@ func TestPleinDigestTopics(t *testing.T) {
 	want(t, a.do("PUT", "/api/me/notifications", map[string]any{"quiet": true, "from": 23, "to": 9, "tz": 60, "weekly": true, "digest": true, "scene": false, "band": false}, nil), 200)
 	d = dig{}
 	want(t, a.do("GET", "/api/pleinen/digest", nil, &d), 200)
-	if !d.Weekly {
-		t.Fatal("weekly tick not reported")
+	if d.Weekly != "app" {
+		t.Fatal("weekly tick not reported", d.Weekly)
 	}
 	var week struct {
 		Pleinen []struct {

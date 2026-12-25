@@ -3955,6 +3955,7 @@
   "pleinWeek.quiet": "Your forums are quiet.",
   "pleinWeek.inPlein": "In the forum",
   "pleinWeek.inWeekly": "Also in your weekly summary",
+  "pleinWeek.inMail": "Your weekly summary by e-mail mentions it on Monday",
   "pleinWeek.notWeekly": "Every Monday in your weekly summary too?",
   "pleinWeek.switchOn": "Switch it on in Settings",
   "pleinWeek.failed": "Could not load the summary of your forums.",

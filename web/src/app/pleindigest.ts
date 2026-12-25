@@ -8,7 +8,7 @@ import { escText as esc, plainBody } from './convtext.ts';
 
 export interface DigestLine { topic?: number; title?: string; by: string; text: string }
 export interface DigestPlein { id: number; title: string; lines: DigestLine[] }
-export interface Digest { weekly: boolean; pleinen: DigestPlein[] }
+export interface Digest { weekly: '' | 'app' | 'mail'; pleinen: DigestPlein[] }
 
 /** One topic: its title (a link into the discussion), then who wrote last and the first line. */
 export function digestLine(l: DigestLine, plein: number): string {
@@ -26,13 +26,13 @@ export function digestGroups(ps: DigestPlein[], heading: 'h3' | 'h4'): string {
  *  unfolded the topics, then where else the summary lives. */
 export function weekBlock(d: Digest): string {
   const names = d.pleinen.map(p => p.title).join(', ');
-  const where = d.weekly
-    ? `<a href="/ik#week">${uiText('pleinWeek.inWeekly')}</a>`
+  const where = d.weekly === 'app' ? `<a href="/ik#week">${uiText('pleinWeek.inWeekly')}</a>`
+    : d.weekly === 'mail' ? `<a href="/ik/instellingen#plRustH">${uiText('pleinWeek.inMail')}</a>`
     : `${uiText('pleinWeek.notWeekly')} <a href="/ik/instellingen#plRustH">${uiText('pleinWeek.switchOn')}</a>`;
   return `<details id="plWeek" class="plweek" data-state="${d.pleinen.length ? 'news' : 'quiet'}">
     <summary><b>${uiText('pleinWeek.title')}</b> <span class="small">${d.pleinen.length ? esc(names) : uiText('pleinWeek.quiet')}</span></summary>
     ${digestGroups(d.pleinen, 'h4')}
-    <p class="small" data-weekly="${d.weekly ? 1 : 0}">${where}</p>
+    <p class="small" data-weekly="${d.weekly || 'off'}">${where}</p>
   </details>`;
 }
 

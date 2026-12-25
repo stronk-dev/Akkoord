@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { digestLine, digestGroups, weekBlock, weekFailed, type Digest } from './pleindigest.ts';
 
-const d: Digest = { weekly: false, pleinen: [
+const d: Digest = { weekly: '', pleinen: [
   { id: 3, title: 'Gitaar', lines: [
     { topic: 9, title: 'Versterker', by: 'Rik · De Bogen', text: '**Welke** amp?' },
     { by: 'Kees · Koperkapel', text: 'Welkom <allemaal>' },
@@ -32,13 +32,16 @@ test('the Pleinen block: folded, names the pleinen that moved, says where else i
   assert.doesNotMatch(html, /<details[^>]* open/);
   assert.match(html, /<summary><b>Deze week in je pleinen<\/b> <span class="small">Gitaar, Utrecht<\/span><\/summary>/);
   assert.match(html, /<a href="\/ik\/instellingen#plRustH">/, 'tick off: the line points to the one existing switch');
-  const on = weekBlock({ ...d, weekly: true });
+  const on = weekBlock({ ...d, weekly: 'app' });
   assert.match(on, /<a href="\/ik#week">Staat ook in je weekoverzicht<\/a>/);
   assert.doesNotMatch(on, /plRustH/);
+  const mail = weekBlock({ ...d, weekly: 'mail' });
+  assert.match(mail, /data-weekly="mail"><a href="\/ik\/instellingen#plRustH">Je weekoverzicht per e-mail meldt het op maandag<\/a>/, 'by mail the week in Ik is empty: no link there');
+  assert.doesNotMatch(mail, /\/ik#week/);
 });
 
 test('the quiet week and the failure are states of their own', () => {
-  const quiet = weekBlock({ weekly: false, pleinen: [] });
+  const quiet = weekBlock({ weekly: '', pleinen: [] });
   assert.match(quiet, /data-state="quiet"/);
   assert.match(quiet, /Het is stil in je pleinen/);
   assert.doesNotMatch(quiet, /<h4>/);

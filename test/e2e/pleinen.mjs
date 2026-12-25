@@ -176,7 +176,7 @@ try {
   if (SHOTS) { for (const [w, h] of [[390, 844], [1440, 900]]) { await S.size(w, h); await sleep(300); await S.ev(`document.querySelector('[data-row=pleinrust]').scrollIntoView({block:'center'})`); await S.shot(`${SHOTS}/u60-pleinrust-${w}.png`) } await S.size(1280, 900) }
   await S.go('/scene/pleinen');
   // M67: Deze week in je pleinen, on top of the Pleinen tab. Only her own posts so far: a quiet week, and the line says it is in her week too.
-  const quiet = await S.until(`const d=document.getElementById('plWeek');return d&&{state:d.dataset.state,open:d.open,text:d.querySelector('summary').textContent,weekly:!!d.querySelector('[data-weekly="1"] a[href="/ik#week"]'),before:!!d.closest('#plAll')&&!!document.getElementById('plJoined')&&!!(d.compareDocumentPosition(document.getElementById('plJoined'))&4)}`);
+  const quiet = await S.until(`const d=document.getElementById('plWeek');return d&&{state:d.dataset.state,open:d.open,text:d.querySelector('summary').textContent,weekly:!!d.querySelector('[data-weekly="app"] a[href="/ik#week"]'),before:!!d.closest('#plAll')&&!!document.getElementById('plJoined')&&!!(d.compareDocumentPosition(document.getElementById('plJoined'))&4)}`);
   check(quiet && quiet.state === 'quiet' && !quiet.open && /Deze week in je pleinen/.test(quiet.text) && /Het is stil in je pleinen/.test(quiet.text) && quiet.weekly && quiet.before, 'Pleinen: this week in my pleinen, folded above Jouw pleinen; quiet, and also in my week', quiet);
   await S.ev(`document.getElementById('plWeek').open=true`);
   await S.click('#plWeek [data-weekly] a');

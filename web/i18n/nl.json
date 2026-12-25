@@ -4074,6 +4074,7 @@
   "pleinWeek.quiet": "Het is stil in je pleinen.",
   "pleinWeek.inPlein": "In het plein",
   "pleinWeek.inWeekly": "Staat ook in je weekoverzicht",
+  "pleinWeek.inMail": "Je weekoverzicht per e-mail meldt het op maandag",
   "pleinWeek.notWeekly": "Ook elke maandag in je weekoverzicht?",
   "pleinWeek.switchOn": "Zet het aan in Instellingen",
   "pleinWeek.failed": "De samenvatting van je pleinen laden lukte niet.",
