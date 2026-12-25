@@ -176,8 +176,31 @@ export function readBulk(name: string, text: string): BulkSong {
  */
 export function readDocument(name: string, text: string, format: string): BulkSong {
   const base = name.replace(/^.*\//, '').replace(/\.[^.]+$/, '');
-  const s = readBulk(base + '.txt', withHead(text, isChordLine));
+  const s = readBulk(base + '.txt', headFields(withHead(text, isChordLine)));
   return { ...s, format };
+}
+
+const FIELD_NAMES = new Set(FIELDS.flatMap(f => f.names));
+/**
+ * Lines of known fields before the first section ("Toonsoort: G   Tempo: 96",
+ * one or several per line as a typed sheet has them) join the head, one per line.
+ */
+function headFields(text: string): string {
+  const lines = text.split('\n');
+  const head: string[] = [], rest: string[] = [];
+  let i = 0;
+  for (; i < lines.length && lines[i].trim(); i++) head.push(lines[i]);
+  for (; i < lines.length; i++) {
+    const l = lines[i];
+    if (/^\s*\[[^\]]+\]\s*$/.test(l)) { rest.push(...lines.slice(i)); break }
+    const parts = l.trim().split(/\s{2,}|\s*[|·]\s*/);
+    const pairs = parts.map(p => /^(\p{L}[\p{L} ]{0,20}?)\s*:\s*(\S.*)$/u.exec(p));
+    if (l.trim() && pairs.every(m => m && FIELD_NAMES.has(m[1].toLowerCase()))) head.push(...pairs.map(m => `${m![1]}: ${m![2]}`));
+    else rest.push(l);
+  }
+  if (!head.some(l => /:/.test(l))) return text;
+  while (rest.length && !rest[0].trim()) rest.shift();
+  return head.join('\n') + '\n\n' + rest.join('\n');
 }
 
 /** The song made for a PDF: its title from the file name, a section to type into. */

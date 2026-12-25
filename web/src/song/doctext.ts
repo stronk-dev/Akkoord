@@ -113,9 +113,10 @@ export function withHead(text: string, isChordLine: (l: string) => boolean): str
   const t = lines[i];
   if (!plain(t)) return text;
   const a = lines[i + 1], after = lines[i + 2];
-  const breakAfter = (l: string | undefined) => l === undefined || !l.trim() || /^\s*\[[^\]]+\]\s*$/.test(l) || isChordLine(l);
+  const meta = (l: string | undefined) => !!l && /^\s*\p{L}[\p{L} ]{0,20}:\s*\S/u.test(l); // "Toonsoort: G  Tempo: 96"
+  const breakAfter = (l: string | undefined) => l === undefined || !l.trim() || /^\s*\[[^\]]+\]\s*$/.test(l) || isChordLine(l) || meta(l);
   // The title must stand apart: a blank line, a section or chords after it (or after the artist).
-  if (plain(a) && a.trim().length <= 60 && breakAfter(after)) return `Title: ${t.trim()}\nArtist: ${a.trim()}\n\n${lines.slice(i + 2).join('\n').replace(/^\n+/, '')}`;
+  if (plain(a) && !meta(a) && a.trim().length <= 60 && breakAfter(after)) return `Title: ${t.trim()}\nArtist: ${a.trim()}\n\n${lines.slice(i + 2).join('\n').replace(/^\n+/, '')}`;
   if (breakAfter(a)) return `Title: ${t.trim()}\n\n${lines.slice(i + 1).join('\n').replace(/^\n+/, '')}`;
   return text;
 }

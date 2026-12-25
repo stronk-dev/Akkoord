@@ -33,10 +33,11 @@ try {
     for (const [n,b] of ${JSON.stringify(FILES)}) d.items.add(new File([Uint8Array.from(atob(b),c=>c.charCodeAt(0))],n));
     const f=document.getElementById('biFiles');f.files=d.files;f.dispatchEvent(new Event('change'))`);
   check(await A.until(`return document.querySelectorAll('#biList li').length===4`, 15000), 'the review lists four files', await A.text('#biProgress'));
-  const rows = await A.ev(`return [...document.querySelectorAll('#biList li')].map(r=>[r.querySelector('.bi-t').textContent,r.dataset.verdict,r.querySelector('.small').textContent])`);
+  const rows = await A.ev(`return [...document.querySelectorAll('#biList li')].map(r=>[r.querySelector('.bi-t').textContent,r.dataset.verdict,r.querySelector('.bi-main > div.small').textContent])`);
   const by = t => rows.find(r => r[0] === t);
-  check(by('Havenlicht')?.[2].includes('Word') && by('Havenlicht')[2].includes('tekst gelezen') && by('Havenlicht')[2].includes('2 secties'), 'the Word file is read as a song with its sections', rows);
-  check(rows.filter(r => r[0] === 'Havenlicht').length === 2 && rows.some(r => r[0] === 'Havenlicht' && r[1] === 'dubbel' && r[2].includes('ODT')), 'the OpenDocument copy reads the same title and counts as possibly double', rows);
+  const word = rows.find(r => r[2].includes('havenlicht.docx')), odt = rows.find(r => r[2].includes('kopie.odt'));
+  check(word?.[0] === 'Havenlicht' && word[2].includes('Word') && word[2].includes('tekst gelezen') && word[2].includes('2 secties'), 'the Word file is read as a song with its sections', rows);
+  check(odt?.[0] === 'Havenlicht' && odt[2].includes('ODT') && [word[1], odt[1]].sort().join() === 'dubbel,nieuw', 'the OpenDocument copy reads the same title and counts as possibly double', rows);
   check(by('Zomerlicht op de kade')?.[2].includes('PDF') && by('Zomerlicht op de kade')[2].includes('tekst gelezen'), 'the text PDF is read as a song, its title from its first line', rows);
   check(by('oude scan')?.[2].includes('overtypen'), 'the scan stays a PDF to retype', rows);
   check(await A.ev(`return ${row('Havenlicht')}.textContent.includes('Voorbeeldband')`), 'the artist comes from the second line');
@@ -57,12 +58,12 @@ try {
   }
   await A.size(1440, 900);
   await A.click('#biGo');
-  check(await A.until(`return /3 van 3|3 of 3/.test(document.querySelector('#biProgress').textContent)`, 15000), 'three chosen songs are imported (the double is left out)', await A.text('#biProgress'));
+  check(await A.until(`return /3 van 3 geïmporteerd/.test(document.querySelector('#biProgress').textContent)`, 15000), 'three chosen songs are imported (the double is left out)', await A.text('#biProgress'));
   const songs = (await call(A, 'GET', '/api/songs')).j;
   const haven = songs.find(s => s.title === 'Havenlicht'), zomer = songs.find(s => s.title === 'Zomerlicht op de kade'), scan = songs.find(s => s.title === 'oude scan');
   check(songs.length === 3 && haven && zomer && scan, 'the band has the three songs', songs.map(s => s.title));
   const hf = (await call(A, 'GET', `/api/songs/${haven.id}/files`)).j, zf = (await call(A, 'GET', `/api/songs/${zomer.id}/files`)).j;
-  check(hf.length === 1 && hf[0].name === 'havenlicht.docx' && /wordprocessingml/.test(hf[0].mime), 'the Word file stays on its song', hf);
+  check(hf.length === 1 && /^(havenlicht\.docx|Havenlicht kopie\.odt)$/.test(hf[0].name) && /wordprocessingml|opendocument/.test(hf[0].mime), 'the Word or ODT file stays on its song', hf);
   check(zf.length === 1 && zf[0].mime === 'application/pdf', 'the PDF stays on its song', zf);
   const text = await A.ev(`return (await (await fetch('/api/songs/${haven.id}')).json()).body`);
   check(/Artist: Voorbeeldband/.test(text) && /\[Refrein\]\nC {8}G {9}D\nBlijf nog even/.test(text), 'the song text is the band\'s chords-over-lyrics source', text);

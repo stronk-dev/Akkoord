@@ -3,9 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { openPdf, pageText } from '../pdf/pdf.ts';
 import { pdfText, pageLines, hasTextLayer } from './pdftext.ts';
-import { withHead } from './doctext.ts';
-import { isChordLine } from './chord.ts';
-import { readBulk } from './bulk.ts';
+import { readDocument } from './bulk.ts';
 
 const pdf = (f: string) => openPdf(new Uint8Array(readFileSync(new URL('../../../testdata/pdf/' + f, import.meta.url))));
 async function text(f: string) {
@@ -39,8 +37,11 @@ test('a scan has no text layer', async () => {
 });
 
 test('the text becomes a song with sections and chords', async () => {
-  const s = readBulk('blad.txt', withHead(await text('sheet.pdf'), isChordLine));
+  const s = readDocument('blad.pdf', await text('sheet.pdf'), 'PDF');
   assert.equal(s.title, 'Zomerlicht op de kade');
+  assert.equal(s.artist, '', 'a metadata line is no artist');
+  assert.equal(s.key, 'G', 'Toonsoort and Tempo on one line become the head');
+  assert.match(s.body, /^Title: Zomerlicht op de kade\nToonsoort: G\nTempo: 96\n\n\[Couplet 1\]/);
   assert.ok(s.sections.includes('Couplet 1') && s.sections.includes('Refrein'), String(s.sections));
   assert.match(s.body, /^G {11}C {8}D\nLampen gaan aan langs het water$/m);
 });
