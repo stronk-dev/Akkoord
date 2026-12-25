@@ -7,10 +7,12 @@ import (
 	"unicode/utf8"
 )
 
-// OwnSound is a keys player's own sound for a band cue in one song (W80,
-// DESIGN §4 "Part cues"): the band's word ("orgel") stays in the song text,
-// the patch on the player's own keyboard ("A12") is theirs alone, like
-// Bekijken and the private pen. Nobody else reads it.
+// OwnSound is a player's own sound for a band cue (W80, M68; DESIGN §4 "Part
+// cues"): the band's word ("orgel", "clean") stays in the song text, what the
+// player dials on their own instrument ("A12", "preset 3") is theirs alone,
+// like Bekijken and the private pen. Nobody else reads it. Song 0 is the
+// sound for that word in all the member's songs (own_sound_words); a song's
+// own value (own_sounds) overrides it there.
 type OwnSound struct {
 	Song  int64  `json:"song"`
 	Cue   string `json:"cue"`
@@ -33,6 +35,19 @@ func (s *Store) MyOwnSounds(ctx context.Context, workspaceID, memberID int64) ([
 	}
 	defer rows.Close()
 	out := []OwnSound{}
+	words, err := s.DB.QueryContext(ctx, `SELECT cue, patch FROM own_sound_words WHERE member_id = ? ORDER BY cue`, memberID)
+	if err != nil {
+		return nil, err
+	}
+	for words.Next() {
+		var o OwnSound
+		if err := words.Scan(&o.Cue, &o.Patch); err != nil {
+			words.Close()
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	words.Close()
 	for rows.Next() {
 		var o OwnSound
 		if err := rows.Scan(&o.Song, &o.Cue, &o.Patch); err != nil {
@@ -61,5 +76,32 @@ func (s *Store) SetMyOwnSound(ctx context.Context, workspaceID, memberID, songID
 	_, err := s.DB.ExecContext(ctx, `INSERT INTO own_sounds(member_id, song_id, cue, patch, updated_at) VALUES (?,?,?,?,?)
 		ON CONFLICT(member_id, song_id, cue) DO UPDATE SET patch = excluded.patch, updated_at = excluded.updated_at`,
 		memberID, songID, cue, patch, now())
+	return out, err
+}
+
+// SetMyWordSound stores the member's sound for a cue word in all their songs
+// of this band (M68); an empty patch removes it. song, when not 0, is the
+// band song it was set from: that song's own value goes, so the new sound
+// shows there too.
+func (s *Store) SetMyWordSound(ctx context.Context, workspaceID, memberID, songID int64, cue, patch string) (OwnSound, error) {
+	cue, patch = SoundKey(cue), strings.TrimSpace(patch)
+	if cue == "" || utf8.RuneCountInString(cue) > 40 || utf8.RuneCountInString(patch) > 40 {
+		return OwnSound{}, ErrBadSound
+	}
+	if songID != 0 {
+		if _, err := s.Song(ctx, workspaceID, songID); err != nil {
+			return OwnSound{}, err
+		}
+		if _, err := s.DB.ExecContext(ctx, `DELETE FROM own_sounds WHERE member_id = ? AND song_id = ? AND cue = ?`, memberID, songID, cue); err != nil {
+			return OwnSound{}, err
+		}
+	}
+	out := OwnSound{Cue: cue, Patch: patch}
+	if patch == "" {
+		_, err := s.DB.ExecContext(ctx, `DELETE FROM own_sound_words WHERE member_id = ? AND cue = ?`, memberID, cue)
+		return out, err
+	}
+	_, err := s.DB.ExecContext(ctx, `INSERT INTO own_sound_words(member_id, cue, patch, updated_at) VALUES (?,?,?,?)
+		ON CONFLICT(member_id, cue) DO UPDATE SET patch = excluded.patch, updated_at = excluded.updated_at`, memberID, cue, patch, now())
 	return out, err
 }

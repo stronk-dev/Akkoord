@@ -92,14 +92,15 @@ func partCue(note string) (cue, bool) {
 		family = instruments.FamilyOf(word)
 	}
 	switch family {
-	case "keys":
+	case "vocals":
+	case "":
+		return cue{}, false
+	default:
+		// A sound for a part (W80 keys; M68 every instrument): "> Toetsen: orgel", "> Gitaar: clean".
 		if text == "" || utf8.RuneCountInString(text) > 40 {
 			return cue{}, false
 		}
-		return cue{part: "keys", sound: text}, true
-	case "vocals":
-	default:
-		return cue{}, false
+		return cue{part: family, sound: text}, true
 	}
 	if text == "" {
 		return cue{part: "vocals", voices: []string{cueLabelVoice(word)}, names: []string{""}}, true
@@ -144,14 +145,15 @@ func noteText(l string) (string, bool) {
 	return strings.TrimSpace(m[2]), true
 }
 
-// isCueLine: a note line that is a part cue (never a lane label).
+// isCueLine: a note line that stands for a whole part (a voice or the keys)
+// and so is never a lane label. "> Gitaar: riff A" above a staff stays a lane.
 func isCueLine(l string) bool {
 	t, ok := noteText(l)
 	if !ok {
 		return false
 	}
-	_, ok = partCue(t)
-	return ok
+	c, ok := partCue(t)
+	return ok && (c.part == "vocals" || c.part == "keys")
 }
 
 // singers numbers singer names by first appearance in one song.
@@ -172,7 +174,7 @@ func (s singers) scatCue(note string) string {
 	if !ok {
 		return ""
 	}
-	if c.part == "keys" {
+	if c.part != "vocals" {
 		label, _, _ := strings.Cut(note, ":")
 		return "> " + strings.TrimSpace(label) + ": " + c.sound
 	}

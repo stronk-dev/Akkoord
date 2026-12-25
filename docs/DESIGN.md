@@ -225,8 +225,24 @@ tot de ochtend wacht
   `klanken`) and account deletion removes it. A member merge keeps the remaining
   member's own. When the band renames its word the old patch no longer shows
   (it follows the word, never a guess) and the player adds it again.
-- **Lanes.** A part cue is never a lane label: `> Toetsen: piano` directly above
-  an instrumental grid leaves the grid shared (TS `laneRanges`, Go `laneLabel`).
+- **One sound per word, every instrument (M68; band leader 25 Dec 2026, R2-14
+  "Per woord, elk instrument").** A short `>` cue for any instrument part is
+  its sound (`> Gitaar: clean`, `> Bas: zacht`, `> Drums: brushes`, at most 40
+  characters); it is the player of that part's (`meets`: a bassist owns
+  `> Bas:`, not `> Gitaar:`), from their Bezetting parts, else their
+  instrument. The own sound is kept once per word for all the member's songs
+  of the band (`own_sound_words`, migration 0276: member, word, patch), and a
+  song's own value (`own_sounds`) overrides it there; the existing per-song
+  sounds stayed as overrides. `GET /api/mysounds` lists the word's sounds with
+  `song: 0`; `PUT /api/songs/{id}/mysound` takes `all: true` for the word (and
+  drops that song's own value), else sets the song's. The dialog asks *Al je
+  liedjes* (the default) or *Alleen dit liedje*. Same privacy as above;
+  exported as `klanken_per_woord`. An entry phrase (`valt in`) and a cue above
+  a staff or grid stay what they were (a pencil note, a lane label).
+- **Lanes.** A vocal or keys cue is never a lane label: `> Toetsen: piano`
+  directly above an instrumental grid leaves the grid shared (TS `laneRanges`
+  via `laneCue`, Go `laneLabel`). Any other part's `>` label above notation
+  (`> Gitaar: riff A`) stays that part's lane, as before M68.
 - **Scat (rules 1 and 2; W85, band leader 24 Dec 2026).** A part cue is band
   text, not lyrics, and the scat sheet keeps it as written: a vocal cue in the
   fixed role words (`lead`, `2e stem`, `samen`) with a singer's name as typed

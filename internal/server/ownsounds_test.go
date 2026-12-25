@@ -55,3 +55,55 @@ func TestOwnSoundsArePersonal(t *testing.T) {
 		t.Fatalf("after clearing: %+v", mine)
 	}
 }
+
+// M68: one own sound per cue word for all of a member's songs, a song's own
+// value overriding it there; every instrument's word, not only the keys'.
+func TestOwnSoundPerWord(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws1, _ := st.CreateWorkspace(ctx, "One")
+	ws2, _ := st.CreateWorkspace(ctx, "Two")
+	noor := joined(t, ts, st, ws1, "Noor")
+	bandmate := joined(t, ts, st, ws1, "Bas")
+	x := joined(t, ts, st, ws2, "X")
+	var a, b songDoc
+	noor.do("POST", "/api/songs", map[string]string{"body": "Title: A\n[Refrein]\n> Toetsen: Orgel\nla\n"}, &a)
+	noor.do("POST", "/api/songs", map[string]string{"body": "Title: B\n[Refrein]\n> Gitaar: clean\n> Toetsen: orgel\nla\n"}, &b)
+	type sound struct {
+		Song       int64
+		Cue, Patch string
+	}
+	list := func(c *client) (out []sound) { c.do("GET", "/api/mysounds", nil, &out); return }
+	// A per-song value first, then the word for all songs from that same song: the song's own value goes.
+	noor.do("PUT", "/api/songs/"+itoa(a.ID)+"/mysound", map[string]any{"cue": "orgel", "patch": "B7"}, nil)
+	var got sound
+	if code := noor.do("PUT", "/api/songs/"+itoa(a.ID)+"/mysound", map[string]any{"cue": "Orgel", "patch": "A12 Hammond", "all": true}, &got); code != 200 || got.Song != 0 || got.Cue != "orgel" {
+		t.Fatalf("all = %d %+v", code, got)
+	}
+	if l := list(noor); len(l) != 1 || l[0].Song != 0 || l[0].Patch != "A12 Hammond" {
+		t.Fatalf("after all: %+v", l)
+	}
+	// Song B overrides it for itself only; the guitar word is kept too.
+	noor.do("PUT", "/api/songs/"+itoa(b.ID)+"/mysound", map[string]any{"cue": "orgel", "patch": "C3"}, nil)
+	noor.do("PUT", "/api/songs/"+itoa(b.ID)+"/mysound", map[string]any{"cue": "clean", "patch": "preset 3", "all": true}, nil)
+	l := list(noor)
+	if len(l) != 3 || l[0].Song != 0 || l[1].Song != 0 || l[2].Song != b.ID || l[2].Patch != "C3" {
+		t.Fatalf("override: %+v", l)
+	}
+	if len(list(bandmate)) != 0 || len(list(x)) != 0 {
+		t.Fatal("someone else reads Noor's sounds")
+	}
+	if code := x.do("PUT", "/api/songs/"+itoa(a.ID)+"/mysound", map[string]any{"cue": "orgel", "patch": "Z", "all": true}, nil); code != 404 {
+		t.Fatalf("another band's song = %d", code)
+	}
+	// An empty patch for all removes the word's sound; the song's own stays.
+	noor.do("PUT", "/api/songs/"+itoa(a.ID)+"/mysound", map[string]any{"cue": "orgel", "patch": "", "all": true}, nil)
+	if l := list(noor); len(l) != 2 || l[1].Song != b.ID {
+		t.Fatalf("after clearing the word: %+v", l)
+	}
+	var n int
+	st.DB.QueryRow(`SELECT count(*) FROM revisions WHERE body LIKE '%preset 3%' OR body LIKE '%Hammond%'`).Scan(&n)
+	if n != 0 {
+		t.Fatal("a sound reached a song")
+	}
+}

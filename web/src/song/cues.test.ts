@@ -160,3 +160,23 @@ test('the Aanwijzing picker writes words the parser reads in every language', ()
     assert.equal(partCue(m['cues.wordKeys'] + ': orgel')?.part, 'keys', lang);
   }
 });
+
+// M68: a sound cue for every instrument, and whose it is.
+import { cueForMe } from './cues.ts';
+test('a sound cue for any instrument; it is the player of that part\'s, not the family\'s', () => {
+  const bas = partCue('Bas: clean')!, git = partCue('Gitaar: crunch')!;
+  assert.equal(bas.sound, 'clean');
+  assert.ok(cueForMe(bas, ['Bas']) && cueForMe(bas, ['basgitaar']) && !cueForMe(bas, ['Gitaar']));
+  assert.ok(cueForMe(git, ['guitar']) && !cueForMe(git, ['Bas']) && !cueForMe(git, []));
+  assert.ok(cueForMe(partCue('Toetsen: orgel')!, ['piano']));
+  assert.ok(!cueForMe(partCue('Zang: lead')!, ['Zang']));
+});
+
+test('"> Gitaar: riff A" above a staff stays the guitar lane; without notation it is the guitar\'s sound', () => {
+  const s = parseSong('[A]\n> Gitaar: crunch\nla la\nGitaar: riff A\ne|--0--3--|\nB|--------|\n\n', ['Gitaar']);
+  assert.equal(s.sections[0].lanes?.length, 1);
+  assert.equal(s.sections[0].lanes?.[0].part, 'Gitaar');
+  assert.deepEqual(s.sections[0].lines[0], { kind: 'note', text: 'Gitaar: crunch' });
+  const t = parseSong('[A]\n> Gitaar: riff A\ne|--0--3--|\nB|--------|\n\n', ['Gitaar']);
+  assert.equal(t.sections[0].lanes?.length, 1, 'a > label above a staff is still the lane');
+});

@@ -203,6 +203,9 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	// My own keys sounds per band cue (ownsounds.go, W80): only ever mine.
 	q("own_sounds", `SELECT w.name AS band, s.title, s.artist, o.cue AS bandwoord, o.patch AS klank, o.updated_at FROM own_sounds o JOIN members m ON m.id = o.member_id AND m.account_id = ?
 		JOIN songs s ON s.id = o.song_id AND s.deleted_at IS NULL JOIN workspaces w ON w.id = s.workspace_id ORDER BY w.name, s.title COLLATE NOCASE, o.cue`, acct)
+	// My own sound per cue word for all songs of a band (ownsounds.go, M68): only ever mine.
+	q("own_sound_words", `SELECT w.name AS band, o.cue AS bandwoord, o.patch AS klank, o.updated_at FROM own_sound_words o JOIN members m ON m.id = o.member_id AND m.account_id = ?
+		JOIN workspaces w ON w.id = m.workspace_id ORDER BY w.name, o.cue`, acct)
 	// What memberships that ended handed me (ownnotes.go): per band, as it was then.
 	q("own_notes_left", `SELECT band, left_at, json(notes) AS notes FROM own_notes_left WHERE account_id = ? ORDER BY left_at, id`, acct)
 	q("margin_notes", `SELECT w.name AS band, s.title, s.artist, n.text, n.rev_id AS revisie, n.from_row AS van_regel, n.to_row AS tot_regel, n.whole AS hele_sectie, n.updated_at
@@ -652,6 +655,7 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, o De
 			`DELETE FROM ink_private WHERE member_id IN ` + mine,
 			`DELETE FROM margin_notes WHERE member_id IN ` + mine,
 			`DELETE FROM own_sounds WHERE member_id IN ` + mine,
+			`DELETE FROM own_sound_words WHERE member_id IN ` + mine,
 			`DELETE FROM own_notes_left WHERE account_id = ?`,
 			`UPDATE departures SET takeaway = json_remove(takeaway, '$.eigen_inkt', '$.kanttekeningen') WHERE member_id IN ` + mine + ` AND json_valid(takeaway)`,
 		} {

@@ -9,7 +9,7 @@ import { ROWS, noteRows, roomy, kantRows, KANT_SIZE, contentWidth, pageLeft, isF
 import { stageHeader, stageNoteRows, type StageFrame, type Flow, type Slice } from './stage.ts';
 import { showChord, PLAIN, type Notation } from './display.ts';
 import { staffGroups, staffRowHtml, STAFF_CSS, type StaffGroup } from './staff.ts';
-import { partCue, sings, soundKey, type Voice } from './cues.ts';
+import { cueForMe, partCue, sings, soundKey, type Voice } from './cues.ts';
 
 /**
  * Part cues on this reader's sheet (W79, W80): the voices they sing (their own
@@ -17,7 +17,7 @@ import { partCue, sings, soundKey, type Voice } from './cues.ts';
  * (personal, never in the song), and whether a keys player may add one here
  * (a band song on screen). Words come from the app's language.
  */
-export interface CueView { voices?: ReadonlySet<Voice>; keys?: boolean; sounds?: Readonly<Record<string, string>>; edit?: boolean; words?: { own: string; add: string } }
+export interface CueView { voices?: ReadonlySet<Voice>; /** the parts and instrument I play: whose sound cues are mine (M68) */ plays?: readonly string[]; sounds?: Readonly<Record<string, string>>; edit?: boolean; words?: { own: string; add: string } }
 const NONE: ReadonlySet<Voice> = new Set();
 
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -178,12 +178,12 @@ function sectionHtml(s: Section, row: number, unit: string, n: Notation, wrap: (
           if (!cue) h += `<div class="ak-nt"${key}${r0} style="${style}">` + `<span>${PENCIL}${esc(l.text)}</span></div>`;
           else {
             // A part cue: the band's words as a part chip; a keys player's own sound beside the band's word.
-            const own = cue.voices ? sings(cue.voices, cv.voices ?? NONE) : !!cv.keys;
-            const sk = cue.sound ? soundKey(cue.sound) : '', patch = sk && cv.keys ? cv.sounds?.[sk] : undefined;
+            const own = cue.voices ? sings(cue.voices, cv.voices ?? NONE) : cueForMe(cue, cv.plays ?? []);
+            const sk = cue.sound ? soundKey(cue.sound) : '', patch = sk && own ? cv.sounds?.[sk] : undefined;
             const extra = patch ? `<b class="ak-patch" title="${esc(cv.words?.own ?? '')}">${esc(patch)}</b>`
-              : sk && cv.keys && cv.edit ? `<button type="button" class="ak-patch ak-patchadd" data-sound="${esc(sk)}">${esc(cv.words?.add ?? '+')}</button>` : '';
+              : sk && own && cv.edit ? `<button type="button" class="ak-patch ak-patchadd" data-sound="${esc(sk)}">${esc(cv.words?.add ?? '+')}</button>` : '';
             h += `<div class="ak-nt ak-cue${own ? ' ak-mine' : ''}" data-cue="${cue.part}"${sk ? ` data-sound="${esc(sk)}"` : ''}${key}${r0} style="${style}">` +
-              `<span>${roleIcon(cue.part === 'keys' ? 'toetsen' : 'zang')}${esc(cue.text || cue.label)}</span>${extra}</div>`;
+              `<span>${roleIcon(cue.part === 'vocals' ? 'zang' : cue.label)}${esc(cue.text || cue.label)}</span>${extra}</div>`;
           }
           y += wrap(l.text); break;
         }

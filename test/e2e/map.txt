@@ -2951,6 +2951,9 @@ internal/scat/cues_test.go                NONE
 internal/store/ownsounds.go               partcues
 internal/server/ownsounds_test.go         NONE
 internal/db/migrations/0274_own_sounds.sql partcues
+internal/db/migrations/0276_own_sound_words.sql partcues datarights
+web/src/song/render.ts                    partcues
+web/src/song/lanes.ts                     partcues
 testdata/cues/**                          partcues songs signedout cuefind
 
 # ---- part cues findable: Aanwijzing voor, hints, vervang in alle liedjes, Inzet, Backing (M46) ----

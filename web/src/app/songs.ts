@@ -27,8 +27,8 @@ import { visibleParts } from '../song/lanes.ts';
 import { mergeLanes, type LaneMerge } from '../song/laneops.ts';
 import { withoutSolo } from '../song/solo.ts';
 import { renderPages, headInfo, notesSection, PAGE_CSS, type RenderOpts, type CueView } from '../song/render.ts';
-import { myVoices, playsKeys, renameCueName } from '../song/cues.ts';
-import { ownSounds, setOwnSound, onOwnSounds } from './ownsounds.ts';
+import { myVoices, renameCueName } from '../song/cues.ts';
+import { ownSounds, ownSoundScope, setOwnSound, onOwnSounds } from './ownsounds.ts';
 import { paperFrame, holes, setSheets, pageRule, bindingGutter } from '../song/paper.ts';
 import { strokeFloor } from '../song/staff.ts';
 import { transposeSource, NEW_SONG, STATUSES, statusLabel, statusFromText } from '../song/edit.ts';
@@ -63,7 +63,7 @@ import { parseTempo, parseMeter } from '../music/beat.ts';
 import { run as runClick } from './metronome.ts';
 import { parseLayout, gripScale, GRIPS_OFF, pickLayout, withLayout, setLayoutLine, fmtLayout, stepLayout, isAuto, sameLayout, type SheetLayout } from '../song/sheetlayout.ts';
 import { showGone, isGone } from './gone.ts';
-import { overlay, modal, nav, pagePath, actToast, $, esc, api, app, owner, device, setDeviceOnly, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, stageToast, undoToast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, menu, band as bandSlug, full, type CtxItem, byPress, may, offTip } from './core.ts';
+import { overlay, modal, nav, pagePath, actToast, $, esc, api, app, owner, device, setDeviceOnly, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, stageToast, undoToast, on, inspector, type ModalChoice, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, menu, band as bandSlug, full, type CtxItem, byPress, may, offTip } from './core.ts';
 import { onLive, onPresence, setDoing, editingHere, memberName, memberNames } from './live.ts';
 import { erasedList, restoreErased, type InkErased, inkAttach, inkPrint, inkPrintOn, inkPrintSongs, inkStop, inkTook, refitAfterInk, setInkPrint } from './ink.ts';
 import { ownAttach, ownPrint, ownCount, ownList, ownHidden, setOwnHidden, onOwnChange, ownRemove, css as ownCss, type OwnCtx } from './ownmargin.ts';
@@ -576,12 +576,13 @@ function makeView(extra = 0): View {
  */
 function cueView(v: View, edit: boolean): CueView {
   const who = standIn(), parts = v.mine ?? [];
-  const keys = playsKeys(parts, v.cues?.inst);
+  // Whose sound cues are mine (M68, every instrument): my parts in this song, else my instrument.
+  const plays = parts.length ? parts : v.cues?.inst ? [v.cues.inst] : [];
   return {
     voices: myVoices(v.cues?.sung ?? parts, who ? who.name : app.me?.name ?? '', v.cues?.backing),
-    keys,
-    sounds: keys && !who ? ownSounds(v.sid) : {},
-    edit: edit && keys && !who && !!v.sid && !bandLocked(),
+    plays,
+    sounds: plays.length && !who ? ownSounds(v.sid) : {},
+    edit: edit && plays.length > 0 && !who && !!v.sid && !bandLocked(),
     words: { own: tr('sounds.own'), add: tr('sounds.add') },
   };
 }
@@ -6466,12 +6467,22 @@ async function renameCueEverywhere(name: string, anchor: HTMLElement) {
   ], uiText('cues.renameAll'));
 }
 
-/** Ask for my own sound for a band cue of a song (W80) and keep it. */
+/**
+ * Ask for my own sound for a band cue (W80, M68) and keep it: once for the
+ * word in all my songs (leader 25 Dec, R2-14 "Per woord, elk instrument"),
+ * or for this song only, where the band's word means something else here.
+ */
 async function editSound(song: number, key: string, word: string) {
-  const now = ownSounds(song)[key] ?? '';
+  const now = ownSounds(song)[key] ?? '', scope = ownSoundScope(song, key);
+  const choice: ModalChoice = { label: tr('sounds.where'), value: scope === 'song' ? 'song' : 'all', options: [
+    { value: 'all', label: tr('sounds.allSongs'), hint: tr('sounds.allSongsHint', { word }) },
+    { value: 'song', label: tr('sounds.thisSong'), hint: tr('sounds.thisSongHint') },
+  ] };
   const got = await modal({ title: tr('sounds.title', { word }), icon: 'sliders', note: esc(tr('sounds.note')),
-    field: { label: tr('sounds.field'), value: now, optional: true }, ok: tr('sounds.save') });
-  if (typeof got !== 'string' || got.trim() === now) return;
-  if (await setOwnSound(song, key, got.trim())) toast(got.trim() ? tr('sounds.saved') : tr('sounds.cleared'));
+    field: { label: tr('sounds.field'), value: now, optional: true }, choice, ok: tr('sounds.save') });
+  if (typeof got !== 'string') return;
+  const all = choice.value === 'all', patch = got.trim();
+  if (patch === now && (all ? scope !== 'song' : scope === 'song')) return;
+  if (await setOwnSound(song, key, patch, all)) toast(patch ? tr(all ? 'sounds.savedAll' : 'sounds.saved') : tr('sounds.cleared'));
   else toast(tr('sounds.failed'), 5000, 'sad');
 }

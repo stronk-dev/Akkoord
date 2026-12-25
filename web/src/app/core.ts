@@ -1067,13 +1067,16 @@ export function menu(anchor: HTMLElement, items: CtxItem[], label: string, align
 /** A small modal: a title, a note (trusted HTML), optionally one field. Resolves
  *  with the field's value (or true without a field), or null when cancelled.
  *  Focus goes back to where it was. A bottom sheet on a phone. */
-export function modal(o: { title: string; icon?: string; note?: string; field?: { label: string; value?: string; type?: string; optional?:boolean; min?:number; max?:number }; ok: string; cancel?: string }): Promise<string | true | null> {
+/** A modal's one choice under its field (radios): on OK, value holds the picked option. */
+export interface ModalChoice { label: string; value: string; options: { value: string; label: string; hint?: string }[] }
+export function modal(o: { title: string; icon?: string; note?: string; field?: { label: string; value?: string; type?: string; optional?:boolean; min?:number; max?:number }; choice?: ModalChoice; ok: string; cancel?: string }): Promise<string | true | null> {
   return new Promise(resolve => {
     const { dialog: d, show } = formDialog('ask');
     const id = 'dlg' + uid();
     d.className = 'dlg'; d.setAttribute('aria-labelledby', id);
     d.innerHTML = `<form method="dialog"><h2 id="${id}">${o.icon ? icon(o.icon) : ''}<span>${esc(o.title)}</span></h2>
       ${o.field ? `<label class="dlgf"><span>${esc(o.field.label)}</span><input name="v" ${o.field.optional ? '' : 'required'} maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(o.field.value ?? '')}"${o.field.type ? ` type="${o.field.type}"` : ''}></label>` : ''}
+      ${o.choice ? `<fieldset class="dlgf dlgChoice"><legend>${esc(o.choice.label)}</legend>${o.choice.options.map(c => `<label><input type="radio" name="c" value="${esc(c.value)}"${c.value === o.choice!.value ? ' checked' : ''}><span>${esc(c.label)}${c.hint ? `<small>${esc(c.hint)}</small>` : ''}</span></label>`).join('')}</fieldset>` : ''}
       ${o.note ? `<p class="small">${o.note}</p>` : ''}
       <div class="dlga"><button type="button" value="">${esc(o.cancel ?? translate('common.cancel'))}</button><button class="pri" value="ok">${esc(o.ok)}</button></div></form>`;
     document.body.append(d);
@@ -1082,7 +1085,11 @@ export function modal(o: { title: string; icon?: string; note?: string; field?: 
     const end = (v: string | true | null) => { if (done) return; done = true; if (d.open) d.close(); d.remove(); resolve(v) };
     const f = d.querySelector('form')!, inp = f.querySelector('input');
     const cancel = f.querySelector<HTMLButtonElement>('[type=button]')!;
-    f.onsubmit = e => { e.preventDefault(); if (!inp) { end(true); return } const v = inp.value.trim(); if (v || o.field?.optional) end(v) };
+    f.onsubmit = e => {
+      e.preventDefault();
+      if (o.choice) o.choice.value = f.querySelector<HTMLInputElement>('input[name=c]:checked')?.value ?? o.choice.value;
+      if (!inp) { end(true); return } const v = inp.value.trim(); if (v || o.field?.optional) end(v);
+    };
     d.onclose = () => end(null);
     const surface = show({ onDismiss: () => end(null) });
     cancel.onclick = () => { void surface.dismiss() };

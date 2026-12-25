@@ -1,5 +1,14 @@
 [
   {
+    "id": "2026-12-25-klank-per-woord",
+    "date": "2026-12-25",
+    "title": "Jouw klank één keer per woord, voor elk instrument",
+    "items": [
+      "Vul je jouw klank in bij een woord van de band, zoals orgel, dan staat hij voortaan bij dat woord in al je liedjes. Klinkt het in één liedje anders, kies dan Alleen dit liedje.",
+      "Ook gitaar, bas, drums en blazers krijgen een klank per sectie: zet > Gitaar: clean onder een kop. Wie die partij speelt, ziet het woord gemarkeerd en zet er zijn eigen preset naast."
+    ]
+  },
+  {
     "id": "2026-12-25-aanwijzing-voor-wie",
     "date": "2026-12-25",
     "title": "Aanwijzing voor wie, en de inzet in de tekst",

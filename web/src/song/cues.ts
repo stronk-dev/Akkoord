@@ -2,12 +2,13 @@
 // to a part, "> Zang: 2e stem" or "> Toetsen: orgel". The text stays an
 // ordinary note line, so older readers show it as a pencil note and the
 // source keeps one format. Shared with internal/scat (testdata/cues).
-import { familyOf, instOf } from '../music/instruments.ts';
+import { familyOf, instOf, meets } from '../music/instruments.ts';
 import { lanePart } from './lanes.ts';
 
 /** Who sings: "lead", "2".."9" (the n-th voice), "all" (samen) or "name:<lower-case name>". */
 export type Voice = string;
-export interface Cue { part: 'vocals' | 'keys'; label: string; text: string; voices?: Voice[]; sound?: string }
+/** part: 'vocals', or the instrument family a sound cue is for ('keys', 'fretted', 'drums', …; M68: every instrument). */
+export interface Cue { part: string; label: string; text: string; voices?: Voice[]; sound?: string }
 
 const LEAD = /^(?:lead|leadzang|lead ?zang|lead ?vocals?|hoofdstem|1e(?: stem)?|1ste stem|eerste stem|stem 1|zang 1)$/;
 const NTH: [RegExp, string][] = [
@@ -48,7 +49,8 @@ export function partCue(note: string): Cue | null {
   const part = lanePart(label);
   if (!part) return null;
   const family = /^zang \d+$/i.test(part) ? 'vocals' : familyOf(part);
-  if (family === 'keys') return text && text.length <= 40 ? { part: 'keys', label: part, text, sound: text } : null;
+  // A sound for a part (W80 keys; M68 every instrument): "> Toetsen: orgel", "> Gitaar: clean".
+  if (family && family !== 'vocals') return text && text.length <= 40 ? { part: family, label: part, text, sound: text } : null;
   if (family !== 'vocals') return null;
   if (!text) return { part: 'vocals', label: part, text, voices: [labelVoice(part)] };
   const voices: Voice[] = [];
@@ -93,6 +95,11 @@ export const sings = (voices: readonly Voice[] | undefined, mine: ReadonlySet<Vo
 
 /** Does the member play keys in this song (their parts, or their instrument when the song has none)? */
 export const playsKeys = (parts: readonly string[], inst?: string) => parts.some(p => familyOf(p) === 'keys') || (!!inst && familyOf(inst) === 'keys');
+/** Is a sound cue for one of the parts or instruments I play ("> Bas: clean" is the bassist's, not the guitarist's)? */
+export const cueForMe = (cue: Cue, plays: readonly string[]) => cue.part !== 'vocals' && plays.some(p => !!p && meets(cue.label, p));
+/** A cue line that stands for a whole part (a voice or the keys) and so is never a lane label above notation.
+ *  "> Gitaar: riff A" or "> Bas: clean" above a staff stays the lane it always was. */
+export const laneCue = (line: string) => { const c = cueLine(line); return !!c && (c.part === 'vocals' || c.part === 'keys') };
 
 /** The key a personal sound is kept under: the band's word, case and spacing aside. */
 export const soundKey = (sound: string) => sound.trim().toLowerCase().replace(/\s+/g, ' ');

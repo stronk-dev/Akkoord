@@ -455,7 +455,9 @@ func (s *server) listMySounds(w http.ResponseWriter, r *http.Request) {
 }
 
 // putMySound stores the member's own sound for a band cue of a song
-// ({cue, patch}; an empty patch removes it). The song never changes.
+// ({cue, patch, all}; an empty patch removes it): with all, for that word in
+// all their songs of this band (M68), else for this song only, overriding the
+// word's. The song never changes.
 func (s *server) putMySound(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
@@ -464,12 +466,19 @@ func (s *server) putMySound(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Cue   string `json:"cue"`
 		Patch string `json:"patch"`
+		All   bool   `json:"all"` // for this word in all my songs (M68); this song's own value goes
 	}
 	if !readJSON(w, r, &req) {
 		return
 	}
 	m := member(r)
-	out, err := s.st.SetMyOwnSound(r.Context(), m.Workspace.ID, m.ID, id, req.Cue, req.Patch)
+	var out store.OwnSound
+	var err error
+	if req.All {
+		out, err = s.st.SetMyWordSound(r.Context(), m.Workspace.ID, m.ID, id, req.Cue, req.Patch)
+	} else {
+		out, err = s.st.SetMyOwnSound(r.Context(), m.Workspace.ID, m.ID, id, req.Cue, req.Patch)
+	}
 	switch {
 	case errors.Is(err, store.ErrBadSound):
 		writeErr(w, http.StatusBadRequest, err.Error())
