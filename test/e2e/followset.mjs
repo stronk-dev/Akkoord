@@ -454,9 +454,21 @@ try {
   if(shots)await a.shot(shots+'/picker-1440.png');
   await a.click('#tussendoor [data-ready]');
   check(await b.ev("return stageQ.textContent.startsWith('2/4')"),'preparing keeps band at current slot');
+  await b.ev(`window.followReports=0;if(!window.countsReports){window.countsReports=true;const old=window.fetch;window.fetch=async (u,o)=>{const r=await old(u,o);
+    if(String(u).startsWith('/api/live/sessions')&&o?.method==='POST'&&/"action":"follow"/.test(String(o.body||'')))window.followReports++;return r}}`);
   await action(a,'Nu spelen');
   check(await b.until("return !stage.hidden&&!stageQ.textContent&&stage.textContent.includes('Havenlicht')"),'call a library song without a set edit');
   check(await b.ev("return recNow.hidden && ![...document.querySelectorAll('audio,video')].some(x=>!x.paused)"),'joining a request leaves PA silent');
+  // The leader cues again once the phone has reported its screen for the called song. A cue that
+  // arrives while the phone's own menu is open pauses the phone, by design (it never jumps under
+  // someone's hands), and then it missed Terug naar de set (M74, integ-100 run 2). Wait for the
+  // phone's report and for the shared position to hold after it, then open the menu.
+  check(await b.until('return window.followReports>0',8000),'the phone reports its screen for the called song');
+  for(let last=-1,end=Date.now()+10000;Date.now()<end;){
+    const seq=await a.ev("const s=(await (await fetch('/api/live/sessions')).json())[0];return s?s.seq:0");
+    if(seq===last)break;
+    last=seq;await sleep(800);
+  }
   await action(b,'Meespelen hier');
   check(await b.until("return !!document.querySelector('#dkSrc [data-src=metro]')&&!dkSrc.hidden"),'one local source picker on phone');
   check(await a.ev('return !document.querySelector("#dkSrc")'),'other device remains independent');
