@@ -13,6 +13,8 @@
 package scat
 
 import (
+	"regexp"
+	"strconv"
 	"strings"
 	"unicode"
 )
@@ -514,4 +516,25 @@ func wordStart(l string, col int) int {
 		col--
 	}
 	return col
+}
+
+var reLength = regexp.MustCompile(`^(\d{1,2}):([0-5]\d)$`)
+
+// Length is a song's written length in seconds, from its Duration field
+// (m:ss, as the set's total reads it in web/src/app/setlists.ts), 0 when it
+// has none. Metadata only: it never reads the sung lines.
+func Length(src string) int {
+	lines, first, _ := split(src)
+	for _, l := range lines[:first] {
+		kv := reKV.FindStringSubmatch(l)
+		if kv == nil || alias[strings.Join(strings.Fields(strings.ToLower(kv[1])), " ")] != "duration" {
+			continue
+		}
+		if m := reLength.FindStringSubmatch(strings.TrimSpace(kv[2])); m != nil {
+			mm, _ := strconv.Atoi(m[1])
+			ss, _ := strconv.Atoi(m[2])
+			return mm*60 + ss
+		}
+	}
+	return 0
 }
