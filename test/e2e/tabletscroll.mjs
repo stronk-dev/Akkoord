@@ -291,6 +291,12 @@ async function run() {
       geo[scope] = await p.ev(GEO);
     }
     const label = `${w}×${h}${fine ? ' (mouse)' : ''}`;
+    if (SHOTS && (w === 390 || fine)) for (const scheme of ['light', 'dark']) for (const scope of ['whole', 'loose']) {
+      if (fine) await mouse(p, w, h, scheme); else await touch(p, w, h, scheme);
+      await p.go(`/opnames?scope=${scope}`); await p.until(`return !!document.querySelector('#vRec .rs-lrow')`, 9000); await sleep(400);
+      await shot(p, `opnames-${scope}-${w}x${h}-${scheme}`);
+    }
+    if (fine) await mouse(p, w, h); else await touch(p, w, h);
     for (const scope of ['whole', 'loose']) {
       const g = geo[scope];
       if (!g.rows) { console.log(`diag: Opnames ${scope} ${label}: no rows`); continue }
