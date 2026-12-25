@@ -18204,5 +18204,21 @@
   "handover.newKey": "Transmettre crée une nouvelle clé de sauvegarde. Ton successeur conserve ensuite une nouvelle fiche de récupération. Ta fiche n’ouvre alors que les sauvegardes d’avant la transmission, jusqu’à ce qu’elles disparaissent selon la durée de conservation. Elle n’ouvre pas les sauvegardes faites après.",
   "herstel.skipped_one": "La sauvegarde la plus récente était endommagée. Voici celle d’avant.",
   "herstel.skipped_other": "Les {n} sauvegardes les plus récentes étaient endommagées. Voici la plus récente qui est en ordre.",
-  "herstel.skipped_many": "Les {n} sauvegardes les plus récentes étaient endommagées. Voici la plus récente qui est en ordre."
+  "herstel.skipped_many": "Les {n} sauvegardes les plus récentes étaient endommagées. Voici la plus récente qui est en ordre.",
+  "serverLog.title": "Journal du serveur",
+  "serverLog.lead": "Les {n} derniers avertissements et erreurs depuis le démarrage du serveur, les plus récents d’abord. Quand un membre signale un problème avec un code de requête, cherche-le ici. Le journal complet est sur le serveur : {where}.",
+  "serverLog.find": "Rechercher (code de requête ou mot)",
+  "serverLog.findIn": "Chercher {id} dans le journal du serveur",
+  "serverLog.empty": "Aucun avertissement ni erreur depuis le démarrage du serveur.",
+  "serverLog.shown": "{n} lignes",
+  "serverLog.found": "{n} lignes avec {q}",
+  "serverLog.none": "Aucune ligne avec {q} depuis le démarrage du serveur. Si c’était avant, regarde dans le journal complet.",
+  "serverLog.error": "Erreur",
+  "serverLog.warning": "Avertissement",
+  "serverLog.fullTitle": "Lire le journal complet",
+  "serverLog.full": "Avec Docker : {docker}. Comme service systemd : {systemd}. Cherche-y aussi le code de requête. SELFHOST.md, ‘The server log’, l’explique.",
+  "serverLog.load": "Le journal du serveur n’a pas pu être chargé. Réessaie.",
+  "serverLog.lastStop": "Le serveur ne s’est pas arrêté proprement la dernière fois, vers {when}.",
+  "serverLog.crash": "Akkoord a planté : {line}. Copie cette ligne quand tu le signales.",
+  "serverLog.killed": "Aucune erreur n’a été enregistrée : probablement une coupure de courant, une mémoire pleine ou un arrêt forcé du processus."
 }

@@ -17972,5 +17972,21 @@
   "handover.backupFix": "Set up the backup",
   "handover.newKey": "Handing over makes a new backup key. Your successor then keeps a new recovery sheet. Your sheet opens only the backups made before the hand-over, until they are removed under the retention period. It does not open backups made after it.",
   "herstel.skipped_one": "The newest backup was damaged. This is the one before it.",
-  "herstel.skipped_other": "The {n} newest backups were damaged. This is the newest one that is in order."
+  "herstel.skipped_other": "The {n} newest backups were damaged. This is the newest one that is in order.",
+  "serverLog.title": "Server log",
+  "serverLog.lead": "The last {n} warnings and errors since the server started, newest first. When a member reports a problem with a request code, look it up here. The full log is on the server: {where}.",
+  "serverLog.find": "Search (request code or word)",
+  "serverLog.findIn": "Look up {id} in the server log",
+  "serverLog.empty": "No warnings or errors since the server started.",
+  "serverLog.shown": "{n} lines",
+  "serverLog.found": "{n} lines with {q}",
+  "serverLog.none": "No line with {q} since the server started. If it was earlier, look in the full log.",
+  "serverLog.error": "Error",
+  "serverLog.warning": "Warning",
+  "serverLog.fullTitle": "Reading the full log",
+  "serverLog.full": "With Docker: {docker}. As a systemd service: {systemd}. Search there for the request code too. SELFHOST.md, ‘The server log’, explains it.",
+  "serverLog.load": "The server log could not be loaded. Try again.",
+  "serverLog.lastStop": "The server did not stop cleanly last time, around {when}.",
+  "serverLog.crash": "Akkoord crashed: {line}. Copy this line when you report it.",
+  "serverLog.killed": "No error was recorded: most likely the power went out, memory ran out or the process was killed."
 }

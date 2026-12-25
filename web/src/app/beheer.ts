@@ -35,6 +35,7 @@ import { drawLifecycle, lifecycleCards, lifecycleCSS, type Shutdown } from './ad
 import { drawUpdate, updateCSS } from './adminupdate.ts';
 import { versionNotesHtml, versionNotesCSS, type VersionNotes, versionCheckHtml, versionCheckCSS, drawVersionCheck, type VersionCheck } from './adminversion.ts';
 import { drawBackup } from './adminbackup.ts';
+import { drawServerLog, lastStopHtml, requestIds, serverLogCSS, type LastStop } from './adminserverlog.ts';
 import { moveBar } from './movebar.ts';
 import { drawMoves } from './adminmoves.ts';
 import { drawHosting, hostingCSS } from './adminhosting.ts';
@@ -82,6 +83,8 @@ function privacyChecks(p:Policy) {
 }
 interface Disk { total?:number; path?: string; bytes: number; free?: number }
 interface Health extends StemInfo { version: string; notes?: VersionNotes; version_check?: VersionCheck; go: string; started: number; uptime: number; db: Disk; recordings: Disk; media: Disk; ffmpeg: boolean; open_problems: number;
+  /** The previous run's unclean stop (server/serverlog.go). */
+  last_stop?: LastStop | null;
   /** Pupil takes through lesbrieven (S98): a count and bytes only. */
   pupil_takes?: { n: number; bytes: number };
   bands: { id: number; name: string; recordings: number; media: number }[]; backup: { configured: boolean; machine?: string; folder?: string; error?: string; at?: number; age?: number; stale?: boolean; missing?: boolean; stale_after: number } }
@@ -160,6 +163,7 @@ ${hostingCSS}
 .admcard.on{border-color:var(--acc)}
 .admgrid>.admwide{grid-column:1/-1}
 ${updateCSS}
+${serverLogCSS}
 ${versionNotesCSS}
 ${versionCheckCSS}
 .admver{flex-direction:row!important;flex-wrap:wrap;align-items:baseline;gap:4px 14px!important}.admver p{margin:0}
@@ -1463,14 +1467,18 @@ async function drawProblems(body: HTMLElement, item = 0) {
     <p>${esc(p.note)}</p>
     <p class="small">${uiText('places.page')} <code>${esc(p.route || '–')}</code> · versie ${esc(p.version)} · ${esc(p.browser)}${p.screen ? ' · ' + esc(p.screen) : ''}</p>
     ${p.errors ? `<pre class="small admerr">${esc(p.errors)}</pre>` : ''}
+    ${requestIds(p.errors || '').map(id => `<button type="button" class="sm" data-log-request="${id}">${icon('search')} ${esc(uiText('serverLog.findIn', { id }))}</button>`).join(' ')}
     ${p.done ? `<p class="small">${uiText('uiBeheer.afgehandeldDoor')} ${esc(p.done_by ?? '')}, ${day(p.done)}</p>` : ''}
     ${p.reply ? `<p class="small" data-replied>${esc(uiText('adminCalls.repliedBy', {name: p.reply_by ?? '', date: day(p.reply_at)}))}</p><blockquote class="admquote">${esc(p.reply)}</blockquote>` : ''}
     ${reply(p)}
     <div class="admrow">${p.done ? `<button class="sm" data-reopen="${p.id}">${uiText('uiBeheer.weerOpen')}</button>` : `<button class="sm" data-done="${p.id}">${icon('check')} ${uiText('uiBeheer.afgehandeld')}</button>`}
       <button class="sm" data-issue="${p.id}">${icon('copy')} ${uiText('uiBeheer.kopierenAlsGitHubIssue')}</button></div></div>`;
   body.innerHTML=`${ui.controls(rows)}<p class="small">${uiText('uiBeheer.technischeProblemenVanLedenControleer')}</p>
-    <div class="admgrid" id="admProbs">${items.map(card).join('')}</div>${ui.paging(rows)}`;
+    <div class="admgrid" id="admProbs">${items.map(card).join('')}</div>${ui.paging(rows)}
+    <div data-server-log></div>`;
   ui.bind(body);
+  // Logboek van de server: the server's own lines, findable by a report's request id.
+  const logged = drawServerLog(body.querySelector<HTMLElement>('[data-server-log]')!, adm);
   if (focus) requestAnimationFrame(() => document.getElementById('admProb-' + focus.id)?.scrollIntoView({block:'start'}));
   body.onsubmit = async e => {
     const f = (e.target as HTMLElement).closest<HTMLFormElement>('form[data-reply]');
@@ -1484,6 +1492,8 @@ async function drawProblems(body: HTMLElement, item = 0) {
     else f.querySelector('button')!.disabled = false;
   };
   body.onclick = async e => {
+    const find = (e.target as HTMLElement).closest<HTMLElement>('[data-log-request]');
+    if (find) { (await logged)?.find(find.dataset.logRequest!); return }
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-done],[data-reopen],[data-issue]');
     if (!t) return;
     if (t.dataset.issue) { const p = r.j.find(x => x.id === +t.dataset.issue!)!; toast(await copy(issueText(p)) ? uiText('uiBeheer.gekopieerdAlsGitHubIssue') : uiText('uiBeheer.kopierenLukteNiet'), 4000, 'nod'); return }
@@ -1812,7 +1822,7 @@ async function drawHealth(body: HTMLElement) {
         </div>
         ${h.pupil_takes ? `<p class="small" id="admPupilTakes">${icon('mic')} <b>${uiText('lbinbox.adminCount')}</b> · ${h.pupil_takes.n} · ${size(h.pupil_takes.bytes)} <span class="admmeterhint">${uiText('lbinbox.adminHint')}</span></p>` : ''}
         <p class="small admlegend"><span><i class="mine"></i> ${uiText('uiBeheer.ditOnderdeel')}</span><span><i class="rest"></i> ${uiText('uiBeheer.deRestVanDieSchijf')}</span><span><i class="free"></i> ${uiText('beheer.legendFree')}</span></p></div>
-      <div class="admcard admwide admver"><p><b>${uiText('uiLiedjes.akkoord')}</b> ${uiText('setlist.version')} <b id="admVersion">${esc(h.version)}</b></p><p class="small">${uiText('uiBeheer.draaitSinds')} ${day(h.started)} (${ago(h.uptime)}) · Go ${esc(h.go)} · ffmpeg ${h.ffmpeg ? uiText('firstchannel.on') : uiText('firstchannel.off')}</p>${versionNotesHtml(h.notes,/^v\d{4}\.\d{2}\.\d{2}(\.\d+)?$/.test(h.version))}${versionCheckHtml(h.version_check,day)}<div id="admUpdates" hidden></div></div>
+      <div class="admcard admwide admver"><p><b>${uiText('uiLiedjes.akkoord')}</b> ${uiText('setlist.version')} <b id="admVersion">${esc(h.version)}</b></p><p class="small">${uiText('uiBeheer.draaitSinds')} ${day(h.started)} (${ago(h.uptime)}) · Go ${esc(h.go)} · ffmpeg ${h.ffmpeg ? uiText('firstchannel.on') : uiText('firstchannel.off')}</p>${lastStopHtml(h.last_stop, true)}${versionNotesHtml(h.notes,/^v\d{4}\.\d{2}\.\d{2}(\.\d+)?$/.test(h.version))}${versionCheckHtml(h.version_check,day)}<div id="admUpdates" hidden></div></div>
     </div>
     <div id="admUsage" class="admrow"><span class="small grow">${uiText('uiBeheer.verbruikVanOpnamesEnMedia')}</span>${link(uiText('uiBeheer.bekijkPerBand'),'bands',{sort:'size'},'admjump')}</div>`;
   const mb = body.querySelector<HTMLElement>('[data-machine-backup]');

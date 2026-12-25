@@ -17972,5 +17972,21 @@
   "handover.backupFix": "Back-up regelen",
   "handover.newKey": "Overdragen maakt een nieuwe back-upsleutel. Je opvolger bewaart daarna een nieuw herstelblad. Jouw herstelblad opent dan alleen de back-ups van vóór de overdracht, tot die volgens de bewaartermijn verdwijnen. Back-ups van daarna opent het niet.",
   "herstel.skipped_one": "De nieuwste back-up was beschadigd. Dit is de back-up daarvoor.",
-  "herstel.skipped_other": "De {n} nieuwste back-ups waren beschadigd. Dit is de nieuwste die in orde is."
+  "herstel.skipped_other": "De {n} nieuwste back-ups waren beschadigd. Dit is de nieuwste die in orde is.",
+  "serverLog.title": "Logboek van de server",
+  "serverLog.lead": "De laatste {n} waarschuwingen en fouten sinds de server startte, nieuwste eerst. Meldt een lid een probleem met een verzoekcode, zoek die hier. Het volledige logboek staat op de server: {where}.",
+  "serverLog.find": "Zoeken (verzoekcode of woord)",
+  "serverLog.findIn": "Zoek {id} in het logboek van de server",
+  "serverLog.empty": "Geen waarschuwingen of fouten sinds de server startte.",
+  "serverLog.shown": "{n} regels",
+  "serverLog.found": "{n} regels met {q}",
+  "serverLog.none": "Geen regel met {q} sinds de server startte. Was het daarvoor, kijk dan in het volledige logboek.",
+  "serverLog.error": "Fout",
+  "serverLog.warning": "Waarschuwing",
+  "serverLog.fullTitle": "Het volledige logboek lezen",
+  "serverLog.full": "Met Docker: {docker}. Als systemd-dienst: {systemd}. Zoek daar ook op de verzoekcode. SELFHOST.md, ‘The server log’, legt het uit.",
+  "serverLog.load": "Het logboek van de server laden lukt niet. Probeer het opnieuw.",
+  "serverLog.lastStop": "De server stopte de vorige keer niet netjes, rond {when}.",
+  "serverLog.crash": "Akkoord liep vast: {line}. Kopieer deze regel als je het meldt.",
+  "serverLog.killed": "Er is geen fout vastgelegd: waarschijnlijk viel de stroom weg, was het geheugen vol of werd het proces hard gestopt."
 }

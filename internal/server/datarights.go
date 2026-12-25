@@ -810,6 +810,7 @@ func (s *server) adminHealth(w http.ResponseWriter, r *http.Request) {
 		"db": db, "recordings": rec, "media": med, "bands": usage, "backup": backup,
 		"open_problems": s.st.OpenProblems(ctx), "ffmpeg": s.ffEnabled(),
 		"version_check": s.versionView(ctx),
+		"last_stop":     s.lastStop(ctx), // the previous run's unclean stop (serverlog.go)
 	}
 	// Pupil takes through lesbrieven (S98): a count and bytes, never a file, label or band.
 	if n, bytes, err := s.st.PupilTakeTotals(ctx); err == nil {

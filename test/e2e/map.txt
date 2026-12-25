@@ -2988,3 +2988,13 @@ internal/db/migrations/0276_video_gone_notices.sql frameworksadmin
 internal/server/keyrotate.go    shutdown backups
 internal/store/keyrotate.go     shutdown backups
 internal/server/keyrotate_test.go NONE
+
+# ---- request ids, Logboek van de server, last unclean stop (M52, A2 OPR-14) ----
+internal/server/serverlog.go     serverlog admincalls datarights
+internal/server/serverlog_test.go NONE
+internal/laststop/**             serverlog
+internal/store/laststop.go       serverlog
+web/src/app/adminserverlog.ts    serverlog
+web/src/app/datarights.ts        serverlog
+web/src/app/beheer.ts            serverlog
+test/e2e/serverlog.mjs           SELF

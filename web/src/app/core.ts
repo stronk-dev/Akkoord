@@ -182,6 +182,9 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
       dispatchEvent(new Event('akkoord-library-changed'));
     }
     netHook(!r.headers.get('X-Akkoord-Offline'));
+    // A server error carries a request id that its log line has too
+    // (server/serverlog.go): Probleem melden keeps it (datarights.ts).
+    if (r.status >= 500 && !r.headers.get('X-Akkoord-Offline')) dispatchEvent(new CustomEvent('akkoord-server-error', { detail: { status: r.status, method, path, request: j?.request || r.headers.get('X-Akkoord-Request') || '' } }));
     return { ok: r.ok, status: r.status, j };
   } catch { netHook(false); return { ok: false, status: 0, j: null as T } }
   finally { if (mut) busy(-1) }

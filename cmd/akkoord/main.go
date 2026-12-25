@@ -30,10 +30,12 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/laststop"
 	"github.com/stronk-dev/akkoord/internal/machine"
 	"github.com/stronk-dev/akkoord/internal/recstore"
 	"github.com/stronk-dev/akkoord/internal/recstore/s3fake"
@@ -136,6 +138,7 @@ func main() {
 		flag.Visit(func(f *flag.Flag) { urlGiven = urlGiven || f.Name == "public-url" })
 		warnOldPublicURL(oldURLName, urlGiven)
 		if !*check {
+			installServerLog()
 			for _, w := range server.StartupWarnings(*publicURL, os.Getenv("AKKOORD_TRUSTED_PROXY")) {
 				slog.Warn(w)
 			}
@@ -256,6 +259,14 @@ func main() {
 	}
 }
 
+// installServerLog sends warnings and errors also to Beheer's Logboek van
+// de server (a copy in memory, serverlog.go); every line still goes to
+// stderr, as key=value text. Once per process (serve runs again after a
+// restore into place).
+var installServerLog = sync.OnceFunc(func() {
+	slog.SetDefault(slog.New(server.LogHandler(slog.NewTextHandler(os.Stderr, nil))))
+})
+
 func recordingReserve(raw string) (uint64, error) {
 	if raw == "" {
 		return server.DefaultRecordingReserveMiB << 20, nil
@@ -270,6 +281,7 @@ func recordingReserve(raw string) (uint64, error) {
 func serve(addr, dataPath string, opts ...server.Option) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	installServerLog()
 
 	// SQLite temp files (catalogue index sorts) go to the data disk, never
 	// a RAM-backed /tmp.
@@ -285,6 +297,15 @@ func serve(addr, dataPath string, opts ...server.Option) error {
 		return err
 	}
 	defer conn.Close()
+	// Did the previous run stop cleanly? (internal/laststop; Beheer shows it.)
+	if !strings.HasPrefix(dataPath, "file:") && !strings.Contains(dataPath, ":memory:") {
+		prev, end, err := laststop.Begin(dataPath)
+		if err != nil {
+			slog.Warn("cannot mark this run as running; an unclean stop will not show in Beheer", "err", err)
+		}
+		defer end()
+		opts = append(opts, server.WithLastStop(prev))
+	}
 
 	// The first start page (/herstel) restores a backup into place: stop
 	// serving, close the database, move the copy in, start again.

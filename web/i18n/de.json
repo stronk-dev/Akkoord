@@ -17972,5 +17972,21 @@
   "handover.backupFix": "Backup einrichten",
   "handover.newKey": "Übergeben erzeugt einen neuen Backup-Schlüssel. Deine Nachfolge bewahrt danach ein neues Wiederherstellungsblatt auf. Dein Blatt öffnet dann nur die Backups von vor der Übergabe, bis sie nach der Aufbewahrungsfrist verschwinden. Spätere Backups öffnet es nicht.",
   "herstel.skipped_one": "Das neueste Backup war beschädigt. Dies ist das davor.",
-  "herstel.skipped_other": "Die {n} neuesten Backups waren beschädigt. Dies ist das neueste, das in Ordnung ist."
+  "herstel.skipped_other": "Die {n} neuesten Backups waren beschädigt. Dies ist das neueste, das in Ordnung ist.",
+  "serverLog.title": "Protokoll des Servers",
+  "serverLog.lead": "Die letzten {n} Warnungen und Fehler seit dem Start des Servers, neueste zuerst. Meldet ein Mitglied ein Problem mit einem Anfragecode, such ihn hier. Das vollständige Protokoll liegt auf dem Server: {where}.",
+  "serverLog.find": "Suchen (Anfragecode oder Wort)",
+  "serverLog.findIn": "{id} im Protokoll des Servers suchen",
+  "serverLog.empty": "Keine Warnungen oder Fehler seit dem Start des Servers.",
+  "serverLog.shown": "{n} Zeilen",
+  "serverLog.found": "{n} Zeilen mit {q}",
+  "serverLog.none": "Keine Zeile mit {q} seit dem Start des Servers. War es davor, schau ins vollständige Protokoll.",
+  "serverLog.error": "Fehler",
+  "serverLog.warning": "Warnung",
+  "serverLog.fullTitle": "Das vollständige Protokoll lesen",
+  "serverLog.full": "Mit Docker: {docker}. Als systemd-Dienst: {systemd}. Such dort auch nach dem Anfragecode. SELFHOST.md, ‘The server log’, erklärt es.",
+  "serverLog.load": "Das Protokoll des Servers lässt sich nicht laden. Versuch es noch einmal.",
+  "serverLog.lastStop": "Der Server wurde letztes Mal nicht sauber beendet, gegen {when}.",
+  "serverLog.crash": "Akkoord ist abgestürzt: {line}. Kopier diese Zeile, wenn du es meldest.",
+  "serverLog.killed": "Es wurde kein Fehler festgehalten: Wahrscheinlich fiel der Strom aus, war der Speicher voll oder wurde der Prozess hart beendet."
 }

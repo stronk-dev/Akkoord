@@ -311,6 +311,19 @@ This check covers local files only. Akkoord's own backups (a backup folder, a ma
 
 You don't need to watch Beheer (`/beheer`). Every admin gets a notice in the bell when a band request or a report waits, when no backup is set up (after the first day) or the backup is stale, when a backup's *Hersteltest* failed or never ran in its first week, when the last backup could not read every original kept on a machine, in S3 or at Frameworks (for a day), when a disk is more than 80% full, when a machine with a duty has been offline for six hours, and, with the [optional version check](#the-optional-version-check) on, when a newer release is out. Modules that work in the background call too: the mail relay refusing (told by push and the bell, never by mail), Frameworks failing three times or refusing its token, a catalogue download still failing after six hours, Spotify refusing the app's client id or secret, the S3 bucket unreachable for half an hour or full, a machine store with a duty more than 80% full, and a `provider.key` that no longer opens the stored secrets. Overzicht lists the same. One notice per condition until it is resolved, however often the module fails, also across a restart. To get these with Akkoord closed, tick **Serverpunten (beheer)** under Ik → Instellingen → Meldingen (`/ik/instellingen#meldingen`) → *Wat komt waar*: on this device ([Web Push](#browser-notifications-web-push)) and, with e-mail configured (Beheer → Inrichten → E-mail (`/beheer?tab=inrichten&view=email`)) and a confirmed address, by mail. The notices name the disk or the machine and link into Beheer (`/beheer`); they never carry addresses, a requester's details or secrets.
 
+## The server log
+
+Akkoord writes its log to standard error as `key=value` lines (`time=… level=WARN msg=… request=…`). Read it where your setup keeps it:
+
+```sh
+docker compose logs --since 24h akkoord      # with Docker
+journalctl -u akkoord --since today          # as a systemd service
+```
+
+Every answer carries a short request code (the `X-Akkoord-Request` header, eight letters). A failed one shows it to the member, and *Probleem melden* sends it along with the report; the log line of that failure has the same `request=` code and the route, so `docker compose logs akkoord | grep abcdefgh` finds it. You do not need a shell for the recent part: Beheer → Bewaken → Problemen (`/beheer?tab=bewaken&view=problemen`) shows **Logboek van de server**, the last 200 warnings and errors since the start (kept in memory only, gone at a restart), with a search field; a report with a request code has a button that looks it up there.
+
+When the server did not stop cleanly the last time (power loss, `kill -9`, the container runtime, out of memory, or a crash), Beheer says so in Bewaken → Status en back-ups and in Logboek van de server, with the time and, after a crash, the first line Go wrote. Akkoord knows because it keeps a marker next to the database while it runs (`akkoord.db.running`, removed at a clean stop) and lets Go write a crash to `akkoord.db.crash`. Both are small and safe to delete while Akkoord is stopped.
+
 ## Local recording space
 
 On Linux and macOS, Akkoord checks free space before accepting a new recording, even when the final copy goes to S3. It sets aside the remaining bytes of every unfinished recording upload across bands, including after a restart. New uploads that would use the reserve receive HTTP 507. Accepted uploads can still finish.
