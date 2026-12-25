@@ -14504,6 +14504,7 @@
   "draft.refusedShort": "The admin did not approve this band. Everything is read-only.",
   "draft.blocked": "That works once the admin approves your band.",
   "draft.live": "{band} is approved. Inviting and sharing work now.",
+  "draft.hello": "Welcome to {band}, {name}! Set up songs and the first date already; inviting works after approval.",
   "begin.inviteHintDraft": "You can invite once the admin approves your band. Meanwhile, set up songs and the first date.",
   "personal.refuseUntil": "You can still refuse until {time}",
   "personal.refuseOver": "The 24 hours to refuse have passed.",

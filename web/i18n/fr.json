@@ -14624,6 +14624,7 @@
   "draft.refusedShort": "L’admin n’a pas approuvé ce groupe. Tout est en lecture seule.",
   "draft.blocked": "Ça marchera dès que l’admin aura approuvé votre groupe.",
   "draft.live": "{band} est approuvé. Inviter et partager marchent maintenant.",
+  "draft.hello": "Bienvenue dans {band}, {name} ! Prépare déjà des morceaux et la première date ; inviter marchera après l’approbation.",
   "begin.inviteHintDraft": "Tu pourras inviter dès que l’admin aura approuvé votre groupe. En attendant, prépare des morceaux et la première date.",
   "personal.refuseUntil": "Refus encore possible jusqu’à {time}",
   "personal.refuseOver": "Les 24 heures pour refuser sont passées.",

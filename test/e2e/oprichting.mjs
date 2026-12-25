@@ -138,6 +138,8 @@ try {
   check(/Wacht op goedkeuring van de beheerder/.test(bar || '') && /werken na goedkeuring/.test(bar || ''), 'the band bar: waits for the admin, says what works after it', bar);
   const draftHint = await beginHint(L);
   check(/zodra de beheerder jullie band goedkeurt/.test(draftHint || ''), 'Begin hier: Nodig je band uit says inviting works after approval', draftHint);
+  const hi = await L.ev(`const t=document.getElementById('toast');return t&&!t.hidden?t.textContent:''`);
+  check(!/Nodig je bandleden uit/.test(hi), 'draft: the welcome line does not send Lotte to invite people', hi);
   await looks(L, 'm36-vandaag');
   // Inside it works: a song and the first rehearsal.
   check((await call(L, 'POST', '/api/songs', { body: 'Title: Ochtendlicht\nKey: G\n\n[Couplet]\nG D\nla la la\n' })).status === 201, 'draft: a song goes in');
@@ -153,6 +155,12 @@ try {
   await looks(L, 'm36-leden');
   const pub = await L.ev(`return (await fetch('/p/de-morgen')).status`);
   check(pub !== 200, 'draft: no public band page', pub);
+
+  // The status page, still waiting: the band is there, for Lotte only.
+  await L.go('/aanvragen#status=' + encodeURIComponent(code));
+  const ready = await L.until(`const k=document.getElementById('aqDraftReady');return k?k.textContent.replace(/\\s+/g,' ').trim():null`, 12000);
+  check(/alleen voor jou/.test(ready || '') && /Naar de band/.test(ready || ''), 'status page while waiting: the band is set up already, with the way to it', ready);
+  await looks(L, 'm36-status-klaar');
 
   // The admin approves: the same band goes live, said once.
   const rid = await requestId('De Morgen');

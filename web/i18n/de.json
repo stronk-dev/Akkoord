@@ -14504,6 +14504,7 @@
   "draft.refusedShort": "Der Admin hat diese Band nicht freigegeben. Alles ist schreibgeschützt.",
   "draft.blocked": "Das geht, sobald der Admin eure Band freigibt.",
   "draft.live": "{band} ist freigegeben. Einladen und Teilen gehen jetzt.",
+  "draft.hello": "Willkommen in {band}, {name}! Richte schon Lieder und den ersten Termin ein; Einladen geht nach der Freigabe.",
   "begin.inviteHintDraft": "Einladen geht, sobald der Admin eure Band freigibt. Richte so lange Lieder und den ersten Termin ein.",
   "personal.refuseUntil": "Ablehnen geht noch bis {time}",
   "personal.refuseOver": "Die 24 Stunden zum Ablehnen sind vorbei.",

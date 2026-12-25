@@ -280,8 +280,8 @@ async function drawStatus(root: HTMLElement, code: string) {
   const nightLine = n?.play ? `<p id="aqNightSent">${uiText('night.askSent')} <a href="/uitagenda/${n.id}">${esc(nightLabel(n))}</a></p>` : '';
   if (musician && s.state === 'approved') await loadRegions();
   // A2 M36: while a band request waits, the band can be set up already, privately.
-  const toDraft = s.slug ? `<a href="/b/${esc(s.slug)}/vandaag" data-band-link>${uiText('invite.toBand')}</a>` : '';
-  const draft = musician || s.night ? '' : s.draft ? `<p id="aqDraftReady">${icon('pencil')} ${t('draft.ready')} ${toDraft}</p>`
+  const toDraft = s.slug ? `<div class="aqrow"><a class="btn" href="/b/${esc(s.slug)}/vandaag" data-band-link>${icon('next')} ${uiText('invite.toBand')}</a></div>` : '';
+  const draft = musician || s.night ? '' : s.draft ? `<div id="aqDraftReady"><p>${icon('pencil')} ${t('draft.ready')}</p>${toDraft}</div>`
     : `<div class="aqdraft" id="aqDraft"><b>${t('draft.offerH')}</b><p>${t('draft.offer')}</p>
       ${s.age16 ? '' : `<label class="aqage"><input type="checkbox" id="aqDraftAge"> ${t('invite.age16')} <a href="/afspraken" target="_blank" rel="noopener">${t('invite.age16Terms')}</a></label>`}
       <div class="aqrow"><button class="pri" data-q="draft">${icon('pencil')} ${t('draft.make')}</button></div></div>`;
@@ -291,9 +291,9 @@ async function drawStatus(root: HTMLElement, code: string) {
       ${s.age16 ? '' : `<label class="aqage"><input type="checkbox" id="aqStartAge"> ${t('invite.age16')} <a href="/afspraken" target="_blank" rel="noopener">${t('invite.age16Terms')}</a></label>`}
       <div class="aqrow"><button class="pri" data-q="start">${icon('plus')} ${uiText('uiLanding.bandBeginnen')}</button></div>
       <p class="small">${uiText('uiLanding.opEenAnderApparaatBeginnen')}</p>`
-    : s.state === 'rejected' ? `<p>${uiText('uiLanding.deBeheerderHeeftJeAanvraag')} <b>${esc(s.band)}</b> afgewezen.</p>${s.note ? `<p>“${esc(s.note)}”</p>` : ''}${s.draft ? `<p id="aqDraftKept">${t('draft.kept')} ${toDraft}</p>` : ''}`
+    : s.state === 'rejected' ? `<p>${uiText('uiLanding.deBeheerderHeeftJeAanvraag')} <b>${esc(s.band)}</b> afgewezen.</p>${s.note ? `<p>“${esc(s.note)}”</p>` : ''}${s.draft ? `<div id="aqDraftKept"><p>${t('draft.kept')}</p>${toDraft}</div>` : ''}`
     : s.state === 'used' ? `<p><b>${esc(s.band)}</b> bestaat. ${s.slug ? `<a href="/b/${esc(s.slug)}/liedjes" data-band-link>${uiText('invite.toBand')}</a>` : ''}</p>`
-    : `<p>${uiText('uiLanding.jeAanvraagIsNa30')}</p>${s.draft ? `<p id="aqDraftKept">${t('draft.kept')} ${toDraft}</p>` : ''}`;
+    : `<p>${uiText('uiLanding.jeAanvraagIsNa30')}</p>${s.draft ? `<div id="aqDraftKept"><p>${t('draft.kept')}</p>${toDraft}</div>` : ''}`;
   root.innerHTML = `<section><h2 id="aqH">${icon(s.state === 'approved' || s.state === 'used' ? 'check' : s.state === 'open' ? 'calendar' : 'warn')} ${title()}</h2>
     <p class="aqstate" id="aqState" data-state="${s.state}">${musician && s.state === 'used' ? uiText('aanvraag.accountMade') : esc(STATE[s.state])}</p>${body}${nightLine}
     <div id="aqMsg" role="alert"></div>
@@ -324,7 +324,7 @@ async function drawStatus(root: HTMLElement, code: string) {
     b.disabled = false;
     if (!x.ok) { $('aqMsg').textContent = x.status === 429 ? uiText('uiLanding.teVeelPogingenWachtEen') : uiText('uiLanding.datLukteNietOpenJe'); mascot('shake'); drawStatus(root, code); return }
     // The code stays on this device: the request still waits, and its page says when it is decided.
-    sessionStorage.setItem('akkoord.hello', uiText('socialMsg.hello', {band: x.j.workspace.name, name: x.j.name}));
+    sessionStorage.setItem('akkoord.hello', t('draft.hello', {band: x.j.workspace.name, name: x.j.name}));
     location.assign('/b/' + x.j.workspace.slug + '/vandaag');
   });
   root.querySelector('[data-q=start]')?.addEventListener('click', async e => {

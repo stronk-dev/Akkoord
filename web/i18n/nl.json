@@ -14504,6 +14504,7 @@
   "draft.refusedShort": "De beheerder heeft deze band niet goedgekeurd. Alles is alleen-lezen.",
   "draft.blocked": "Dat kan zodra de beheerder jullie band goedkeurt.",
   "draft.live": "{band} is goedgekeurd. Uitnodigen en delen werken nu.",
+  "draft.hello": "Welkom in {band}, {name}! Zet alvast liedjes en de eerste datum klaar; uitnodigen kan na goedkeuring.",
   "begin.inviteHintDraft": "Uitnodigen kan zodra de beheerder jullie band goedkeurt. Zet intussen liedjes en de eerste datum klaar.",
   "personal.refuseUntil": "Toch weigeren kan tot {time}",
   "personal.refuseOver": "De 24 uur om toch te weigeren zijn voorbij.",
