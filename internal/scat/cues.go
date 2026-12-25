@@ -189,3 +189,37 @@ func (s singers) scatCue(note string) string {
 	}
 	return "> Zang: " + strings.Join(words, " + ")
 }
+
+// CueOf reads a note's text ("Zang: Noor + 2e stem", "Toetsen: orgel") as a
+// part cue: its part ("vocals" or "keys") and, for vocals, who sings
+// (web/src/song/cues.ts partCue). ok is false for a plain pencil note.
+func CueOf(note string) (part string, voices []string, ok bool) {
+	c, ok := partCue(note)
+	return c.part, c.voices, ok
+}
+
+// MyVoices is cues.ts myVoices: the voices a person sings in a song, from
+// their parts and their name. Any vocal part sings "samen" and its own voice
+// (Zang or Zang 1 the lead, Zang 2 the second); the name matches a cue that
+// names them, in full or by first name.
+func MyVoices(parts []string, name string) map[string]bool {
+	out := map[string]bool{}
+	for _, p := range parts {
+		w := instruments.Norm(strings.TrimSpace(p))
+		if !numberedVoice.MatchString(w) && instruments.FamilyOf(w) != "vocals" {
+			continue
+		}
+		out["all"] = true
+		out[cueLabelVoice(w)] = true
+	}
+	if n := strings.ToLower(strings.TrimSpace(name)); n != "" {
+		out["name:"+cueSpace.ReplaceAllString(n, " ")] = true
+		out["name:"+strings.Fields(n)[0]] = true
+	}
+	return out
+}
+
+// PlaysKeys is cues.ts playsKeys over a person's parts.
+func PlaysKeys(parts []string) bool {
+	return slices.ContainsFunc(parts, func(p string) bool { return instruments.FamilyOf(instruments.Norm(p)) == "keys" })
+}

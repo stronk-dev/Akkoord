@@ -1207,6 +1207,7 @@ func chartPartHTML(pt pubText, sheet string, p *briefPart) string {
 		}
 	}
 	laneEnd := -1
+	var voice []string // who sings from the last vocal cue of this section
 	for i, l := range strings.Split(sheet, "\n") {
 		if i == laneEnd {
 			sb.WriteString(`</details>`)
@@ -1235,15 +1236,16 @@ func chartPartHTML(pt pubText, sheet string, p *briefPart) string {
 			}
 			continue
 		}
-		switch {
-		case t == "":
+		if t == "" {
 			continue
-		case strings.HasPrefix(t, "[") && strings.HasSuffix(t, "]"):
+		}
+		if name, _, ok := scat.HeaderName(t); ok && strings.HasPrefix(t, "[") { // the band's own sheet may carry "[Intro] x2"
 			if open {
 				sb.WriteString(`</div>`)
 			}
-			sb.WriteString(`<div class="sec"><h4>` + e(strings.Trim(t, "[]")) + `</h4>`)
+			sb.WriteString(`<div class="sec"><h4>` + e(name) + `</h4>`)
 			open = true
+			voice = nil
 			continue
 		}
 		if !open {
@@ -1252,17 +1254,33 @@ func chartPartHTML(pt pubText, sheet string, p *briefPart) string {
 		}
 		if cue, ok := strings.CutPrefix(t, ">"); ok { // a part cue: the band's own words (W85)
 			if cue = strings.TrimSpace(cue); cue != "" {
-				sb.WriteString(`<div class="cue">` + e(cue) + `</div>`)
+				// The reader's own cue stands out, as on the signed-in sheet (W79): a vocal
+				// cue naming their voice or name, the keys cue for a keys player.
+				cls := "cue"
+				if part, voices, ok := scat.CueOf(cue); ok && p != nil {
+					if part == "vocals" {
+						voice = voices
+					}
+					if (part == "vocals" && sings(voices, p.Voices)) || (part == "keys" && p.Keys) {
+						cls = "cue mine"
+					}
+				}
+				sb.WriteString(`<div class="` + cls + `">` + e(cue) + `</div>`)
 			}
 			continue
 		}
 		bars, rep, ok := chordBars(t)
 		if !ok {
+			// A sung line under a cue that names the reader's voice is theirs (W79).
+			own := ""
+			if p != nil && !strings.Contains(t, "|") && sings(voice, p.Voices) {
+				own = " mine"
+			}
 			if p != nil && p.Lyrics && !strings.Contains(t, "|") { // a sung line on a ticked personal link
-				sb.WriteString(`<div class="ly">` + e(t) + `</div>`)
+				sb.WriteString(`<div class="ly` + own + `">` + e(t) + `</div>`)
 				continue
 			}
-			sb.WriteString(`<div class="ln">` + e(l) + `</div>`)
+			sb.WriteString(`<div class="ln` + own + `">` + e(l) + `</div>`)
 			continue
 		}
 		sb.WriteString(`<div class="bars">`)
@@ -1281,6 +1299,11 @@ func chartPartHTML(pt pubText, sheet string, p *briefPart) string {
 		sb.WriteString(`</div>`)
 	}
 	return sb.String()
+}
+
+// sings is cues.ts sings: a line with these voices is one the reader sings.
+func sings(voices []string, mine map[string]bool) bool {
+	return slices.ContainsFunc(voices, func(v string) bool { return mine[v] })
 }
 
 // chordBars splits a chord line into bars. ok is false for anything that is

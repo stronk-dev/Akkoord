@@ -20,10 +20,17 @@ try {
   await A.join(INV, 'Olga');
   await A.size(1440, 900);
   const mk = async body => (await A.ev(req('POST', '/api/songs', { body }))).j.id;
-  const s1 = await mk('Title: Eerste stap\nKey: C\nDuur: 3:10\nLink: https://youtu.be/0123456789A\n\n[Couplet]\nC       G\nla la lente\n');
+  const s1 = await mk('Title: Eerste stap\nKey: C\nDuur: 3:10\nLink: https://youtu.be/0123456789A\n\n[Couplet]\n> Toetsen: orgel\nC       G\nla la lente\n');
   const s2 = await mk('Title: Tweede ronde\nKey: Am\n\n[Refrein]\nAm      F\nhey ho zomer\n');
   const s3 = await mk('Title: Oude meuk\n\n[Couplet]\nD\nna na herfst\n');
   const s4 = await mk('Title: Los liedje\n\n[Couplet]\nE\nwinter tralala\n');
+  // W99 (A2 BC-7): my own sound for the band's keys cue and the remarks on the sheet go along offline.
+  await A.ev(req('PUT', '/api/planner/roles', { roles: ['toetsen'] }));
+  check((await A.ev(req('PUT', `/api/songs/${s1}/mysound`, { cue: 'orgel', patch: 'A12 Hammond' }))).j?.patch === 'A12 Hammond', 'setup: my own sound beside the band\'s "orgel"');
+  const rev1 = (await A.ev(req('GET', `/api/songs/${s1}`))).j.rev;
+  const mark = (await A.ev(req('POST', `/api/songs/${s1}/comments`, { text: 'lang aanhouden', anchor: { kind: 'text', rev: rev1, row: 8, col: 6, row2: 8, col2: 11 } }))).j;
+  const settled = (await A.ev(req('POST', `/api/songs/${s1}/comments`, { text: 'al geregeld', anchor: { kind: 'text', rev: rev1, row: 7, col: 0, row2: 7, col2: 1 } }))).j;
+  check(!!mark?.id && !!settled?.id && (await A.ev(req('POST', `/api/comments/${settled.id}/done`, {}))).status < 300, 'setup: an open remark on "lente" and one marked Klaar', [mark, settled]);
   const timingPath='/api/songs/'+s1+'/alignments';
   const {source,signature,song_rev,rev}=(await A.ev(req('GET',timingPath))).j.items[0];
   check((await A.ev(req('PUT',timingPath,{source,signature,song_rev,rev,blocks:[{seq:0,start:4}]}))).status===200,'setup: confirm source timing');
@@ -64,6 +71,9 @@ try {
   let paths = await A.ev(CACHED);
   check([`/api/songs/${s1}`, `/api/songs/${s2}`, `/api/setlists/${set.id}`, `/api/songs/${s1}/myview`, `/api/agenda/${rep.id}`, '/api/sheets'].every(p => paths.includes(p)) && paths.some(p => p.startsWith('/api/planner?from=')),
     'cache: the set, its songs, my view, the rehearsal agenda, grips and the planner month', paths);
+  check(await cachedUntil(A, p => p.includes('/api/mysounds') && p.includes(`/api/songs/${s1}/comments`)), 'cache: my own sounds and the song\'s remarks', await A.ev(CACHED));
+  const keptLayer = await A.ev(`for(const k of (await caches.keys()).filter(k=>k.startsWith('akkoord-data-member-'))){const c=await caches.open(k);for(const q of await c.keys())if(new URL(q.url).pathname.endsWith('/songs/${s1}/comments'))return (await c.match(q)).json()}return null`);
+  check(keptLayer?.items?.length === 1 && keptLayer.items[0].id === mark.id && keptLayer.items[0].state === 'open' && !!keptLayer.items[0].place, 'cache: only the open, placed remark is kept, not the settled one', keptLayer);
   check(paths.includes(`/api/songs/${s3}`) && paths.includes(`/api/setlists/${old.id}`) && !paths.some(p => /recordings|tracks|audio|convs|notices/.test(p)), 'cache: past material, never audio or talk', paths);
   check(await A.ev(`const k=Object.keys(localStorage).filter(k=>k.startsWith('akkoord.offline.warm.')&&k.endsWith('.next'));return k.length>=1&&k.every(x=>!/lente|zomer|Utrecht|Markt/.test(localStorage.getItem(x)))`), 'device note: ids and days only, no lyrics or places');
   if (SHOTS) { await sleep(300); await A.shot(`${SHOTS}/offline-setlist-1440.png`) }
@@ -143,6 +153,13 @@ try {
   await A.click('#stageX');
   await A.go(`/liedjes/${s1}`);
   check(await A.until(`return document.getElementById('src').value.includes('lente')`, 8000), 'offline: a kept song opens on its own');
+  // Cold start on stage: my own sound and the remark mark are still on the sheet.
+  await A.ev("localStorage.setItem('akkoord.songs.view',JSON.stringify({sheet:'screen',edit:false,prev:true}))");
+  await A.go(`/liedjes/${s1}`);
+  check(await A.until(`return document.querySelector('#pages .ak-cue[data-sound=orgel] .ak-patch')?.textContent==='A12 Hammond'`, 10000), 'offline: my own sound stands beside "orgel"',
+    await A.ev(`return document.querySelector('#pages .ak-cue')?.outerHTML`));
+  check(await A.until(`return !!document.querySelector('#pages .ak-rmk [data-remark="${mark.id}"]')&&!document.querySelector('#pages .ak-rmk [data-remark="${settled.id}"]')`, 10000), 'offline: the open remark is drawn on the sheet',
+    await A.ev(`return document.querySelectorAll('#pages .ak-rmk [data-remark]').length`));
   await A.go(`/planner/${GIG.slice(0, 7)}?dag=${GIG}`);
   check(await A.until(`return !!document.querySelector('.plev [data-off="ev:${gig.id}"]')&&document.querySelector('.plev').textContent.includes('Café de Zon')`, 10000), 'offline: the planner shows the gig with its badge');
   const path = '/b/'+other.slug;

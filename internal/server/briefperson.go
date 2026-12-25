@@ -297,7 +297,12 @@ func (s *server) personalBrief(r *http.Request, t pubText, ws store.Workspace, e
 			}
 			ps.Sheet = scat.TransposeChart(sv.Sheet, n, scat.FlatKey(ps.Key))
 		}
-		ps.Form = briefForm(ps.Sheet, ps.Part)
+		// Their own sung lines (W79): their vocal parts in this song and their name.
+		ps.Part.Voices, ps.Part.Keys = scat.MyVoices(ps.Part.Roles, b.Name), scat.PlaysKeys(ps.Part.Roles)
+		if ps.Part.Out {
+			ps.Part.Voices, ps.Part.Keys = nil, false
+		}
+		ps.Form = briefForm(x.Doc.Body, ps.Part)
 		for _, l := range scat.SheetLanes(ps.Sheet) {
 			v.Folded = v.Folded || !ps.Part.own(l.Name)
 		}
@@ -354,6 +359,7 @@ a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 
 .form{list-style:none;display:flex;flex-wrap:wrap;gap:6px;padding:0;margin:4px 0 10px}.form li{border:1px solid #d8d2ca;border-radius:999px;padding:3px 10px;font-weight:650;white-space:nowrap}
 .form li.mine{background:#141210;border-color:#141210;color:#fff}.form .n,.form .x{font-weight:500;color:#6b645c}.form li.mine .n,.form li.mine .x{color:#e9e4dd}
 .songpart{margin:0 0 6px;font-size:15px}.songpart.sitout{color:#6b645c;font-style:italic}.cue{margin:4px 0 2px;font-size:13px;font-style:italic;color:#6b645c}.ly{margin:2px 0 6px;font-size:16px;line-height:1.45;overflow-wrap:anywhere}
+.cue.mine{color:#b63521;font-weight:700;font-style:normal}.ln.mine,.ly.mine{font-weight:700;color:#141210;background:#f2c94c33;border-radius:3px}.form .h{font-weight:700;font-size:12px;letter-spacing:.04em;color:#b63521}.form li.mine .h{color:#f2c94c}
 .lane{margin:4px 0;border-left:2px solid #d8d2ca;padding-left:8px}.lane.mine{border-left-color:#141210}
 .lane summary{display:flex;align-items:center;gap:4px;min-height:44px;font-size:13px;font-weight:700;color:#6b645c;list-style:none}.lane summary::-webkit-details-marker{display:none}
 .lane summary::before{content:"";width:0;height:0;border:5px solid transparent;border-left:6px solid currentColor;border-right:0;margin-right:6px;transition:transform .15s}.lane[open]>summary::before{transform:rotate(90deg)}.lane.mine summary{color:#141210}.lane summary span{font-weight:500}
