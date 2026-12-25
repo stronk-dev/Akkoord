@@ -198,6 +198,8 @@ try {
   check(await B.until(`const r=document.querySelector('#bTalk .tkrow');return !!r&&r.textContent.includes('Wie zingt')&&r.classList.contains('unread')&&!!r.querySelector('.udot')`), 'live: B sees the new thread, unread');
   await B.click('#bTalk .tkrow');
   await B.until(`return document.querySelector('#inspB .cvl')?.textContent.includes('proberen')`);
+  // M54 (A2 COH-2): the composer says who reads it, and the field is described by that line.
+  check(await B.ev(`const ta=document.querySelector('#inspB .cvf textarea'),p=document.getElementById(ta?.getAttribute('aria-describedby')||'-');return !!p&&p.classList.contains('cvaud')&&p.textContent.includes('De band leest dit')`), 'M54: a band thread\'s composer says De band leest dit');
   await B.type('#inspB .cvf textarea', 'Goed plan');
   await B.ev(`document.querySelector('#inspB .cvf').requestSubmit()`);
   check(await B.until(`return document.querySelector('#inspB .cvl')?.textContent.includes('Goed plan')&&!document.querySelector('#bTalk .tkrow.unread')`), 'band thread: B reads and replies');

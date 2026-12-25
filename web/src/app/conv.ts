@@ -27,6 +27,7 @@ import { t as tr } from './i18n.ts';
 import { mentionField, mentionWrap, fieldOf } from './mentionfield.ts';
 import { esc, api, app, owner, toast, copy, onCtx, menu, nav, full, bp, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
+import { convAudienceKey, audienceIcon } from './whosees.ts';
 import { onLive } from './live.ts';
 import { avatar, picAvatar, rememberAvatars } from './avatar.ts';
 import {
@@ -97,6 +98,8 @@ export interface ConvOpts {
   scopedPics?: boolean;
   /** Above the composer (a plein: "Je post als …"). */
   composerTop?: () => string;
+  /** Who reads what is written here (M54): a catalogue key; left out, the conversation's scope decides; false: no line. */
+  audience?: string | false;
   /** Extra fields of a new message (a plein: as_band). */
   postExtra?: () => Record<string, unknown>;
   /** Extra items of a message's menu (a plein: hide, report). */
@@ -205,6 +208,12 @@ class View implements ConvView {
   /** Did I write m? The server says so per person (a Gesprek is the person's, whatever band they wrote from). */
   isMine(m: Msg) { return m.mine ?? (!!m.author && m.author === this.meId()) }
   ta() { return this.el.querySelector<HTMLTextAreaElement>('.cvf textarea') }
+  /** The composer's "who reads this" line (M54, A2 COH-2), described by the field. */
+  audienceLine(c: ConvInfo) {
+    if (this.o.audience === false) return '';
+    const key = this.o.audience ?? convAudienceKey(c.scope, c.plein);
+    return `<p class="small cvaud" id="cvaud-${c.id}">${icon(audienceIcon(key))} ${esc(tr(key))}</p>`;
+  }
 
   async reload() {
     const r = await api<{ conv: ConvInfo; messages: Msg[]; more: boolean; read_at?: number }>('GET', `/api/convs/${this.id}`, undefined, true);
@@ -266,6 +275,7 @@ class View implements ConvView {
         <button type="button" class="cvjump" data-a="latest" hidden>${icon('down')} <span>${tr('talk.latest')}</span></button>
         ${closed ? `<p class="small cvclosed">${icon('archive')} ${tr(c.gone ? 'talk.closedGone' : 'talk.closedArchived')}</p>` : `<form class="cvf" aria-label="${tr('talk.write')}">
           ${this.o.composerTop?.() ?? ''}
+          ${this.audienceLine(c)}
           <div class="cvctx" hidden></div>
           <div class="cvbox">
             <div class="cvtools" role="toolbar" aria-label="${tr('talk.format')}">
@@ -277,7 +287,7 @@ class View implements ConvView {
               <button type="button" class="cvtb" data-a="attfile" aria-label="${tr('talk.attachFileAdd')}" data-tip="${tr('talk.attachFileAdd')}">${icon('file')}</button>` : ''}
               ${cards ? `<button type="button" class="cvtb cvshare" data-a="share" data-tip="${tr('talk.shareTip')}">${icon('share')}<span>${tr('talk.share')}</span></button>` : ''}
             </div>
-            <div class="cvta">${mentionWrap(`<textarea name="t" rows="1" maxlength="4000" enterkeyhint="${touch() ? 'enter' : 'send'}" placeholder="${esc(this.o.placeholder ?? tr('talk.messageTo', { name: c.title || tr('talk.theConversation') }))}" aria-label="${tr('talk.message')}">${esc(draft)}</textarea>`)}
+            <div class="cvta">${mentionWrap(`<textarea name="t" rows="1" maxlength="4000" enterkeyhint="${touch() ? 'enter' : 'send'}" placeholder="${esc(this.o.placeholder ?? tr('talk.messageTo', { name: c.title || tr('talk.theConversation') }))}" aria-label="${tr('talk.message')}"${this.o.audience === false ? '' : ` aria-describedby="cvaud-${c.id}"`}>${esc(draft)}</textarea>`)}
               ${att ? `<button type="button" class="cvtb cvmic" data-a="voice" aria-label="${tr('talk.voiceRecord')}" data-tip="${tr('talk.voiceRecord')}">${icon('mic')}</button>` : ''}
               <button class="pri cvsend" aria-label="${tr('talk.send')}" data-tip="${tr('talk.send')}">${icon('send')}</button></div>
             <div class="cvac pop" role="listbox" hidden></div>

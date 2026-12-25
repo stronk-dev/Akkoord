@@ -25,6 +25,7 @@ const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringi
 const pleinen = async p => (await call(p, 'GET', '/api/pleinen')).j?.pleinen ?? [];
 async function post(p, text) {
   await p.until(`return !!document.querySelector('#tConv .cvf textarea')`);
+  check(await p.ev(`return document.querySelector('#tConv .cvaud')?.textContent.includes('Iedereen op Akkoord die muzikant is, leest dit')`), 'M54: a plein\'s composer says every musician reads it');
   await p.type('#tConv .cvf textarea', text);
   await p.ev(`document.querySelector('#tConv .cvf').requestSubmit()`);
   return p.until(`return [...document.querySelectorAll('#tConv .cvm')].some(m=>m.textContent.includes(${JSON.stringify(text)}))`);

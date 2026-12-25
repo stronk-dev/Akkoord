@@ -430,6 +430,7 @@ function mountDiscussion(p: Plein, topic?: Topic) {
     },
     scopedPics: true,
     share: 'plein',
+    audience: 'whoSees.plein', // M54: a plein is read by every musician on Akkoord
     placeholder: topic?.guide === 'intro' ? uiText('uiOverleg.ikBenIkSpeelIn') : topic ? uiText('uiOverleg.schrijfJeReactie') : `${uiText('uiOverleg.berichtIn')} ${p.title}`,
     empty: uiText('uiOverleg.nogNietsGezegdInDit'),
     composerTop: () => `<div class="row plhat small">${icon('user')} ${uiText('uiOverleg.jePostAls')} ${lid
