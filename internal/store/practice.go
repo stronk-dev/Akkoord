@@ -23,6 +23,11 @@ type WorkSource struct {
 	Instrument string `json:"instrument,omitempty"`
 	Change     string `json:"change,omitempty"`
 	Shapes     string `json:"shapes,omitempty"`
+	// Take, Start, End: the take moment this item came from (M45), seconds on
+	// the recording's own timeline; 0 without one.
+	Take  int64   `json:"take,omitempty"`
+	Start float64 `json:"start,omitempty"`
+	End   float64 `json:"end,omitempty"`
 }
 
 type WorkItem struct {
@@ -105,7 +110,8 @@ func (s *Store) PracticeSong(ctx context.Context, ws, song int64) error {
 }
 
 const workCols = `w.id, coalesce(w.song_id,0), w.section, w.note, w.pos, w.created_at, coalesce(w.done_at, 0),
- coalesce(v.id,0),coalesce(v.name,''), w.part_key,w.part_label,w.instrument,w.change,w.shapes,coalesce(w.learn_list,0)`
+ coalesce(v.id,0),coalesce(v.name,''), w.part_key,w.part_label,w.instrument,w.change,w.shapes,coalesce(w.learn_list,0),
+ coalesce(w.take_id,0),coalesce(w.take_start,0),coalesce(w.take_end,0)`
 
 // Check visibility on each read too. An ownership change cannot expose
 // someone else's collection name via an existing personal work item.
@@ -116,7 +122,7 @@ const workFrom = ` FROM work_items w
 
 func scanWork(sc interface{ Scan(...any) error }) (WorkItem, error) {
 	var it WorkItem
-	err := sc.Scan(&it.ID, &it.Song, &it.Section, &it.Note, &it.Pos, &it.Created, &it.Done, &it.Sheet, &it.Collection, &it.Part, &it.PartLabel, &it.Instrument, &it.Change, &it.Shapes, &it.Learn)
+	err := sc.Scan(&it.ID, &it.Song, &it.Section, &it.Note, &it.Pos, &it.Created, &it.Done, &it.Sheet, &it.Collection, &it.Part, &it.PartLabel, &it.Instrument, &it.Change, &it.Shapes, &it.Learn, &it.Take, &it.Start, &it.End)
 	return it, err
 }
 
@@ -235,6 +241,26 @@ func (s *Store) Practice(ctx context.Context, m Member, today string, since int6
 		rows.Close()
 		if err := rows.Err(); err != nil {
 			return p, err
+		}
+	}
+	// A take moment shows only while the member may still hear that take
+	// (M45): a take made private again or gone leaves the song item.
+	seen := map[int64]bool{}
+	for i := range p.Work {
+		w := &p.Work[i]
+		if w.Take == 0 {
+			continue
+		}
+		ok, known := seen[w.Take]
+		if !known {
+			var err error
+			if ok, err = s.RecordingVisible(ctx, w.Take, m); err != nil {
+				return p, err
+			}
+			seen[w.Take] = ok
+		}
+		if !ok {
+			w.Take, w.Start, w.End = 0, 0, 0
 		}
 	}
 	// A drill of a deleted song stays when it has shapes (they still carry a
@@ -368,8 +394,9 @@ func addWork(ctx context.Context, tx *sql.Tx, m Member, src WorkSource, note str
 		return ErrNotFound
 	}
 	e = tx.QueryRowContext(ctx, `SELECT id FROM work_items WHERE member_id=? AND song_id IS nullif(?,0) AND sheet_id IS nullif(?,0)
-            AND section=? AND part_key=? AND shapes=? AND (shapes!='' OR change=?) AND done_at IS NULL ORDER BY id LIMIT 1`,
-		m.ID, src.Song, src.Sheet, src.Section, src.Part, src.Shapes, src.Change).Scan(id)
+            AND section=? AND part_key=? AND shapes=? AND (shapes!='' OR change=?)
+            AND take_id IS nullif(?,0) AND coalesce(take_start,0)=? AND done_at IS NULL ORDER BY id LIMIT 1`,
+		m.ID, src.Song, src.Sheet, src.Section, src.Part, src.Shapes, src.Change, src.Take, src.Start).Scan(id)
 	if e == nil {
 		if note != "" {
 			if onlyNew {
@@ -382,9 +409,13 @@ func addWork(ctx context.Context, tx *sql.Tx, m Member, src WorkSource, note str
 	if !errors.Is(e, sql.ErrNoRows) {
 		return e
 	}
-	res, e := tx.ExecContext(ctx, `INSERT INTO work_items(workspace_id,member_id,song_id,sheet_id,section,part_key,part_label,instrument,change,shapes,note,pos,created_at)
-            VALUES(?,?,nullif(?,0),nullif(?,0),?,?,?,?,?,?,?,(SELECT coalesce(max(pos),0)+1 FROM work_items WHERE member_id=? AND done_at IS NULL),?)`,
-		m.Workspace.ID, m.ID, src.Song, src.Sheet, src.Section, src.Part, src.PartLabel, src.Instrument, src.Change, src.Shapes, note, m.ID, now())
+	var start, end any
+	if src.Take != 0 {
+		start, end = src.Start, src.End
+	}
+	res, e := tx.ExecContext(ctx, `INSERT INTO work_items(workspace_id,member_id,song_id,sheet_id,section,part_key,part_label,instrument,change,shapes,note,pos,created_at,take_id,take_start,take_end)
+            VALUES(?,?,nullif(?,0),nullif(?,0),?,?,?,?,?,?,?,(SELECT coalesce(max(pos),0)+1 FROM work_items WHERE member_id=? AND done_at IS NULL),?,nullif(?,0),?,?)`,
+		m.Workspace.ID, m.ID, src.Song, src.Sheet, src.Section, src.Part, src.PartLabel, src.Instrument, src.Change, src.Shapes, note, m.ID, now(), src.Take, start, end)
 	if e != nil {
 		return e
 	}

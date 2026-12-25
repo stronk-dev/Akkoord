@@ -2963,7 +2963,24 @@ internal/scat/cues_test.go                NONE
 internal/store/ownsounds.go               partcues
 internal/server/ownsounds_test.go         NONE
 internal/db/migrations/0274_own_sounds.sql partcues
-testdata/cues/**                          partcues songs signedout
+internal/db/migrations/0283_own_sound_words.sql partcues datarights
+web/src/song/render.ts                    partcues
+web/src/song/lanes.ts                     partcues
+testdata/cues/**                          partcues songs signedout cuefind
+
+# ---- part cues findable: Aanwijzing voor, hints, vervang in alle liedjes, Inzet, Backing (M46) ----
+test/e2e/cuefind.mjs                      SELF
+web/src/song/cues.ts                      cuefind
+web/src/song/entrycue.ts                  cuefind songroles consent
+web/src/song/entrycue.test.ts             NONE
+web/src/app/editor.ts                     cuefind conflict
+web/src/app/songroles.ts                  cuefind songroles consent
+web/src/app/songpanels.ts                 cuefind conflict
+web/src/app/instrumentfor.ts              cuefind instruments
+web/src/app/live.ts                       cuefind
+internal/server/cuenames.go               cuefind
+internal/server/cuenames_test.go          NONE
+web/src/music/instruments.json            cuefind instruments
 
 # ---- real lyrics on a personal link (W85), the brief per song (W86) --------
 internal/server/brieflyrics_test.go       NONE
@@ -3086,3 +3103,14 @@ web/src/song/bulk.ts            docimport
 testdata/bulk/havenlicht.*      docimport
 internal/transfer/assets.go     docimport
 test/e2e/docimport.mjs          SELF
+# M45: a werklijst item carries a take moment
+internal/db/migrations/0284_work_take_moment.sql werkmoment practice
+web/src/music/practice.ts               werkmoment
+web/src/music/workedits.ts              werkmoment
+web/src/app/prepare.ts                  werkmoment
+web/src/app/practice.ts                 werkmoment
+web/src/app/recordings.ts               werkmoment objectpage
+web/src/app/kladblok.ts                 kladblok
+internal/store/practice.go              werkmoment
+internal/server/practice.go             werkmoment
+test/e2e/werkmoment.mjs                 werkmoment

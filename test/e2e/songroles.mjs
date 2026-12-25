@@ -67,12 +67,16 @@ try{
     const choice=path+'[name=voiceKind]';
     check(await a.ev(`return document.querySelectorAll('${choice}').length===2&&!document.querySelector('${choice}:checked')`),'a new voice needs an explicit kind');
     if(await a.ev(`return !!document.querySelector('${choice}')`))await a.click(choice+'[value=own]');
-    await a.type(path+'[name=cue]','Tweede refrein');
+    // Inzet (M46): a picker over the song's sections that writes the cue into the text.
+    check(await a.until(`return !document.querySelector('${path}select[data-entry]')?.disabled`),'Inzet lists the song\'s sections');
+    await a.type(path+'select[data-entry]','0');
     await a.click(path+'[type=submit]');
     check(await text(a,path+'.srBody',label),'created '+label);
   };
   await add('Tweede stem hoog');
   await add('Tweede stem laag');
+  check(await a.until(`const b=(await (await fetch('/api/songs/${song}')).json()).body;return /\\[Refrein\\]\\n(> Tweede stem (hoog|laag): valt in\\n){2}/.test(b)&&b.includes('hoog: valt in')&&b.includes('laag: valt in')`),'Inzet wrote each part\'s cue under [Refrein] in the song text');
+  check(await text(a,path+'.srBody','Valt in bij Refrein'),'the Bezetting reads the Inzet back from the text');
   check((await call(a,'GET',roles)).j.parts.slice(-2).every(p=>p.own_part===true),'own voice choice is saved on the song');
   check(await text(a,'#sMineParts','2 open'),'the song updates its coverage after adding open parts');
   check(await a.ev(`return [...document.querySelectorAll('.songRoles section')].every(el=>el.querySelectorAll('button').length<=2)&&!!document.querySelector('.songRoles [data-part="0"] [data-role=practice]')`),'my worklist is visible and secondary actions are collapsed');

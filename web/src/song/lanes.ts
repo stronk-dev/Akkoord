@@ -5,7 +5,7 @@ import { isChordLine, hasRhythm } from './chord.ts';
 import type { Tuning } from '../music/tuning.ts';
 import { parseStaff, splitSystems, staffNames } from './staff.ts';
 import { sameHead, tabPrefix, type Line, type Section } from './parse.ts';
-import { cueLine } from './cues.ts';
+import { laneCue } from './cues.ts';
 
 export interface LaneRange {
   row:number; end:number; part:string; remark:string;
@@ -91,7 +91,7 @@ export function laneRanges(lines:string[],tabs:number[],header:(line:string)=>bo
   for(let row=0;row<lines.length;row++){
     if(header(lines[row])){counts.clear();continue}
     const m=/^\s*([^:]{1,60}?)\s*:\s*(.*)$/.exec(lines[row]);
-    if(!m||cueLine(lines[row]))continue; // "> Toetsen: orgel" above a grid is the band's cue, not a keys part
+    if(!m||laneCue(lines[row]))continue; // "> Toetsen: orgel" above a grid is the band's cue, not a keys part
     const part=lanePart(m[1],parts);
     if(!part)continue;
     const spec=laneSpec(m[1]), remark=m[2].trim();

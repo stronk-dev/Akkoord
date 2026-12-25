@@ -148,3 +148,16 @@ func TestKeysCueCarriesNoLyricLine(t *testing.T) {
 		}
 	}
 }
+
+// The same case as web/src/song/cues.test.ts "renaming a name in cues touches only cue lines".
+func TestRenameCueName(t *testing.T) {
+	text := "[A]\n> Zang: Mila\nMila zingt hier\n> Zang: Mila en 2e stem\n{c: Zang: Mila}\n> Mila: lead\n"
+	got, n := RenameCueName(text, "Mila", "Sam")
+	want := "[A]\n> Zang: Sam\nMila zingt hier\n> Zang: Sam en 2e stem\n{c: Zang: Sam}\n> Mila: lead\n"
+	if n != 3 || got != want {
+		t.Fatalf("got %d %q", n, got)
+	}
+	if got, _ := RenameCueName(text, "mila", "lead"); strings.Split(got, "\n")[1] != "> Zang: lead" {
+		t.Fatalf("role: %q", got)
+	}
+}

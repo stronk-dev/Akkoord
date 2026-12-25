@@ -22,6 +22,7 @@
 import { PHONE } from './widths.ts';
 import { t, tn, dateFormatter } from './i18n.ts';
 import { $, api, app, band, owner, full, load, store, removeStored, toast, actToast, copy, menu, modal, formDialog, esc, on, type CtxItem } from './core.ts';
+import { sectionHeads } from '../song/entrycue.ts';
 import { icon } from './icons.ts';
 import { onLive, onLiveOpen } from './live.ts';
 import { parseNight, sessionDay } from './mediapure.ts';
@@ -407,19 +408,31 @@ async function toWork(l: Line, _li: HTMLElement) {
   d.innerHTML = `<form><h2 id="padWorkT">${icon('list')} ${esc(t('pad.toWork'))}</h2><p class="small">${esc(t('pad.workWhich'))}</p>
     <label class="dlgf">${esc(t('pad.workSong'))}<input list="padWorkSongs" name="song" required autocomplete="off"></label>
     <datalist id="padWorkSongs">${songs.map(s => `<option value="${esc(s.title)}"></option>`).join('')}</datalist>
+    <label class="dlgf">${esc(t('pad.workSection'))}<input list="padWorkSecs" name="section" maxlength="60" autocomplete="off"></label>
+    <datalist id="padWorkSecs"></datalist>
     <p class="small" role="alert"></p>
     <div class="dlga"><button type="button">${esc(t('common.cancel'))}</button><button class="pri">${esc(t('pad.toWork'))}</button></div></form>`;
   document.body.append(d);
   const surface = show({ onDismiss: () => d.remove() });
   const form = d.querySelector('form')!;
   form.querySelector<HTMLButtonElement>('[type=button]')!.onclick = () => { void surface.dismiss() };
-  form.querySelector<HTMLInputElement>('input')!.focus();
+  const songIn = form.querySelector<HTMLInputElement>('input[name=song]')!, secIn = form.querySelector<HTMLInputElement>('input[name=section]')!;
+  const pick = () => { const name = songIn.value.trim().toLowerCase(); return name ? songs.find(s => s.title.toLowerCase() === name) ?? songs.find(s => s.title.toLowerCase().startsWith(name)) : undefined };
+  // The section the line was about (A2 BC-8): the chosen song's own section names to pick from.
+  let listed = 0;
+  songIn.addEventListener('change', async () => {
+    const song = pick();
+    if (!song || song.id === listed) return;
+    listed = song.id;
+    const r = await api<{ body: string }>('GET', `/api/songs/${song.id}`, undefined, true);
+    if (r.ok && listed === song.id) form.querySelector('#padWorkSecs')!.innerHTML = [...new Set(sectionHeads(r.j.body).map(h => h.name))].map(n => `<option value="${esc(n)}"></option>`).join('');
+  });
+  songIn.focus();
   form.onsubmit = async e => {
     e.preventDefault();
-    const name = form.querySelector<HTMLInputElement>('input')!.value.trim().toLowerCase();
-    const song = songs.find(s => s.title.toLowerCase() === name) ?? songs.find(s => s.title.toLowerCase().startsWith(name));
+    const song = pick();
     if (!song) { form.querySelector('[role=alert]')!.textContent = t('pad.workNone'); return }
-    const r = await changeWork([], 'POST', '', { song: song.id, section: '', note: l.body.slice(0, 500) });
+    const r = await changeWork([], 'POST', '', { song: song.id, section: secIn.value.trim().slice(0, 60), note: l.body.slice(0, 500) });
     if (d.open) d.close(); d.remove();
     if (r) toast(`${t('pad.sentWork', { song: song.title })} ${t('pad.stays')}`, 6000, 'nod');
   };

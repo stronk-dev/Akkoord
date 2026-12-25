@@ -6,11 +6,11 @@
 import { byId, instOf, meets, partWord, type Inst } from '../music/instruments.ts';
 
 /** A part of a song's Bezetting as /api/songroles sends it. */
-export interface PartLite { label: string; instrument: string; state: string; players: { id: number; offer?: boolean }[] }
+export interface PartLite { label: string; instrument: string; state: string; players: { id: number; offer?: boolean }[]; own_part?: boolean }
 /** The member's profile: this band's instrument (Ik → Instellingen, an id),
  *  their usual roles in this band (Jij in {band}), the instruments on their
  *  Muzikantkaart (the answer of someone in no band) and the account's instrument. */
-export interface InstProfile { band?: string; usual?: readonly string[]; card?: readonly string[]; account?: string }
+export interface InstProfile { band?: string; usual?: readonly string[]; card?: readonly string[]; account?: string; /** every role in this band, also the ones not kept as vaste rol (line marks only) */ roles?: readonly string[] }
 export interface Playing {
   /** The instrument (undefined: nothing known, the sheet keeps the account's grips). */
   inst?: Inst;
@@ -18,6 +18,8 @@ export interface Playing {
   source: 'song' | 'band' | 'account';
   /** The member's parts in this song, as the Bezetting names them. */
   parts: string[];
+  /** Of those, the vocal parts marked Backing (zingt mee) in the Bezetting: they sing the 2e stem (R2-13). */
+  backing?: string[];
 }
 
 const pick = (s?: string) => (s ? byId(s) ?? instOf(s) : undefined);
@@ -75,7 +77,8 @@ export function instrumentFor(member: number, parts: readonly PartLite[] | null 
     // Grips follow the part that has them (bas and zang: the bass's); else the first part.
     const own = [band, roles, account];
     const exact = insts.map(i => refine(i, own));
-    return { inst: exact.find(i => i.grip) ?? exact.find(i => i.written) ?? exact[0], source: 'song', parts: names };
+    const backing = mine.filter(x => x.own_part === false).map(x => x.label || x.instrument).filter(Boolean);
+    return { inst: exact.find(i => i.grip) ?? exact.find(i => i.written) ?? exact[0], source: 'song', parts: names, ...(backing.length ? { backing } : {}) };
   }
   if (band) return { inst: band, source: 'band', parts: names };
   if (roles) return { inst: roles, source: 'band', parts: names };
@@ -110,4 +113,18 @@ export function gripPlace(inst: Inst | undefined, explicit: GripPlace | undefine
   if (inst && !inst.grip) return 'off';
   if (explicit) return explicit;
   return inst && !inst.chordal ? 'off' : fallback;
+}
+
+/**
+ * The parts a member's line marks follow (W79, M46): the song's Bezetting
+ * when it names them; else what the sheet shows as theirs plus the roles they
+ * keep in this band and on their card. A singer without a part in this song
+ * is never read as the app's default guitar: a "zang" role marks the lead and
+ * samen lines, also when this band's instrument is a guitar.
+ */
+export function cueParts(who: Playing, mine: readonly string[], p: InstProfile): string[] {
+  if (who.source === 'song' && who.parts.length) return who.parts;
+  // Only the account's instrument known (often the old default guitar): it says nothing about singing.
+  const shown = who.source === 'account' ? [] : mine;
+  return [...new Set([...shown, ...(p.usual ?? []), ...(p.roles ?? []), ...(p.card ?? [])].filter(Boolean))];
 }

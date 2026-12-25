@@ -1,8 +1,9 @@
-// A keys player's own sound per band cue (W80, DESIGN §4 "Part cues"): the
-// band writes "> Toetsen: orgel" in the song; what the player dials on their
-// own keyboard ("A12") is theirs alone, kept on the server per member
-// (own_sounds), never in the song. Loaded once per membership, when a keys
-// player first opens a sheet.
+// A player's own sound per band cue (W80, M68; DESIGN §4 "Part cues"): the
+// band writes "> Toetsen: orgel" or "> Gitaar: clean" in the song; what the
+// player dials on their own instrument ("A12", "preset 3") is theirs alone,
+// kept on the server per member, never in the song. Once per word for all
+// their songs (song 0 from /api/mysounds), and a song's own value overrides
+// it there. Loaded once per membership, when a player first opens a sheet.
 import { api, app } from './core.ts';
 
 let cache: Map<number, Record<string, string>> | null = null, of = 0, loading: Promise<void> | null = null;
@@ -20,24 +21,37 @@ async function fetchAll(member: number) {
   for (const f of listeners) f();
 }
 
-/** My sounds for a band song (cue → patch); empty until loaded, then a redraw follows. */
-export function ownSounds(song: number | undefined): Record<string, string> {
+function loaded(): Map<number, Record<string, string>> | null {
   const me = app.me?.id ?? 0;
-  if (!me || !song) return {};
+  if (!me) return null;
   if (!cache || of !== me) {
     loading ??= fetchAll(me).finally(() => { loading = null });
-    return {};
+    return null;
   }
-  return cache.get(song) ?? {};
+  return cache;
 }
 
-/** Keep (or with an empty patch, remove) my sound for a cue of a band song. */
-export async function setOwnSound(song: number, cue: string, patch: string): Promise<boolean> {
-  const r = await api<{ cue: string; patch: string }>('PUT', `/api/songs/${song}/mysound`, { cue, patch });
+/** My sounds for a band song (cue → patch): the word's for all songs, this song's own over it; empty until loaded, then a redraw follows. */
+export function ownSounds(song: number | undefined): Record<string, string> {
+  const c = song ? loaded() : null;
+  return c ? { ...c.get(0), ...c.get(song!) } : {};
+}
+
+/** Where my sound for a cue in this song comes from: this song only, the word for all songs, or nowhere yet. */
+export function ownSoundScope(song: number, cue: string): 'song' | 'word' | '' {
+  const c = loaded();
+  return c?.get(song)?.[cue] ? 'song' : c?.get(0)?.[cue] ? 'word' : '';
+}
+
+/** Keep (or with an empty patch, remove) my sound for a cue: for the word in all my songs, or for this song only. */
+export async function setOwnSound(song: number, cue: string, patch: string, all = false): Promise<boolean> {
+  const r = await api<{ cue: string; patch: string }>('PUT', `/api/songs/${song}/mysound`, { cue, patch, ...(all ? { all: true } : {}) });
   if (!r.ok || !cache) return r.ok;
-  const own = cache.get(song) ?? {};
+  const at = all ? 0 : song, own = cache.get(at) ?? {};
   if (r.j.patch) own[r.j.cue] = r.j.patch; else delete own[r.j.cue];
-  cache.set(song, own);
+  cache.set(at, own);
+  // For all songs: this song's own value went on the server too.
+  if (all) delete cache.get(song)?.[r.j.cue];
   for (const f of listeners) f();
   return true;
 }
