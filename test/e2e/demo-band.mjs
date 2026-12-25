@@ -193,5 +193,10 @@ export async function seedDemo(A, base, invite, bin, db, opts = {}) {
   assert.equal((await api('/api/members')).length,4);
   const { path:share } = await api(`/api/songs/${song}/share`,{});
   assert.match(share,/^\/s\//);
-  return { ids,song,set,month:day(6).slice(0,7),night,recording,channel,jam,share,last,rehearsal,gig,live,later,pages };
+  // One set per gig (M18): every appointment links its own copy of "Live aan de kade". The
+  // demo's set is the one of the next appointment (the rehearsal in two days), the gig has its own.
+  const own = async id => (await api('/api/planner/events/'+id)).setlist;
+  const next = await own(rehearsal), gigSet = await own(gig);
+  assert.ok(next && gigSet && next !== gigSet && next !== set, 'each appointment has its own set');
+  return { ids,song,set:next,firstSet:set,gigSet,month:day(6).slice(0,7),night,recording,channel,jam,share,last,rehearsal,gig,live,later,pages };
 }
