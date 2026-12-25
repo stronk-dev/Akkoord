@@ -505,16 +505,23 @@ func TestMoveBand(t *testing.T) {
 	if code, body, _ := p.new.call(t, "GET", "/verhuisd/"+off.Move+"/page/0", "", nil); code != 200 || !strings.Contains(fmt.Sprint(body["_raw"]), "openbaar") {
 		t.Fatalf("the public page is off here: %d %v", code, body)
 	}
-	_, err = p.new.conn.Exec(`INSERT INTO band_pages(workspace_id, public_on, public_slug, updated_at) VALUES (?, 1, 'lantaarns', 1)
-		ON CONFLICT(workspace_id) DO UPDATE SET public_on = 1, public_slug = 'lantaarns'`, target)
-	check(t, err)
-	if code, _, hdr := p.new.call(t, "GET", "/verhuisd/"+off.Move+"/page/0", "", nil); code != 302 || hdr.Get("Location") != "/p/lantaarns" {
+	// The band switches its page on there, through the new server's own API.
+	if code, body, _ := p.new.call(t, "PUT", "/api/b/"+tslug+"/band/page", ruben, publicPageOn); code != 200 && code != 204 {
+		t.Fatalf("the band switches its page on there: %d %v", code, body)
+	}
+	var pslug string
+	check(t, p.new.conn.QueryRow(`SELECT public_slug FROM band_pages WHERE workspace_id = ? AND public_on = 1`, target).Scan(&pslug))
+	if code, _, hdr := p.new.call(t, "GET", "/verhuisd/"+off.Move+"/page/0", "", nil); code != 302 || hdr.Get("Location") != "/p/"+pslug {
 		t.Fatalf("public here now: %d %s", code, hdr.Get("Location"))
 	}
 
 	// No server-to-server request: the two test servers saw only the test's own calls.
 	// (Each side runs behind httptest; neither has the other's address.)
 }
+
+// publicPageOn is the band page form with the public page switched on.
+var publicPageOn = map[string]any{"region": "", "genres": []string{}, "links": map[string]string{},
+	"public": map[string]any{"on": true, "bio": true, "links": true, "logo": true, "gigs": true, "takes": true, "ask": true, "follow": true, "photos": true}}
 
 func memberOf(t *testing.T, sd *side, session string) int64 {
 	t.Helper()
@@ -534,10 +541,8 @@ func TestMoveExpiry(t *testing.T) {
 	check(t, err)
 	off := p.offer(t, "-public-redirect")
 	rec := p.receive(t, off.Code)
-	// The bundle brings the band page switched off (V13); the new home turns it on.
-	_, err = p.new.conn.Exec(`INSERT INTO band_pages(workspace_id, public_on, public_slug, updated_at) VALUES (?, 1, 'rivier', 1)
-		ON CONFLICT(workspace_id) DO UPDATE SET public_on = 1, public_slug = 'rivier'`, rec.Workspace)
-	check(t, err)
+	// The bundle brings the band page switched off (V13): the receipt says
+	// so, and the old server keeps the new address all the same.
 	acc := p.accept(t, off.Move)
 	p.release(t, acc.Code)
 	p.settle(t)
@@ -546,10 +551,49 @@ func TestMoveExpiry(t *testing.T) {
 	check(t, p.old.conn.QueryRow(`SELECT account_id FROM sessions WHERE token_hash = ?`, store.HashToken(robin)).Scan(&acct))
 	clock := &store.Store{DB: p.old.conn, Now: func() time.Time { return p.now }}
 
-	// The public page redirects to the resolver, which opens the page here.
+	// The public page redirects to the resolver, which says the page is
+	// not public there yet; deep links keep their kind.
+	resolver := newOrigin + "/verhuisd/" + off.Move
 	code, _, hdr := p.old.call(t, "GET", "/p/rivier", "", nil)
-	if code != 302 || hdr.Get("Location") != newOrigin+"/verhuisd/"+off.Move+"/page/0" || hdr.Get("Cache-Control") != "max-age=3600" {
+	if code != 302 || hdr.Get("Location") != resolver+"/page/0" || hdr.Get("Cache-Control") != "max-age=3600" {
 		t.Fatalf("public redirect: %d %s", code, hdr.Get("Location"))
+	}
+	if code, _, hdr := p.old.call(t, "GET", "/p/rivier/feed.rss", "", nil); code != 302 || hdr.Get("Location") != resolver+"/feed/0" {
+		t.Fatalf("the feed keeps its kind: %d %s", code, hdr.Get("Location"))
+	}
+	// An old gig brief names the band page through the resolver; a lesbrief never.
+	if code, body, _ := p.old.call(t, "GET", "/optreden/"+p.gig, "", nil); code != 410 || !strings.Contains(fmt.Sprint(body["_raw"]), resolver+"/page/0") {
+		t.Fatalf("a gig brief names the band page there: %d %v", code, body)
+	}
+	if code, body, _ := p.old.call(t, "GET", "/lesbrief/"+p.lesson, "", nil); code != 410 || strings.Contains(fmt.Sprint(body["_raw"]), "nieuw.example") {
+		t.Fatalf("a lesbrief never names the new server: %d %v", code, body)
+	}
+	if code, body, _ := p.new.call(t, "GET", "/verhuisd/"+off.Move+"/page/0", "", nil); code != 200 || !strings.Contains(fmt.Sprint(body["_raw"]), "openbaar") {
+		t.Fatalf("not public there yet: %d %v", code, body)
+	}
+	if code, body, hdr := p.new.call(t, "GET", "/verhuisd/"+off.Move+"/feed/0", "", nil); code != 200 || !strings.Contains(hdr.Get("Content-Type"), "xml") || strings.Count(fmt.Sprint(body["_raw"]), "<item>") != 1 {
+		t.Fatalf("a feed reader gets a feed, not a page: %d %v", code, body)
+	}
+	// A lid claims their seat there, and the band switches its page on
+	// (the new server's own rules, through its own API).
+	var oldSeat int64
+	check(t, p.old.conn.QueryRow(`SELECT id FROM members WHERE workspace_id = ? AND account_id = ?`, p.ws, acct).Scan(&oldSeat))
+	robinSeat := p.new.st.MoveMapped(ctx, off.Move, "person", p.old.st.MoveBundleID(ctx, off.Move, "person", oldSeat))
+	lid := joinAs(t, p.new, robinSeat, "Robin")
+	var tslug string
+	check(t, p.new.conn.QueryRow(`SELECT slug FROM workspaces WHERE id = ?`, rec.Workspace).Scan(&tslug))
+	if code, body, _ := p.new.call(t, "PUT", "/api/b/"+tslug+"/band/page", lid, publicPageOn); code != 200 && code != 204 {
+		t.Fatalf("the band switches its page on there: %d %v", code, body)
+	}
+	var newSlug string // the new server picks the slug by its own rules
+	check(t, p.new.conn.QueryRow(`SELECT public_slug FROM band_pages WHERE workspace_id = ? AND public_on = 1`, rec.Workspace).Scan(&newSlug))
+	if code, _, hdr := p.new.call(t, "GET", "/verhuisd/"+off.Move+"/page/0", "", nil); code != 302 || hdr.Get("Location") != "/p/"+newSlug {
+		t.Fatalf("public there now: %d %s", code, hdr.Get("Location"))
+	}
+	for kind, to := range map[string]string{"feed": "/p/" + newSlug + "/feed.rss", "agenda": "/p/" + newSlug + "/agenda.ics", "perskit": "/p/" + newSlug + "/perskit"} {
+		if code, _, hdr := p.new.call(t, "GET", "/verhuisd/"+off.Move+"/"+kind+"/0", "", nil); code != 302 || hdr.Get("Location") != to {
+			t.Fatalf("%s: %d %s", kind, code, hdr.Get("Location"))
+		}
 	}
 	if mv, ok := clock.MovedPublic(ctx, "rivier"); !ok || mv.Target != newOrigin {
 		t.Fatal("public redirect on day one")
