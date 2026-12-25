@@ -55,7 +55,15 @@ try {
   await p.ev(`document.querySelector('#admUpdates [data-update-setup]').open=true`);
   check(await p.until(`const s=document.querySelector('#admUpdates [data-update-setup]'),t=s?.textContent||'';return t.includes('compose.yaml')&&t.includes('updater')&&t.includes('docker compose up -d')&&!t.includes('<code>')&&s.querySelectorAll('code').length>=4`),
     'the setup steps name the file, the service and the command');
-  if (process.env.E2E_SHOTS) for (const w of [390, 1440]) { await p.size(w, w===390?844:920); await p.shot(`${process.env.E2E_SHOTS}/updates-setup-${w}.png`) }
+  if (process.env.E2E_SHOTS) {
+    for (const w of [390, 1440]) for (const theme of ['light', 'dark']) {
+      await p.size(w, w===390?844:920);
+      await p.ev(`document.documentElement.dataset.theme='${theme}';const d=document.querySelector('#admUpdates [data-update-setup]');d.open=true;document.querySelector('#admUpdates [data-who]').scrollIntoView({block:'start',behavior:'instant'})`);
+      await sleep(150);
+      await p.shot(`${process.env.E2E_SHOTS}/updates-setup-${w}-${theme}.png`);
+    }
+    await p.ev(`delete document.documentElement.dataset.theme;document.querySelector('#admUpdates [data-update-setup]').open=false`);
+  }
   await p.size(390,844);
 
   // Every server shows the running version and its note for the admins,
