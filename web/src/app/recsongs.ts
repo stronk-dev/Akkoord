@@ -296,10 +296,10 @@ export const RECSONGS_CSS = `
   .rs-preview .rs-lm{font-size:12px}
 }
 .rs-gl{display:block;height:46px;min-width:0}.rs-rows:not(.phone) .rs-gl{width:clamp(160px,24vw,340px)}
-.rs-scope,.rs-pages{display:flex;align-items:stretch;gap:4px;padding:4px 2px}
+.rs-pages{display:flex;align-items:stretch;gap:4px;padding:4px 2px}
+.rs-scope{display:flex;align-items:stretch;margin:4px 2px}
 .rs-scope button,.rs-pages button{min-height:44px;white-space:normal;line-height:1.2;padding:4px 6px}
 .rs-scope button{flex:1;display:grid;place-items:center;gap:2px;font-size:13px}
-.rs-scope button[aria-pressed=true]{color:var(--ink);border-color:var(--sup);background:var(--card);box-shadow:inset 0 -3px var(--sup)}
 .rs-pages{align-items:center;justify-content:space-between}
 .rs-gl svg{display:block;overflow:visible}
 .rs-rows.phone .rs-row{grid-template-columns:minmax(0,1fr);grid-template-areas:"t" "g";row-gap:4px}

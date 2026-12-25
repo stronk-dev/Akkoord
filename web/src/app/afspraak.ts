@@ -560,14 +560,7 @@ function onClick(ev0: MouseEvent) {
     return;
   }
 }
-// Arrow keys move between the phase tabs (the tablist pattern).
-addEventListener('keydown', e => {
-  const tab = (e.target as HTMLElement)?.closest?.<HTMLElement>('#vAfspraak [data-fase]');
-  if (!tab || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
-  const i = PHASES.indexOf(tab.dataset.fase as Phase), j = (i + (e.key === 'ArrowRight' ? 1 : PHASES.length - 1)) % PHASES.length;
-  e.preventDefault();
-  root().querySelector<HTMLElement>(`[data-fase="${PHASES[j]}"]`)?.click();
-});
+// Arrow keys move between the phase tabs: the shared tablist behaviour (viewpick.ts).
 
 
 const CSS = `

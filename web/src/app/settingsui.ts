@@ -238,7 +238,6 @@ export function settingsCss() {
 .iksettabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));overflow:visible;mask-image:none;-webkit-mask-image:none}
 .iksettabs a{min-height:44px;justify-content:center;text-align:center;white-space:normal;overflow-wrap:anywhere;padding:6px 8px}
 .iksettabs a.tdanger{color:light-dark(#a11e18,#ff9789)}
-.iksettabs a.tdanger.on{border-bottom-color:currentColor}
 .ikset.filtering .iksettabs a.on{color:var(--mut);border-bottom-color:transparent}
 .ikset.tabbed:not(.filtering) .sgroup.sgoff{display:none}
 .ikset.tabbed .ikjump a.jo{display:none}
@@ -273,9 +272,8 @@ export function settingsCss() {
   .srv{grid-column:1;grid-row:2;font-size:13px}
   .sra{grid-column:2;grid-row:1/span 2}
   .sgdanger{border-top:0;padding-top:0}
-  .iksettabs{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;border:0}
-  .iksettabs a{border:1px solid var(--line);border-radius:10px;margin:0;padding:4px 8px}
-  .iksettabs a.on{border-color:currentColor;background:var(--card)}
+  .iksettabs{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:6px;border:0}
+  .iksettabs a{margin:0;padding:4px 8px;box-shadow:inset 0 -1px var(--line)}
   .ikset.tabbed .ikjump{display:none}
   .ikset.tabbed:not(.filtering)[data-at] .ikgroups{display:grid}
   .ikset.tabbed:not(.filtering):not([data-at=""]) .sgroup:not(.sgat):not(.sgoff){display:block}

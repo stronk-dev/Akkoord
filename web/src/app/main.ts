@@ -1,4 +1,5 @@
 import { t as uiText } from './i18n.ts';
+import { initViewPick } from './viewpick.ts';
 import { rememberTab, sectionHome } from './sectionlinks.ts';
 import { pairPath } from './settingsui.ts';
 import { t, has, locale, fmtTime, localize } from './i18n.ts';
@@ -515,6 +516,7 @@ setNetHook(noteNet);
 // (start() in the boot below): a label built before the catalogue loads stays Dutch.
 function start() {
   initTips();
+  initViewPick();
   // The listening volume: before the views, so its slider keys come before their key handlers.
   initListen();
   initListenCount();

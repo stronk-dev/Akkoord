@@ -54,17 +54,19 @@ test/dutchleft.mjs              i18n
 test/dutchleft.json             NONE
 test/goshard.sh                 NONE
 test/e2e/sectiontabs.mjs        SELF
+test/e2e/viewpick.mjs           SELF
+web/src/app/viewpick.ts         viewpick sectiontabs afspraak
 test/e2e/widths.mjs             SELF
 web/src/app/widths.ts           widths sectiontabs ik phonebar admin layout widescreen setphone
 test/e2e/noemen.mjs             SELF
 web/src/app/mentionfield.ts     noemen overleg recordings songrecs pleinen gesprek
 web/src/app/sectiontabs.ts      sectiontabs phonebar recfind
 web/src/app/sectionlinks.ts     sectiontabs phonebar recfind
-web/src/app/ik.ts               sectiontabs
+web/src/app/ik.ts               sectiontabs viewpick
 web/src/app/beheer.ts           sectiontabs
-web/src/app/practice.ts         sectiontabs
-web/src/app/tiers.ts            sectiontabs
-web/src/app/sceneview.ts        sectiontabs
+web/src/app/practice.ts         sectiontabs viewpick
+web/src/app/tiers.ts            sectiontabs viewpick
+web/src/app/sceneview.ts        sectiontabs viewpick
 web/src/app/band.ts             sectiontabs
 test/e2e/browser-owner.mjs      ALL
 test/e2e/browser-clean.mjs      ALL

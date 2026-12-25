@@ -79,9 +79,13 @@ select,input{min-height:38px;border:1px solid var(--line);border-radius:9px;back
 .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .small{font-size:13px;color:var(--mut)}
 .sp{flex:1}
+/* Pick a view (UX "Pick a view", COH-5; behaviour in viewpick.ts): two components, one chosen colour, the ink.
+   Tabs (.tabs, below) for the sections of one page: an ink underline under ink text.
+   The segmented filter (.seg) for narrowing or arranging one list: an ink fill with the page colour on it.
+   A red fill stays for the active mode (Podium, .pri); viewpick.test.ts keeps every chosen state in ink. */
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;padding:2px;gap:2px;background:var(--card)}
 .seg button{border:0;min-height:32px;background:none;font-size:14px}
-.seg button.on{background:var(--ink);color:var(--bg)}
+.seg button.on,.seg>:is(button,a):is([aria-pressed=true],[aria-selected=true]){background:var(--ink);color:var(--bg)}
 .seg.vtabs{margin-bottom:12px}
 .chips{display:flex;flex-wrap:wrap;gap:5px}
 .chips button{min-height:34px;padding:0 10px}
@@ -517,7 +521,7 @@ ak-preview[data-current] button[data-listen]{color:var(--accent-text);border-col
 #scatView .scjt:not(:empty){max-height:36dvh;overflow:auto;overscroll-behavior:contain}
 @media(max-width:700px){ak-preview button[data-listen]{min-height:44px}}
 #imProgress{color:var(--mut);font-size:14px}
-#sFilter button{min-height:28px;padding:0 8px;font-size:12.5px}
+#sFilter button{min-height:28px;padding:0 8px;font-size:12.5px}#sFilter .sfstatus{flex-wrap:wrap}
 /* Liedjes on a phone (U93): search and + Liedje (as +) on one row, the status chips, and Filters for the rest (E87). */
 @media(max-width:700px){
   #vSongs .slist{flex-flow:row wrap;align-content:flex-start}
@@ -620,7 +624,7 @@ button.fchip[aria-pressed=true]{background:var(--ink);color:var(--bg)}button.fch
 .panes button{min-width:38px;padding:0 8px}.panes button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .ptabs{display:flex;align-items:flex-end;gap:2px;padding:6px 8px 0;border-bottom:1px solid var(--line)}
 .ptabs button[role=tab]{border:0;border-bottom:2px solid transparent;border-radius:6px 6px 0 0;background:none;min-height:34px;font-weight:600;color:var(--mut)}
-.ptabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--acc)}
+.ptabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--ink)}
 .ptabs .close{border:0;background:none;min-height:30px;padding:0 6px;color:var(--mut);align-self:center}
 .left{display:none;min-height:0;min-width:0;flex-direction:column;border-right:1px solid var(--line);background:var(--bg)}
 #vSongs[data-edit="1"] .left{display:flex}
@@ -1121,7 +1125,7 @@ textarea#src:focus-visible{outline:none}
 }
 .tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
 .tabs a{flex:none;display:inline-flex;align-items:center;gap:6px;padding:9px 12px;color:var(--mut);text-decoration:none;font-weight:600;white-space:nowrap;border-bottom:2px solid transparent;margin-bottom:-1px}
-.tabs a:hover{color:var(--ink)}.tabs a.on{color:var(--accent-text);border-bottom-color:var(--accent-text)}
+.tabs a:hover{color:var(--ink)}.tabs a.on{color:var(--ink);border-bottom-color:var(--ink)}
 .tabs .ic{width:17px;height:17px}
 #ikTabs{gap:0}#ikTabs a{padding-inline:8px;gap:5px} /* five tabs: in one line from a laptop up */
 .tabs.fade-r{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 32px),transparent)}
@@ -2106,10 +2110,11 @@ body:is([data-tier=wacht],[data-tier=oud-lid],[data-tier=geen]) #railMore{displa
   body:is([data-tier=lid],[data-tier=invaller])[data-bar3=scene] nav.rail a[data-nav=oefenen]{display:none}
   body:is([data-tier=lid],[data-tier=invaller])[data-bar3=scene] nav.rail a[data-nav=scene]{display:flex}
 }
-/* Agenda (U85): Komend, Maand, Geweest and Setlijsten as one place; the strip shows on a phone, and in Agenda and Maand. */
-.agseg{display:none;gap:2px;padding:3px;border:1px solid var(--line);border-radius:12px;background:var(--bg);margin:0 0 10px}
-.agseg a{flex:1;display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:9px;color:var(--mut);text-decoration:none;font-weight:600;font-size:14px}
-.agseg a[aria-selected=true]{background:var(--card);color:var(--ink);box-shadow:0 0 0 1px var(--line)}
+/* Agenda (U85): Komend, Maand, Geweest and Setlijsten as one place; the strip shows on a phone, and in Agenda and Maand.
+   It is the segmented filter (Pick a view): the same frame and the same ink fill as .seg. */
+.agseg{display:none;gap:2px;padding:2px;border:1px solid var(--line);border-radius:10px;background:var(--card);margin:0 0 10px}
+.agseg a{flex:1;display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:8px;color:var(--ink);text-decoration:none;font-weight:600;font-size:14px}
+.agseg a[aria-selected=true]{background:var(--ink);color:var(--bg)}
 body:is([data-tier=lid],[data-tier=invaller]) :is(#vAgenda,#vPlan) .agseg{display:flex}
 /* Wide screen: Setlijsten has its own rail item; the strip switches Komend, Maand and Geweest (K27). */
 @media(min-width:701px){.agseg [data-agseg=sets]{display:none}.agseg{max-width:420px}}
@@ -2517,7 +2522,7 @@ dialog#relDlg.dlg[data-overlay][open]{--ov-width:440px}
 <style id="pagecss"></style>
 <style>
 #talkIndex{display:grid;align-content:start;gap:12px}
-#talkIndex input{width:100%;min-width:0}#talkIndex button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#talkIndex input{width:100%;min-width:0}#talkIndex .jlinks.seg{gap:2px;justify-self:start}
 #rXshare select,#rXshare input{display:block;width:100%;max-width:100%;margin-block:5px 12px}
 #jdAgreement h3{margin:0}#jdAgreement>div[tabindex]{white-space:pre-wrap;max-width:76ch;max-height:min(28dvh,14rem);overflow:auto}
 #jdAgreement .row{justify-content:space-between}#jdAgreement :is(a,button){min-height:44px;display:inline-flex;align-items:center}

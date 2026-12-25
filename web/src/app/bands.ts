@@ -45,9 +45,8 @@ const CSS = `
 .agWeek{margin:14px 0 0}.agwh{margin:0 0 6px;font-size:15px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
 .agwh .small{font-weight:400}.agwclash{color:var(--accent-text);display:inline-flex;gap:3px;align-items:center;font-weight:600}.agwclash .ic,.agclash .ic{width:14px;height:14px}
 .agclash{display:inline-flex;gap:3px;align-items:center;color:var(--accent-text);font-weight:600;font-size:13px}
-.agViews{gap:4px;justify-content:flex-end;display:none}
+.agViews{display:none;width:max-content;margin-inline-start:auto}
 @media (min-width:1100px){.agViews{display:flex}}
-.agViews [aria-pressed=true]{background:color-mix(in srgb,var(--sup) 14%,var(--card));border-color:color-mix(in srgb,var(--sup) 45%,var(--line))}
 .aglanes{display:grid;grid-template-columns:minmax(90px,auto) repeat(7,minmax(0,1fr));gap:3px;font-size:12.5px}
 .agld{font-weight:600;color:var(--mut);text-transform:capitalize;padding:2px 4px}
 .agln{font-weight:600;padding:6px 4px;align-self:start}
@@ -309,7 +308,7 @@ export async function showAgenda(root: HTMLElement) {
     }).join('');
     root.querySelectorAll<HTMLButtonElement>('[data-agview]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.agview === v)));
   };
-  body.outerHTML = `<div class="row agViews" role="group" aria-label="${esc(t('agenda.view'))}"><button class="sm" data-agview="list">${icon('list')} ${t('agenda.asList')}</button><button class="sm" data-agview="week">${icon('calendar')} ${t('agenda.asWeek')}</button></div><div id="agWeeks"></div>`;
+  body.outerHTML = `<div class="seg agViews" role="group" aria-label="${esc(t('agenda.view'))}"><button class="sm" data-agview="list">${icon('list')} ${t('agenda.asList')}</button><button class="sm" data-agview="week">${icon('calendar')} ${t('agenda.asWeek')}</button></div><div id="agWeeks"></div>`;
   root.querySelector('.agViews')!.addEventListener('click', e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-agview]');
     if (!b) return;
