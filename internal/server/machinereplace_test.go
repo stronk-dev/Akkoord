@@ -355,9 +355,8 @@ func TestMachineReplaceResume(t *testing.T) {
 	if got := sha256.Sum256(x.audio(rec)); got != want {
 		t.Fatal("the recording reads differently after the resumed copy")
 	}
-	if !strings.Contains(x.logs.String(), "machine replace done") {
-		t.Fatal("no log line for the switch")
-	}
+	// The holder switches before the move closes; the log line comes with the close.
+	x.wait("the switch is logged", func() bool { return strings.Contains(x.logs.String(), "machine replace done") }, 30*time.Second)
 }
 
 // When kelder's copy does not match but this server still has the
