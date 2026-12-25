@@ -456,7 +456,9 @@ export function initSongs() {
     drawFacts();
   });
   initSongRoles();
-  onOwnSounds(() => { if ($('vSongs').classList.contains('active') || !$('stage').hidden) render() });
+  // On Podium the stage draws its own sheet and the Volgende card (M43): they read my sounds too, which may come
+  // in after the Bezetting that loadSetParts redraws for (M74).
+  onOwnSounds(() => { if ($('vSongs').classList.contains('active') || !$('stage').hidden) render(); if (!$('stage').hidden) stageRender() });
   onSongParts(parts => {
     const changed = JSON.stringify(parts)!==JSON.stringify(openParts);
     openParts=parts;
