@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"slices"
 	"time"
 )
 
@@ -74,6 +75,16 @@ type songLookupStatus struct {
 	YouTubeRemaining int   `json:"youtube_remaining"`
 	YouTubeLimit     int   `json:"youtube_limit"`
 	Deezer           bool  `json:"deezer"`
+	// KeyLost (admins only): the Spotify pair was saved, but provider.key
+	// no longer opens its secret (providerkey.go), so it reads as not set up.
+	KeyLost bool `json:"key_lost,omitempty"`
+}
+
+// adminLookupStatus is lookupStatus with what only an admin sees.
+func (s *server) adminLookupStatus(ctx context.Context, k songLookupKeys) songLookupStatus {
+	v := s.lookupStatus(ctx, k)
+	v.KeyLost = slices.Contains(s.providerKeyLoss(ctx), "spotify")
+	return v
 }
 
 const youtubeSearchLimit = 100
@@ -177,7 +188,7 @@ func (s *server) adminSongLookup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == http.MethodGet {
-		writeJSON(w, 200, s.lookupStatus(ctx, keys))
+		writeJSON(w, 200, s.adminLookupStatus(ctx, keys))
 		return
 	}
 	var p struct {
@@ -249,5 +260,5 @@ func (s *server) adminSongLookup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.adminChanged()
-	writeJSON(w, 200, s.lookupStatus(ctx, keys))
+	writeJSON(w, 200, s.adminLookupStatus(ctx, keys))
 }

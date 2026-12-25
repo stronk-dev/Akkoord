@@ -349,6 +349,23 @@ test('Basis: the backup waits for the recovery sheet', () => {
   assert.doesNotMatch(stale.note!, /herstelblad/);
 });
 
+// OPR-2: a backup that failed its Hersteltest, was never tested after a
+// week, or misses originals kept elsewhere is never "in orde" in Basis.
+test('Basis: a failed or never-run Hersteltest and missing originals keep the backup open', () => {
+  const kept = {configured: true, folder: '/mnt/usb', recovery: true};
+  const failed = basisItem({...green(), health: {ffmpeg: true, backup: {...kept, check: 'failed'}}}, 'Back-up');
+  assert.equal(failed.on, false);
+  assert.match(failed.note!, /hersteltest is mislukt/);
+  assert.equal(failed.to, '/beheer?tab=bewaken&focus=admBackup');
+  const never = basisItem({...green(), health: {ffmpeg: true, backup: {...kept, check: 'never'}}}, 'Back-up');
+  assert.equal(never.on, false);
+  assert.match(never.note!, /nog nooit getest/);
+  const away = basisItem({...green(), health: {ffmpeg: true, backup: {...kept, originals_away: true}}}, 'Back-up');
+  assert.equal(away.on, false);
+  assert.match(away.note!, /originelen van elders/);
+  assert.equal(basis({...green(), health: {ffmpeg: true, backup: {...kept, check: 'failed'}}}).state === 'aan', false);
+});
+
 // One line under Basis: what is public on this server and who moderates it,
 // derived from the switches the server serves now (E63).
 test('the Basis line names what is public and who moderates, from the switches', () => {

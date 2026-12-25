@@ -979,6 +979,7 @@ func (s *server) destCheckClaimed(ctx context.Context, kind string) restoreCheck
 	if !res.OK {
 		slog.Warn("restore check failed", "kind", kind, "reason", res.Error, "bad", len(res.Bad))
 	}
+	s.opsKick() // a failed Hersteltest is news at once; a passing one ends it (opsnotices.go)
 	end()
 	if len(res.Bad) > 0 || res.Recordings != nil && len(res.Recordings.Bad) > 0 {
 		// Copy the damaged or missing files again now, not at the next

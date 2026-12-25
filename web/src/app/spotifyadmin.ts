@@ -9,7 +9,9 @@ import {esc,copy,toast,modal,type ApiRes} from './core.ts';
 interface Slot {id:number;name:string;email:string}
 interface Linked {name:string;linked_at:number;expires_at:number;ended_at?:number}
 interface Refused {name:string;reason:'plek'|'refused'|'premium'|'consent';at:number}
-interface Cfg {rev:number;on:boolean;seats:number;tier:'personal'|'business';tier_at?:number;ready:boolean;used:number;redirect:string;linked:Linked[];refused:Refused[];owner_lapsed_at?:number}
+interface Cfg {rev:number;on:boolean;seats:number;tier:'personal'|'business';tier_at?:number;ready:boolean;used:number;redirect:string;linked:Linked[];refused:Refused[];owner_lapsed_at?:number;key_lost?:string[];app_refused?:boolean}
+// What a lost provider.key no longer opens (providerkey.go), in the admin's words.
+const LOST:Record<string,()=>string>={spotify:()=>uiText('provkey.spotify'),frameworks:()=>uiText('provkey.frameworks'),mail:()=>uiText('provkey.mail'),links:()=>uiText('provkey.links')};
 const REASON:Record<Refused['reason'],string>={plek:'slot.reasonPlek',refused:'slot.reasonRefused',premium:'slot.reasonPremium',consent:'slot.reasonConsent'};
 type Admin=<T=any>(method:string,path:string,body?:unknown)=>Promise<ApiRes<T>>;
 const day=(t:number)=>new Date(t*1000).toLocaleDateString(locale(),{day:'numeric',month:'short',year:'numeric'});
@@ -31,6 +33,8 @@ export async function spotifyAdmin(box:HTMLElement,adm:Admin,saved:(r:ApiRes,ok?
     ${c.owner_lapsed_at?`<p role="alert" data-spa-owner>${esc(t('slot.ownerLapsed',{date:day(c.owner_lapsed_at)}))}</p>`:''}
     ${stale?`<p role="alert" data-spa-stale>${esc(t('slot.businessStale',{date:day(stale)}))}</p>`:''}
     <div data-spa-requests hidden></div>
+    ${c.key_lost?.length?`<div class="admworkerhint warn" role="alert" data-spa-key-lost><p><strong>${uiText('provkey.title')}</strong></p><p class="small">${uiText('provkey.lead',{what:esc(c.key_lost.map(x=>LOST[x]?.()||x).join(', '))})}</p><p class="small">${uiText('provkey.back')}<br><code class="admpath">akkoord admin backup restore-keys -key &lt;${esc(uiText('recsheet.argFile'))}&gt; -to &lt;${esc(uiText('provkey.argDir'))}&gt;</code></p><p class="small">${uiText('provkey.again')}</p></div>`:''}
+    ${c.app_refused?`<p role="alert" data-spa-app-refused>${uiText('provkey.appRefused')}</p>`:''}
     ${c.ready?'':`<p role="alert">${uiText('uiBeheer.vulEerstDeSpotifyClient')}</p>`}
     <div class="admrow" data-spa-switch><b>${c.on?uiText('common.on'):uiText('firstday.off')}</b><button ${c.on?'':'class="pri"'} data-spa-toggle>${c.on?'Uitzetten':'Aanzetten'}</button></div>
     <fieldset class="spatiers" data-spa-tiers><legend>${esc(t('slot.tier'))}</legend>

@@ -177,6 +177,32 @@ try {
   const field = await A.until(`return document.querySelector('#admUpdates form[data-request] [name=version]')?.value`, 10000);
   check(field === 'v2099.01.01', 'update: the version field starts with the release the version check found', field);
   await shots(A, 'update', '#admUpdates');
+
+  // ---- a module failing in the background calls once (W94, OPR-5, OPR-6) ----
+  // Frameworks refused its token three times; the stored token does not open
+  // under this server's provider.key either (a stand-in for a lost key).
+  sql(`UPDATE fw_connector SET enabled=1, endpoint='https://fw.example/graphql', secret=x'01', failures=3, issue='auth' WHERE id=1`);
+  await A.go('/beheer');
+  check(await A.until(`const a=document.querySelector('#admAttention [data-attn=frameworks]');return !!a&&a.textContent.includes('Frameworks werkt niet')&&a.getAttribute('href').includes('focus=admFWBox')`, 15000),
+    'Overzicht: Frameworks werkt niet, leading to its card', await A.ev(`return document.querySelector('#admAttention')?.textContent`));
+  check(await A.ev(`const a=document.querySelector('#admAttention [data-attn=provider_key]');return !!a&&a.textContent.includes('provider.key')`), 'Overzicht: provider.key is nieuw');
+  await shots(A, 'w94-modules', '#admAttention');
+  // An admin change wakes the operator sweep (the poller does the same when
+  // Frameworks fails a third time); the same access mode changes nothing.
+  const kick = () => call(A, 'PUT', '/api/admin/access', { mode: sql(`SELECT value FROM server_settings WHERE key='access'`) === 'allowlist' ? 'allowlist' : 'open' });
+  await kick();
+  const fwN = await waitNotice(A, n => n.kind === 'scene-server' && n.what === 'frameworks' && !n.read, 15000);
+  check(fwN?.alert?.body?.includes('Frameworks werkt niet') && fwN.alert.path.includes('admFWBox'), 'the bell: Frameworks werkt niet, opening its card', fwN);
+  await kick();
+  await sleep(1500);
+  check((await notices(A)).filter(n => n.kind === 'scene-server' && n.what === 'frameworks').length === 1, 'still failing: no second notice');
+  await A.go('/beheer?tab=inrichten&view=spotify&focus=admSpotify');
+  check(await A.until(`const k=document.querySelector('[data-spa-key-lost]');return !!k&&k.textContent.includes('Frameworks')&&k.textContent.includes('restore-keys')`, 15000),
+    'the Spotify card says provider.key is new, what it no longer opens and how to put it back', await A.ev(`return document.querySelector('#admSpotify')?.textContent`));
+  await shots(A, 'w94-provider-key', '[data-spa-key-lost]');
+  sql(`UPDATE fw_connector SET enabled=0, failures=0, issue='', secret=NULL WHERE id=1`);
+  await kick();
+  check(await A.until(`const n=await (await fetch('/api/notices')).json();return !n.some(x=>x.kind==='scene-server'&&(x.what==='frameworks'||x.what==='provider_key')&&!x.read)`, 15000), 'Frameworks off: both notices read as done');
 } catch (e) {
   check(false, 'admincalls crashed: ' + (e?.stack || e));
 }

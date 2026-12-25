@@ -39,6 +39,9 @@ type lookupClient struct {
 	intervals map[string]time.Duration
 	mu        sync.Mutex
 	next      map[string]time.Time
+	// spotifyApp hears what Spotify's token endpoint answered the app's
+	// own keys (spotifyAppAnswer); nil in tools and tests.
+	spotifyApp func(code int, why string)
 }
 
 var errProvider = errors.New("source unavailable")

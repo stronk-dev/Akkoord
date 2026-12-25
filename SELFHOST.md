@@ -92,9 +92,10 @@ The same images are mirrored to Docker Hub as `cpnchad/akkoord`. Both run as uid
 [compose.yaml](compose.yaml) runs Akkoord on this machine only (`http://localhost:8080`), with nothing else needed:
 
 ```sh
-curl -O https://raw.githubusercontent.com/stronk-dev/Akkoord/master/compose.yaml   # or clone the repo
+curl -O https://raw.githubusercontent.com/stronk-dev/Akkoord/master/compose.yaml   # this file alone is enough
 docker compose up -d
 docker compose ps                     # STATUS says (healthy) after a few seconds
+docker compose logs akkoord           # warnings about the address or the proxy show here at start
 ```
 
 Then the first band, and its setup link (use your public address as `-base-url` once you have one):
@@ -111,7 +112,7 @@ docker compose exec akkoord akkoord admin claim -data /data/akkoord.db
 
 prints a one-time code (valid 10 minutes); signed in, open Ik → Instellingen → Account (`/ik/instellingen#account`) → *Beheerder worden* and type it. `docker compose exec akkoord akkoord admin help` lists the other admin commands. Every CLI command needs `-data /data/akkoord.db` in the container.
 
-compose.yaml has three optional parts, commented out and explained in the file: a Caddy service for HTTPS, a Litestream service for database backups, and a healthcheck override. Settings go in a `.env` file next to compose.yaml:
+compose.yaml has optional parts, commented out and explained in the file: a Caddy service for HTTPS (its Caddyfile is inline in the same file, so nothing else needs downloading), a backup folder volume, a Litestream service for database backups, the update helper, and a healthcheck override. Settings go in a `.env` file next to compose.yaml:
 
 ```sh
 AKKOORD_DOMAIN=akkoord.example
@@ -123,9 +124,9 @@ AKKOORD_PUBLIC_URL=https://akkoord.example
 For anyone but you, Akkoord needs HTTPS in front of it ([Reverse proxy and HTTPS](#reverse-proxy-and-https) has the details). Passkeys only work over HTTPS, and only on the exact address in `AKKOORD_PUBLIC_URL`: a passkey made on `https://akkoord.example` doesn't work on `https://www.akkoord.example` or an IP address. Whatever proxy you use, two headers matter:
 
 - `X-Forwarded-Proto: https`, so session cookies are marked secure. Akkoord believes it from whoever reaches its port, so publish the port only to the proxy (compose binds it to `127.0.0.1`).
-- `X-Real-IP` with the visitor's address. Akkoord believes it only from the address in `AKKOORD_TRUSTED_PROXY`; without it every visitor shares one rate limit on sign-in, invites and *Band aanvragen*.
+- `X-Real-IP` with the visitor's address. Akkoord believes it only from the address in `AKKOORD_TRUSTED_PROXY`; without it every visitor shares one rate limit on sign-in, invites and *Band aanvragen*. It takes one IP address: a range (`/32`), a name (`caddy`) or a port is ignored, and the log says so at start, as it does when no public address is set.
 
-**Caddy** (the example in compose.yaml, recommended if you have no proxy yet). It gets and renews a Let's Encrypt certificate by itself, sends `X-Forwarded-Proto` on its own, and needs only a few lines of configuration: [deploy/docker/Caddyfile](deploy/docker/Caddyfile). Point a DNS name at the machine, open ports 80 and 443, set the `.env` above, and uncomment the `caddy` service, its volumes, the `networks:` lines and `AKKOORD_TRUSTED_PROXY`. The compose network has a fixed range so that Caddy's address (`172.30.80.2`) never changes, because `AKKOORD_TRUSTED_PROXY` takes one address.
+**Caddy** (the example in compose.yaml, recommended if you have no proxy yet). It gets and renews a Let's Encrypt certificate by itself, sends `X-Forwarded-Proto` on its own, and needs only a few lines of configuration, inline at the end of compose.yaml (`configs:`, Docker Compose 2.23 or newer; the same site is [deploy/docker/Caddyfile](deploy/docker/Caddyfile)). Point a DNS name at the machine, open ports 80 and 443, set the `.env` above, and uncomment the `caddy` service, its volumes, the `configs:` block, the `networks:` lines and `AKKOORD_TRUSTED_PROXY`. Then make the first invite with your public address as `-base-url`. The compose network has a fixed range so that Caddy's address (`172.30.80.2`) never changes, because `AKKOORD_TRUSTED_PROXY` takes one address.
 
 **nginx** if it already runs on the machine. Get a certificate with certbot (`certbot --nginx -d akkoord.example`), then in the `server` block:
 
@@ -202,7 +203,9 @@ With `ffmpeg` and `ffprobe` on the server, Akkoord makes listening proxies, zoom
 
 ## Backups
 
-The simplest backup on one server is a folder Akkoord fills itself. Mount a second disk, a USB disk or a NAS share on the server (say `/mnt/backup`), make sure the user Akkoord runs as may write there, and pick the folder in Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`), on the Back-up card (*Map gebruiken*); or on the server: `akkoord admin backup folder -data /var/lib/akkoord/akkoord.db -path /mnt/backup`. With Docker, mount the disk into the container as well (`- /mnt/backup:/backup` in compose.yaml) and pick `/backup`.
+The simplest backup on one server is a folder Akkoord fills itself. Mount a second disk, a USB disk or a NAS share on the server (say `/mnt/backup`), make sure the user Akkoord runs as may write there, and pick the folder in Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`), on the Back-up card (*Map gebruiken*); or on the server: `akkoord admin backup folder -data /var/lib/akkoord/akkoord.db -path /mnt/backup`. With Docker, see below.
+
+With Docker, uncomment the `- /mnt/backup:/backup` line in compose.yaml (the host folder must belong to uid 65532: `sudo chown 65532:65532 /mnt/backup`), run `docker compose up -d` and pick `/backup`.
 
 Every 15 minutes (the same policy as below) Akkoord then puts there, sealed under `backup.key`:
 
@@ -225,6 +228,17 @@ akkoord admin backup restore -dir /mnt/backup -code "ABCD-EFGH-…" -in-place -d
 akkoord admin backup restore -dir /mnt/backup -key ~/herstel.txt -in-place -data /var/lib/akkoord/akkoord.db \
   -recordings /srv/opnames -media /srv/media                                                                # the recovery file; the folders as the server uses them
 ```
+
+In Docker the image's entrypoint starts the server, so name the program instead, with the folders as the container sees them, the container stopped:
+
+```sh
+docker compose stop akkoord
+docker compose run --rm --entrypoint akkoord akkoord admin backup restore -dir /backup -code "ABCD-EFGH-…" \
+  -in-place -data /data/akkoord.db -recordings /recordings -media /media
+docker compose up -d
+```
+
+The recovery sheet and the Back-up card name these same three ways, in this order; `-to` is only the drill below. The key is the recovery code (or the recovery file with `-key`), never `backup.key` from the old host: that file is gone with it.
 
 Both put the database at `-data`, `backup.key`, `provider.key` and `storage/` next to it, and the recordings and media (with the media link key, so links handed out before still work) in their folders, each file checked against its SHA-256 first. They refuse a place that already holds a band, an account, a machine or files; what a first start made is moved into `replaced-<time>/` next to the database, never deleted. Sessions come back too: whoever was signed in stays signed in. The restored server then backs up nothing until you confirm on its Back-up card (`/beheer?tab=bewaken&focus=admBackup`) that the old server is off: **Dit is nu de server**. Until then, an old host that still runs would write to the same folder or machine.
 
@@ -258,7 +272,7 @@ Three things to back up, separately:
    ```
    Keep `.urlkey` if you use `-media-url`. `*.d.jpg`, `*.t.jpg`, `*.p.jpg` and `*.s.mp4` are derived and can be excluded.
 
-`provider.key` next to the database seals the Spotify client secret and members' Spotify links. Litestream does not copy it, on purpose: a database backup alone yields no usable secret. Keep it with your other secrets if links should survive a restore; without it, enter the Spotify keys again in Beheer → Inrichten → Spotify (`/beheer?tab=inrichten&view=spotify`) and members link again.
+`provider.key` next to the database seals the Spotify client secret, the Frameworks API token and signing key, the mail relay password set in Beheer, and members' Spotify links. Litestream does not copy it, on purpose: a database backup alone yields no usable secret. The recovery file and every backup Akkoord makes carry it. When the server starts with a `provider.key` that does not open what the database holds (missing, so a new one was made, or another), it logs an error, the admins get a notice, and the Spotify, Frameworks and E-mail cards in Beheer say so. Put the old key back with `akkoord admin backup restore-keys -key ~/herstel.txt -to /var/lib/akkoord` (server stopped), or enter the Spotify keys again in Beheer → Inrichten → Spotify (`/beheer?tab=inrichten&view=spotify`), connect Frameworks again and type the relay password again; members link Spotify again.
 
 A nightly job on one box, for example (adapt the paths; `/mnt/backup` is the second disk):
 
@@ -291,7 +305,7 @@ Back up remote objects and any encryption keys separately. This check covers loc
 
 ## The server calls you
 
-You don't need to watch Beheer (`/beheer`). Every admin gets a notice in the bell when a band request or a report waits, when no backup is set up (after the first day) or the backup is stale, when a disk is more than 80% full, when a machine with a duty has been offline for six hours, and, with the [optional version check](#the-optional-version-check) on, when a newer release is out. One notice per condition until it is resolved. To get these with Akkoord closed, tick **Serverpunten (beheer)** under Ik → Instellingen → Meldingen (`/ik/instellingen#meldingen`) → *Wat komt waar*: on this device ([Web Push](#browser-notifications-web-push)) and, with e-mail configured (Beheer → Inrichten → E-mail (`/beheer?tab=inrichten&view=email`)) and a confirmed address, by mail. The notices name the disk or the machine and link into Beheer (`/beheer`); they never carry addresses, a requester's details or secrets.
+You don't need to watch Beheer (`/beheer`). Every admin gets a notice in the bell when a band request or a report waits, when no backup is set up (after the first day) or the backup is stale, when a backup's *Hersteltest* failed or never ran in its first week, when the last backup could not read every original kept on a machine, in S3 or at Frameworks (for a day), when a disk is more than 80% full, when a machine with a duty has been offline for six hours, and, with the [optional version check](#the-optional-version-check) on, when a newer release is out. Modules that work in the background call too: the mail relay refusing (told by push and the bell, never by mail), Frameworks failing three times or refusing its token, a catalogue download still failing after six hours, Spotify refusing the app's client id or secret, the S3 bucket unreachable for half an hour or full, a machine store with a duty more than 80% full, and a `provider.key` that no longer opens the stored secrets. Overzicht lists the same. One notice per condition until it is resolved, however often the module fails, also across a restart. To get these with Akkoord closed, tick **Serverpunten (beheer)** under Ik → Instellingen → Meldingen (`/ik/instellingen#meldingen`) → *Wat komt waar*: on this device ([Web Push](#browser-notifications-web-push)) and, with e-mail configured (Beheer → Inrichten → E-mail (`/beheer?tab=inrichten&view=email`)) and a confirmed address, by mail. The notices name the disk or the machine and link into Beheer (`/beheer`); they never carry addresses, a requester's details or secrets.
 
 ## Local recording space
 

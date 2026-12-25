@@ -226,6 +226,22 @@ function checkLine(c:RestoreCheck|undefined, checking:boolean, h:Fmt):string {
   return `${icon('warn')} ${uiText('uiLiedjes.mislukt')} ${h.day(c.at)}: ${esc(reason(c.error))}${c.bad?.length?`<br><span class="small" data-folder-bad>${uiText('bfolder.bad',{names:esc(c.bad.join(', '))})}</span>`:''}${recs}${derived}`;
 }
 
+// Terugzetten (OPR-1): the server is gone and a new one starts. The real
+// restore goes into the new server's own place: first the browser page
+// /herstel, then the command line with -in-place and its Docker form; the
+// drill's -to comes last. The key is the recovery code on the sheet, never
+// backup.key, which was lost with the old host. dir: the backup folder as
+// this server sees it ('' for a copy fetched from S3 or a machine).
+function restorePart(dir:string, attr:string, lead:string):string {
+  const folder=dir?esc(dir):`&lt;${esc(uiText('recsheet.argFolder'))}&gt;`;
+  const docker=dir?folder:'/backup';
+  return `<dt class="small">${uiText('bfolder.back')}</dt><dd class="small" ${attr}>${lead}
+      <br><span data-restore-way="herstel">${uiText('brestore.browser',{url:`<code>${esc(location.origin)}/herstel</code>`})}</span>
+      <br><span data-restore-way="cli">${uiText('brestore.cli')}</span><br><code class="admpath">akkoord admin backup restore -dir ${folder} -code … -in-place -data &lt;${esc(uiText('recsheet.argDb'))}&gt;</code>
+      <br><span data-restore-way="docker">${uiText('brestore.docker')}</span><br><code class="admpath">docker compose run --rm --entrypoint akkoord akkoord admin backup restore -dir ${docker} -code … -in-place -data /data/akkoord.db -recordings /recordings -media /media</code>
+      <br><span data-restore-way="drill">${uiText('brestore.drill')}</span></dd>`;
+}
+
 // The status strip of a target: one word for the state, then the last good run.
 function targetStrip(t:TargetStatus, b:BackupStatus, h:Fmt, attr:string, last:string):string {
   const [state,word]:['ok'|'warn',string]=b.restored?['warn',uiText('brestored.strip')]
@@ -234,7 +250,9 @@ function targetStrip(t:TargetStatus, b:BackupStatus, h:Fmt, attr:string, last:st
     :unreachable(t.error)?['warn',t.kind==='folder'?uiText('bfolder.unreachable'):uiText('bpolicy.unreachable')]
     :t.error&&t.error!=='busy'?['warn',uiText('uiLiedjes.mislukt')]
     :!t.good?['warn',uiText('uiBeheer.nogGeenBackUp')]
-    :t.stale?['warn',uiText('uiBeheer.teOud')]:['ok',uiText('ov.accOk')];
+    :t.stale?['warn',uiText('uiBeheer.teOud')]
+    // A backup that did not pass its Hersteltest is no good copy (OPR-2).
+    :t.check?.ok===false?['warn',uiText('bcheck.stripFailed')]:['ok',uiText('ov.accOk')];
   const now=Math.floor(Date.now()/1000);
   const when=t.good?`${last} <b>${uiText('adminMsg.elapsed',{time:h.ago(Math.max(now-t.good,0))})}</b> · ${h.day(t.good)}${t.kind==='machine'&&t.last?' · '+h.size(t.last.bytes):''}`:uiText('uiBeheer.nogGeenGeslaagdeBackUp');
   return strip(state,word,when,attr);
@@ -257,7 +275,7 @@ function folderPart(f:TargetStatus, b:BackupStatus, h:Fmt, many=false):string {
       <dt class="small">${uiText('bfolder.space')}</dt><dd data-folder-space>${uiText('bfolder.spaceLine',{stored:h.size(f.stored),free:f.free?h.size(f.free):'?'})}<br><span class="small">${uiText('bfolder.snaps',{n:f.count})} · ${uiText('adminMsg.keep',{n:p.keep,day:p.daily,week:p.weekly})}</span></dd>
       <dt class="small">${uiText('uiBeheer.hersteltest')}</dt><dd data-folder-check>${check}<br><span class="small">${uiText('bfolder.checkWeekly')}</span></dd>
       ${b.key_id?`<dt class="small">${uiText('live.key')}</dt><dd><code>${esc(b.key_id)}</code><br><span class="small">${uiText('bfolder.keyNote')}</span></dd>`:''}
-      <dt class="small">${uiText('bfolder.back')}</dt><dd class="small" data-folder-restore>${uiText('bfolder.backLine')}<br><code class="admpath">akkoord admin backup restore -dir ${esc(f.path||'')} -code … -to …</code></dd>
+      ${restorePart(f.path||'','data-folder-restore',uiText('bfolder.backLine'))}
     </dl>
     <div class="admrow">${busy?`<p class="small" data-folder-wait>${f.checking?uiText('bfolder.checking'):uiText('uiBeheer.erLooptAlEenBack2')}</p>`
       :`${f.ready?`<button type="button" class="primary" data-folder-run>${uiText('uiBeheer.nuBackUpMaken')}</button>`:''}
@@ -335,7 +353,7 @@ function s3Part(t:TargetStatus, b:BackupStatus, h:Fmt, many=false):string {
       <dt class="small">${uiText('uiBeheer.hoeVaak')}</dt><dd>${uiText('uiBeheer.elke')} ${p.interval_min} ${uiText('uiBeheer.minutenJeVerliestHoogstensZo')}<br><span class="small">${uiText('bfolder.incremental')}</span></dd>
       <dt class="small">${uiText('uiOpnames.bewaard')}</dt><dd data-s3-count>${uiText('bfolder.snaps',{n:t.count})} · ${h.size(t.stored)}<br><span class="small">${uiText('adminMsg.keep',{n:p.keep,day:p.daily,week:p.weekly})}</span></dd>
       <dt class="small">${uiText('uiBeheer.hersteltest')}</dt><dd data-s3-check>${checkLine(t.check,t.checking,h)}<br><span class="small">${uiText('bfolder.checkWeekly')}</span></dd>
-      <dt class="small">${uiText('bfolder.back')}</dt><dd class="small" data-s3-restore>${uiText('bs3.back')}<br><code class="admpath">akkoord admin backup restore -dir …/backups -code … -to …</code></dd>
+      ${restorePart('',"data-s3-restore",uiText('bs3.back'))}
     </dl>
     <div class="admrow">${busy?`<p class="small" data-s3-wait>${t.checking?uiText('bfolder.checking'):uiText('uiBeheer.erLooptAlEenBack2')}</p>`
       :`${t.ready?`<button type="button" class="primary" data-s3-run>${uiText('uiBeheer.nuBackUpMaken')}</button>`:''}
@@ -400,7 +418,7 @@ function machinePart(m:TargetStatus, b:BackupStatus, h:Fmt, many=false):string {
       <dt class="small">${uiText('uiOpnames.bewaard')}</dt><dd data-backup-count>${m.count} ${m.count===1?uiText('adminMsg.one'):uiText('adminMsg.many')} · ${h.size(m.stored)}${m.free?` · ${uiText('adminMsg.available', {size:h.size(m.free)})}`:''}<br><span class="small">${uiText('adminMsg.keep', {n:p.keep,day:p.daily,week:p.weekly})}</span></dd>
       ${leftPart(m,b,h)}<dt class="small">${uiText('uiBeheer.hersteltest')}</dt><dd data-backup-drill-result>${checkLine(m.check,m.checking,h)}<br><span class="small">${uiText('bfolder.checkWeekly')}</span></dd>
       ${b.key_id&&!b.folder&&!b.s3&&m===b.machines[0]?`<dt class="small">${uiText('live.key')}</dt><dd><code>${esc(b.key_id)}</code><br><span class="small">${uiText('uiBeheer.bewaarEenKopieVan')} <code>backup.key</code> ${uiText('uiBeheer.naastDeDatabaseBuitenDeze')}</span></dd>`:''}
-      <dt class="small">${uiText('bfolder.back')}</dt><dd class="small" data-backup-restore>${uiText('bcheck.machineBack')}<br><code class="admpath">akkoord admin backup restore -dir …/backups -key backup.key -to …</code></dd>
+      ${restorePart('','data-backup-restore',uiText('bcheck.machineBack'))}
     </dl>
     <div class="admrow">${m.connected&&!busy?`<button type="button" class="primary" data-backup-run>${uiText('uiBeheer.nuBackUpMaken')}</button>`:''}
       ${m.connected&&m.count&&!busy?`<button type="button" data-backup-drill>${uiText('uiBeheer.hersteltest')}</button>`:''}
