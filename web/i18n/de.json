@@ -17944,5 +17944,7 @@
   "handover.sheetMissing": "Das Wiederherstellungsblatt des aktuellen Backup-Schlüssels ist noch nicht bestätigt.",
   "handover.sheetFix": "Wiederherstellungsblatt aufbewahren",
   "handover.backupFix": "Backup einrichten",
-  "handover.newKey": "Übergeben erzeugt einen neuen Backup-Schlüssel. Deine Nachfolge bewahrt danach ein neues Wiederherstellungsblatt auf. Dein Blatt öffnet dann nur die Backups von vor der Übergabe, bis sie nach der Aufbewahrungsfrist verschwinden. Spätere Backups öffnet es nicht."
+  "handover.newKey": "Übergeben erzeugt einen neuen Backup-Schlüssel. Deine Nachfolge bewahrt danach ein neues Wiederherstellungsblatt auf. Dein Blatt öffnet dann nur die Backups von vor der Übergabe, bis sie nach der Aufbewahrungsfrist verschwinden. Spätere Backups öffnet es nicht.",
+  "herstel.skipped_one": "Das neueste Backup war beschädigt. Dies ist das davor.",
+  "herstel.skipped_other": "Die {n} neuesten Backups waren beschädigt. Dies ist das neueste, das in Ordnung ist."
 }

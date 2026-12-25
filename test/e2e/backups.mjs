@@ -783,6 +783,8 @@ try {
   await r3.type('[name=key]', recCode);
   await submit('form[data-source=machine] button[type=submit]');
   check(await r3.until(`return document.querySelector('[data-herstel]')?.dataset.herstel==='staged'`, 90000), 'Van een machine: kluis sent the snapshot and each file it was asked for; all checked', await r3.ev(`return document.body.textContent.slice(0,300)`) + ' | ' + sendLog + ' | ' + s3.log.split('\n').filter(l => l.includes('first start')).slice(-3).join(' / '));
+  // Earlier in this journey kluis's newest snapshot was damaged on purpose: the page restores the one before and says so.
+  check(await r3.ev(`return document.body.textContent.includes('De nieuwste back-up was beschadigd')`), 'Van een machine: the damaged newest snapshot is skipped for the one before, and the page says so');
   const sentCode = await Promise.race([senderDone, sleep(30000).then(() => 'timeout')]);
   check(sentCode === 0 && sendLog.includes('done') && !sendLog.includes(akr) && !s3.log.includes(akr), 'send-backups hears done and exits; the code is in neither log', `${sentCode} ${sendLog}`);
   await submit('[data-herstel] form [name=step][value=again] ~ button');

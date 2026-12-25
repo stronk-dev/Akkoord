@@ -18175,5 +18175,8 @@
   "handover.sheetMissing": "La fiche de récupération de la clé de sauvegarde actuelle n’est pas encore confirmée.",
   "handover.sheetFix": "Conserver la fiche de récupération",
   "handover.backupFix": "Configurer la sauvegarde",
-  "handover.newKey": "Transmettre crée une nouvelle clé de sauvegarde. Ton successeur conserve ensuite une nouvelle fiche de récupération. Ta fiche n’ouvre alors que les sauvegardes d’avant la transmission, jusqu’à ce qu’elles disparaissent selon la durée de conservation. Elle n’ouvre pas les sauvegardes faites après."
+  "handover.newKey": "Transmettre crée une nouvelle clé de sauvegarde. Ton successeur conserve ensuite une nouvelle fiche de récupération. Ta fiche n’ouvre alors que les sauvegardes d’avant la transmission, jusqu’à ce qu’elles disparaissent selon la durée de conservation. Elle n’ouvre pas les sauvegardes faites après.",
+  "herstel.skipped_one": "La sauvegarde la plus récente était endommagée. Voici celle d’avant.",
+  "herstel.skipped_other": "Les {n} sauvegardes les plus récentes étaient endommagées. Voici la plus récente qui est en ordre.",
+  "herstel.skipped_many": "Les {n} sauvegardes les plus récentes étaient endommagées. Voici la plus récente qui est en ordre."
 }

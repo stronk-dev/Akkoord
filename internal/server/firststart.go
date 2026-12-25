@@ -364,6 +364,10 @@ func (s *server) firstStartPage(w http.ResponseWriter, r *http.Request) {
 		if st.Machines > 0 {
 			v.Lines = append(v.Lines, firstCount(lang, st.Machines, l["machines_one"], l["machines_other"]))
 		}
+		if len(st.Skipped) > 0 {
+			// The newest was damaged: an older good one is staged.
+			v.Lines = append([]string{firstCount(lang, len(st.Skipped), l["skipped_one"], l["skipped_other"])}, v.Lines...)
+		}
 	default:
 		v.Phase, v.Step = "source", fill(l["step"], "n", "2")
 		if f.from == "machine" {

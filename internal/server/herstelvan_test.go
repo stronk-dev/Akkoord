@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"io"
 	"log/slog"
@@ -259,6 +260,29 @@ func TestHerstelFromCopiedStore(t *testing.T) {
 	}
 }
 
+// A damaged newest snapshot is skipped for the one before it, and the page
+// says so; a named damaged snapshot is still refused (CLI, Hersteltest).
+func TestHerstelSkipsDamagedNewest(t *testing.T) {
+	usb, k, _, _ := folderBackupFixture(t)
+	copyDir := t.TempDir()
+	var good string
+	for key, path := range storeCopy(t, usb, k) {
+		b, _ := os.ReadFile(path)
+		os.WriteFile(filepath.Join(copyDir, key+".object"), b, 0o600)
+		if strings.HasPrefix(key, "akb-") {
+			good = string(b)
+		}
+	}
+	bad := []byte(good)
+	bad[len(bad)/2] ^= 0xff
+	os.WriteFile(filepath.Join(copyDir, "akb-29991231T000000Z-zzzzzzzz.object"), bad, 0o600)
+	p := freshHerstel(t)
+	html := p.check(map[string]string{"folder": copyDir, "key": recovery.Code(k)})
+	if herstelPhase(html) != "staged" || !strings.Contains(html, "De nieuwste back-up was beschadigd") {
+		t.Fatalf("damaged newest not skipped: %s", html)
+	}
+}
+
 // M35: a fresh server restores from a machine with the duty Backups. The
 // page shows an AKR1 code for its own machine listener; the machine sends
 // its sealed backups over it, only what the restore asks for, and hears
@@ -267,9 +291,12 @@ func TestHerstelFromMachine(t *testing.T) {
 	ctx := t.Context()
 	usb, k, _, _ := folderBackupFixture(t)
 	pool := t.TempDir()
+	// As a machine's store keeps them: each behind its vaultdisk header.
 	for key, path := range storeCopy(t, usb, k) {
 		b, _ := os.ReadFile(path)
-		os.WriteFile(filepath.Join(pool, key+".object"), b, 0o600)
+		sum := sha256.Sum256(b)
+		h := append([]byte("AKVAULT1"), binary.BigEndian.AppendUint64(nil, uint64(len(b)))...)
+		os.WriteFile(filepath.Join(pool, key+".object"), append(append(h, sum[:]...), b...), 0o600)
 	}
 	p := freshHerstel(t, WithMachines([]netip.AddrPort{netip.MustParseAddrPort("127.0.0.1:0")}))
 	p.post(map[string]string{"step": "from", "from": "machine"})

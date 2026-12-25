@@ -238,6 +238,9 @@ type Staged struct {
 	// Token, when set, goes into the marker: the first start page shows
 	// its result only to the browser that asked for the restore.
 	Token string
+	// Skipped: newer snapshots that were damaged, when the newest was
+	// asked for and an older one restored instead (newest first).
+	Skipped []string
 }
 
 // Stage restores the source into the staging folder (an old one is
@@ -253,6 +256,11 @@ func Stage(ctx context.Context, p Place, src Source, latest int, progress func(d
 	if err := from.Check(ctx, src.Key); err != nil {
 		return st, err
 	}
+	// The newest, unless one was named. A damaged newest snapshot (or a
+	// damaged or missing file it names) is skipped for the one before, so
+	// a target that kept older good copies still brings the server back;
+	// the page says which were skipped.
+	keys := []string{src.Snapshot}
 	if src.Snapshot == "" {
 		snaps, err := from.Snapshots(ctx)
 		if err != nil {
@@ -261,17 +269,29 @@ func Stage(ctx context.Context, p Place, src Source, latest int, progress func(d
 		if len(snaps) == 0 {
 			return st, fmt.Errorf("%w: no snapshot in the backup", fs.ErrNotExist)
 		}
-		src.Snapshot = snaps[0].Key
+		keys = keys[:0]
+		for _, s := range snaps {
+			keys = append(keys, s.Key)
+		}
 	}
-	st.Snapshot = src.Snapshot
 	dir := p.Staging()
-	if err := os.RemoveAll(dir); err != nil {
-		return st, err
-	}
-	r, err := backupdir.RestoreFrom(ctx, from, src.Key, src.Snapshot, dir, latest, progress)
-	if err != nil {
+	var r backupdir.Restored
+	var err error
+	for i, key := range keys {
+		st.Snapshot = key
+		if err = os.RemoveAll(dir); err != nil {
+			return st, err
+		}
+		r, err = backupdir.RestoreFrom(ctx, from, src.Key, key, dir, latest, progress)
+		if err == nil {
+			break
+		}
 		os.RemoveAll(dir)
-		return st, err
+		damaged := errors.Is(err, dbbackup.ErrCorrupt) || errors.Is(err, fs.ErrNotExist)
+		if !damaged || i == len(keys)-1 || ctx.Err() != nil {
+			return st, err
+		}
+		st.Skipped = append(st.Skipped, key)
 	}
 	st.Manifest, st.Files, st.Bytes = r.Manifest, r.Files, r.Bytes
 	if src.Bundle != nil {

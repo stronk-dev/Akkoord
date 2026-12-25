@@ -17944,5 +17944,7 @@
   "handover.sheetMissing": "The recovery sheet of the current backup key is not confirmed yet.",
   "handover.sheetFix": "Keep the recovery sheet",
   "handover.backupFix": "Set up the backup",
-  "handover.newKey": "Handing over makes a new backup key. Your successor then keeps a new recovery sheet. Your sheet opens only the backups made before the hand-over, until they are removed under the retention period. It does not open backups made after it."
+  "handover.newKey": "Handing over makes a new backup key. Your successor then keeps a new recovery sheet. Your sheet opens only the backups made before the hand-over, until they are removed under the retention period. It does not open backups made after it.",
+  "herstel.skipped_one": "The newest backup was damaged. This is the one before it.",
+  "herstel.skipped_other": "The {n} newest backups were damaged. This is the newest one that is in order."
 }

@@ -17944,5 +17944,7 @@
   "handover.sheetMissing": "Het herstelblad van de huidige back-upsleutel is nog niet bevestigd.",
   "handover.sheetFix": "Herstelblad bewaren",
   "handover.backupFix": "Back-up regelen",
-  "handover.newKey": "Overdragen maakt een nieuwe back-upsleutel. Je opvolger bewaart daarna een nieuw herstelblad. Jouw herstelblad opent dan alleen de back-ups van vóór de overdracht, tot die volgens de bewaartermijn verdwijnen. Back-ups van daarna opent het niet."
+  "handover.newKey": "Overdragen maakt een nieuwe back-upsleutel. Je opvolger bewaart daarna een nieuw herstelblad. Jouw herstelblad opent dan alleen de back-ups van vóór de overdracht, tot die volgens de bewaartermijn verdwijnen. Back-ups van daarna opent het niet.",
+  "herstel.skipped_one": "De nieuwste back-up was beschadigd. Dit is de back-up daarvoor.",
+  "herstel.skipped_other": "De {n} nieuwste back-ups waren beschadigd. Dit is de nieuwste die in orde is."
 }
