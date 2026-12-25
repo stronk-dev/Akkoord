@@ -7174,7 +7174,9 @@ landing page:
   the operator. The selected band's counts show original recordings, local
   files, verified copies and failed jobs. Refresh updates the counts.
   (M10 moves the storage choices and the machine parts of this panel to
-  Machines, §4ac.) With a paired disk worker, *Opslagwerker* replaces the S3 labels. The
+  Machines, §4ac.) With a paired disk worker, *Opslagwerker* replaces the S3 labels; with
+  that machine and S3 together (M65), *Waar originelen buiten deze server staan* names the
+  store for the server and per band, and *Versleuteling* shows once per store. The
   panel reports last contact, capacity, cache use and missing copies.
   *Vertrouwen en certificaten* shows both expiries, worker certificate
   fingerprint and renewal instructions. The single mirror choice uses a

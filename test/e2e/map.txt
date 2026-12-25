@@ -2966,6 +2966,8 @@ internal/server/takefiles.go     recordings bestanden jobs backups ownrec
 internal/server/objectseal.go    seal machinelink backups stores
 web/src/app/adminseal.ts         seal machinelink stores
 test/e2e/seal.mjs                SELF
+
+# M65: S3 and a recordings machine together, per data class or band
 internal/server/stores.go        stores seal backups
 web/src/app/adminstores.ts       stores
 test/e2e/stores.mjs              SELF
