@@ -15,7 +15,7 @@ interface Asset { id:number; name:string; video:boolean }
 interface Job { seat?:number; event?:number;
   id:number; role:string; day:string; place:string; band:string; start:string;
   expires:number; rev:number; filled:boolean; mine?:State; brief?:string; contact?:string;
-  media?:Asset[]; times?:Record<string,string>; titles?:string[]; plot?:boolean;
+  media?:Asset[]; times?:Record<string,string>; titles?:string[]; plot?:boolean; address?:string; parking?:string;
   invite?:boolean; people?:Person[];
 }
 interface Board { seats?:Seat[]; gigs?:CrewGig[]; event?:number; rev?:number; expires?:number; host:boolean; jobs:Job[]; media?:Asset[] }
@@ -73,9 +73,12 @@ async function loadEquipment(box:HTMLDetailsElement) {
 function details(j:Job) {
   const rows = Object.entries(times).filter(([k])=>j.times?.[k]);
   const path = j.seat?'/api/me/crew/'+j.id:bp('/api/crew/'+j.id);
+  // The gig link's place block (A2 BC-23): where to go and where to park, once the job is theirs.
+  const where = j.address || j.parking ? ([[t('pub.g.place'),j.place],[t('pub.g.address'),j.address],[t('pub.g.parking'),j.parking]] as [string,string|undefined][]).filter((x):x is [string,string]=>!!x[1]) : [];
   return `${j.brief ? `<p class="crewBrief">${esc(j.brief)}</p>` : ''}
     ${j.contact ? `<p><b>${uiText('firstcard.contactButton')}</b> · ${esc(j.contact)}</p>` : ''}
     ${rows.length ? `<dl>${rows.map(([k,label])=>`<div><dt>${label}</dt><dd>${esc(j.times![k])}</dd></div>`).join('')}</dl>` : ''}
+    ${where.length ? `<dl data-crew-where>${where.map(([label,v])=>`<div><dt>${label}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''}
     ${j.titles?.length ? `<details><summary>${uiText('uiBand.setlijst')} ${j.titles.length}</summary><ol>${j.titles.map(t=>`<li>${esc(t)}</li>`).join('')}</ol></details>` : ''}
     ${j.seat&&j.event&&j.role==='sound'?equipment(j.seat,j.event):''}
     ${j.plot ? `<a target="_blank" rel="noopener noreferrer" href="${path}/plot">${icon('layout')} ${uiText('uiBand.podiumplanEnPriklijst')}</a>` : ''}

@@ -5718,6 +5718,9 @@ into a list. Example: `⚙ Beheer · 2 bandaanvragen · 1 melding ›` and
   jobs. It opens the account’s crew board across bands, including pending
   applications. Vandaag → Te doen opens that same board at the selected
   job with `/ik?crew={id}`. Instructions and contacts stay on the board.
+  A confirmed job shows the gig link's place block too: the place, address
+  and parking, next to the times (A2 BC-23); never the draaiboek's contact,
+  phone or notes.
   A task's *Gast uitnodigen* link is the gig link `/optreden/{token}`: the
   person it is sent to opens it from WhatsApp without an account, sees the
   day, times, place and the task, types a name and taps *Ik doe dit*; then

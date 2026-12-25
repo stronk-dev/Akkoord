@@ -68,7 +68,7 @@ func activateSeat(t *testing.T, host, helper *client, role string) crewSeat {
 func seatGig(t *testing.T, host *client, day int) store.Event {
 	t.Helper()
 	var ev store.Event
-	want(t, host.do("POST", "/api/planner/events", map[string]any{"day": dayAhead(day), "part": "avond", "place": "Hall", "kind": "optreden", "state": "bevestigd", "note": "private note", "details": map[string]string{"doors": "19:30", "phone": "private phone", "address": "private address"}}, &ev), 201)
+	want(t, host.do("POST", "/api/planner/events", map[string]any{"day": dayAhead(day), "part": "avond", "place": "Hall", "kind": "optreden", "state": "bevestigd", "note": "private note", "details": map[string]string{"doors": "19:30", "phone": "private phone", "address": "Kade 4"}}, &ev), 201)
 	return ev
 }
 
@@ -108,7 +108,7 @@ func TestCrewSeatThreeBands(t *testing.T) {
 	want(t, host.do("POST", "/api/songs", map[string]string{"body": "Title: Harbour\n\n[Couplet]\nG\nprivate lyric\n"}, &song), 201)
 	var sl store.Setlist
 	want(t, host.do("POST", "/api/setlists", map[string]any{"name": "Stage", "items": []map[string]any{{"song": song.ID, "note": "private cue"}}}, &sl), 201)
-	want(t, host.do("PUT", "/api/planner/events/"+itoa(ev.ID), map[string]any{"rev": ev.Rev, "day": ev.Day, "part": "avond", "place": "Hall", "kind": "optreden", "setlist": sl.ID, "note": "private note", "details": map[string]string{"doors": "19:30", "phone": "private phone", "address": "private address"}}, &ev), 200)
+	want(t, host.do("PUT", "/api/planner/events/"+itoa(ev.ID), map[string]any{"rev": ev.Rev, "day": ev.Day, "part": "avond", "place": "Hall", "kind": "optreden", "setlist": sl.ID, "note": "private note", "details": map[string]string{"doors": "19:30", "phone": "private phone", "address": "Kade 4"}}, &ev), 200)
 	for i, input := range []map[string]any{{"kind": "repetitie", "state": "bevestigd"}, {"kind": "optreden", "state": "optie"}} {
 		input["day"], input["part"] = dayAhead(i+6), "avond"
 		want(t, host.do("POST", "/api/planner/events", input, nil), 201)
@@ -217,7 +217,7 @@ func TestCrewSeatThreeBands(t *testing.T) {
 	want(t, host.do("POST", "/api/crew", accept, nil), 200)
 	job = readSeats(t, helper).Jobs[0]
 	doc, _ := json.Marshal(job)
-	if job.Mine != "confirmed" || strings.Join(job.Titles, ",") != "Harbour" || job.Contact != "Eva" || job.Times == nil || job.Times.Doors != "19:30" || !job.Plot || len(job.Media) != 1 || strings.Contains(string(doc), "private") {
+	if job.Mine != "confirmed" || strings.Join(job.Titles, ",") != "Harbour" || job.Contact != "Eva" || job.Times == nil || job.Times.Doors != "19:30" || job.Address != "Kade 4" || !job.Plot || len(job.Media) != 1 || strings.Contains(string(doc), "private") {
 		t.Fatalf("confirmed: %s", doc)
 	}
 	code, data, _ = helper.raw("GET", assignment, nil, nil)
