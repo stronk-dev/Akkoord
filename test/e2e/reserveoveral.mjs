@@ -86,6 +86,7 @@ try {
   check(set?.id && ev?.id, 'seed: a gig with its set', { set, ev });
   await A.go('/setlijsten/' + set.id);
   await A.until(`return !!document.getElementById('lFillMin')`);
+  check(await A.until(`const r=document.getElementById('lBandRes');return !r||r.hidden`), 'an open set shows its own Achter de hand, not the band box beside it');
   await A.type('#lFillMin', '60');
   await A.click('#lMain [data-a=fill]');
   check(await A.until(`return document.querySelectorAll('#lMain .lsugg [data-add]').length>0`), 'Vul aan: suggestions');

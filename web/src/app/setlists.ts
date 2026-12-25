@@ -462,7 +462,8 @@ function bandReserveHost(): HTMLElement {
   return host;
 }
 function drawBandReserve() {
-  const show = !!app.me && full() && !bandReadonly();
+  // An open set has its own Achter de hand under it (the evening's list); the band list stands alone without one.
+  const show = !!app.me && full() && !bandReadonly() && !cur;
   const host = show ? bandReserveHost() : document.getElementById('lBandRes');
   if (!host) return;
   host.hidden = !show;
@@ -1740,7 +1741,10 @@ a.lgig>.ic:last-child{color:var(--mut);width:16px;height:16px}
 .lbandres h3 .ic{width:18px;height:18px;color:var(--mut)}
 .lbandres h3 .small{font-weight:500;color:var(--mut)}
 .lbandres .lrnote{margin:2px 0 6px;color:var(--mut)}
-.lbandres .lrlist>li button{min-width:44px;min-height:44px}
+.lbandres details{border-top:0;padding-top:0;margin-top:0}
+.lbandres h3{flex-wrap:wrap;row-gap:0}
+.lbandres h3 .small{white-space:nowrap}
+.lbandres .lrlist>li button{flex:none;width:44px;min-width:44px;min-height:44px;padding:0;justify-content:center}
 .lbandres .lsearch{position:relative;margin-top:8px}
 .lbandres #lBandAdd{width:100%;min-height:44px;box-sizing:border-box}
 @media(max-width:700px){
