@@ -65,9 +65,9 @@ export const MOMENTS = ['hands-free', 'one-hand', 'glance', 'desk'];
 const ik = [nav('ik', { vp: 1440 }), tap('#whoBtn', { vp: 390 }), tap({ t: 'geld, muzikantkaart', in: '.pop', sel: '[role=menuitem]' }, { vp: 390 })];
 // Grepen is a tool of the loop (U85; off the desktop rail too, 19 Dec 2026): Oefenen → Grepen at every width.
 const grepen = [nav('oefenen'), tap('#prGrips')];
-// Agenda on a phone (U85): the Planner and Setlijsten in one tab. Komend comes first (what is
-// next, its set, and the line "Nog jouw antwoord" that points to each day sheet: Kom je? is
-// answered there only, U99a); Maand and Setlijsten are one tap away.
+// Agenda on a phone (U85): the Planner in one tab. Komend comes first (what is next, its set,
+// and the line "Nog jouw antwoord" that points to each day sheet: Kom je? is answered there
+// only, U99a); Maand is one tap away. Setlijsten is a place of its own (M32): Meer → Setlijsten.
 const agenda = nav('agenda', { vp: 390 });
 const upcoming = [agenda, nav('planner', { vp: 1440 })];
 const month = [...upcoming, tap('#vAgenda [data-agseg=maand]')];
@@ -375,6 +375,9 @@ export const JOURNEYS = c => {
       steps: [tap('#lItems li[data-i="1"] a.t')], goal: { sel:'#vSongs.active #pages .ak-ly', t:'Korte voorzet' } }),
     J('lid-setlist', 'lid', 'weekly', 'phone', "Open the gig's setlist", { gigDay: true, moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Setlijsten (and the event)',
       steps: [...nextSet], alts: [[straksSet]], goal: '#lItems li[data-i]' }),
+    // M32 (A2 R1-13, "Overal eigen plek"): Setlijsten is a place of its own on both widths: the rail at 1440, Meer → Setlijsten on a phone; never a tab of Agenda.
+    J('lid-setlijsten-place', 'lid', 'weekly', 'phone', 'Find all the band\'s setlists, not one date\'s set (M32)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'Setlijsten (the rail; Meer → Setlijsten on a phone)',
+      steps: [nav('setlijsten')], goal: '#vSets.active #lList li' }),
     // U85: on a phone Agenda opens on Komend, each rehearsal and gig with its set; at 1440 Vandaag → Straks names the next one and its set.
     J('lid-agenda-next', 'lid', 'weekly', 'phone', "What's next, and what's its set? (U85)", { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Agenda → Komend (phone); Vandaag → Straks',
       steps: [agenda, nav('vandaag', { vp: 1440 })], goal: '#agList .agrow .agset, #tStraks [data-setlist]' }),
@@ -754,12 +757,12 @@ export const JOURNEYS = c => {
       steps:[...(c.costYear===String(new Date().getFullYear())?[]:[pick('#potYear',c.costYear)]),
         tap('[data-p=new][data-kind=kosten]'),pick('#potForm [name=event]',String(c.demo.live))],
       goal:see('Huur microfoon',{sel:'#potForm [data-cost-note] li'})}),
-    J('lid-wbw-add', 'lid', 'monthly', 'phone', 'Add a cost: I paid for strings and a cab', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: "Ik → Geld → Uitgave toevoegen (evening optional; the event's Kosten too)", act: true,
-      steps: [...ik, ikSec('wiebetaaldwat', '^Geld')], goal: '#wbwAdd [data-w=new]' }),
+    J('lid-wbw-add', 'lid', 'monthly', 'phone', 'Add a cost: I paid for strings and a cab', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: "Ik → Mijn geld → Uitgave toevoegen (evening optional; the event's Kosten too)", act: true,
+      steps: [...ik, ikSec('wiebetaaldwat', '^Mijn geld')], goal: '#wbwAdd [data-w=new]' }),
     J('lid-me', 'lid', 'monthly', 'phone', 'Who am I here: my bands, roles, money, account (U43)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Ik → Overzicht',
       steps: [...ik], goal: '.ovband' }),
-    J('lid-balance', 'lid', 'monthly', 'phone', 'Do I owe anyone? ("Alles verrekend" or jij krijgt / jij geeft per person, U67)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Ik → Geld: per band, then per person (I09; Vandaag → Geld after a gig) (Ik Geld tile)',
-      steps: [...ik, ikSec('wiebetaaldwat', '^Geld')], alts: [[nav('vandaag'), tap('#tMoney')]], goal: '#wbwTotal' }),
+    J('lid-balance', 'lid', 'monthly', 'phone', 'Do I owe anyone? ("Alles verrekend" or jij krijgt / jij geeft per person, U67)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Ik → Mijn geld: per band, then per person (I09; Vandaag → Geld after a gig) (Ik Geld tile)',
+      steps: [...ik, ikSec('wiebetaaldwat', '^Mijn geld')], alts: [[nav('vandaag'), tap('#tMoney')]], goal: '#wbwTotal' }),
     // U92: on a phone Band opens on a section list with a live line per tab, so the cash is on the landing.
     ...[
       ['lid-fund-en','en','lid','Money'],
@@ -1613,8 +1616,8 @@ export const JOURNEYS = c => {
       steps: [...nextSet, tap('[data-a=options]', { vp: 1440 }), setMore, T('^Lesbrief', { sel: '[data-a=lesbrief],.pop [role=menuitem]' }), tap('#lbPanel [data-b=addtask]'), tap('#lbPanel [data-b=preview]')],
       goal: '#lbPreview:not([hidden])' }),
     J('leider-welke-set', 'leider', 'weekly', 'desk', 'Which set fits the next show? Compare its tempo outline with the others', {
-      moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: 'Setlijsten → Eerstvolgende setlijst',
-      steps: [nav('setlijsten', { vp: 1440 }), agenda, tap('#vAgenda [data-agseg=sets]', { vp: 390 })],
+      moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: 'Setlijsten (Meer → Setlijsten on a phone, M32) → Eerstvolgende setlijst',
+      steps: [nav('setlijsten')],
       goal: '#lNext .verloop svg[role=img], #lList .setarc[role=img]' }),
     // J53-1: ordering the set at the desk, "does it flow?": Het verloop draws the set as a tempo map where the duration strip was (0 taps
     // in the page); a member on the phone finds the same drawing under the running order. A block opens its song, as the row does.
@@ -1804,7 +1807,8 @@ export const JOURNEYS = c => {
     // I20 F12: a new member's first set, through the tour's chapter De set en het podium (Voor jou in a full band).
     J('lid-eerste-set', 'nieuw', 'once', 'phone', 'Learn the set from the tour', {
       moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 2, home: 'Vandaag → the line → Rondleiding → De set en het podium', prep: c.tourFresh,
-      steps: [tap('#tourLineGo'), tap('#tourBook [data-chapter=set]')], goal: '#appTour[data-step^="set."][data-ready] [data-next]' }),
+      // On a phone the chapter opens with its wayfinder card, "Setlijsten vind je onder Meer" (M32: Setlijsten is a place under Meer).
+      steps: [tap('#tourLineGo'), tap('#tourBook [data-chapter=set]')], goal: '#appTour[data-step^="set."][data-ready] [data-next], #appTour[data-step=wayfinder] .tourRing:not([hidden])' }),
     // I20 F12: the founder's song list into the band; chapter Liedjes erin ends on Nu echt with the same import.
     J('oprichter-lijst-importeren', 'leider', 'once', 'phone', 'Import the band’s song list in one go', {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Liedjes → + Liedje → Hele map of zip (also the tour: Liedjes erin → Nu echt)', act: true,

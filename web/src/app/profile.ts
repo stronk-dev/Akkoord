@@ -82,7 +82,7 @@ function draw() {
         <div id="prRoles" data-tour="rollen"></div>
         <form id="prRoleAdd" class="row"><input id="prRoleNew" maxlength="30" placeholder="${uiAttribute('uiIk.andereRol')}" aria-label="${uiAttribute('uiIk.andereRolToevoegen')}" required><button class="sm" type="submit" value="usual">${uiText('uiIk.vast')}</button><button class="sm" type="submit" value="sometimes">${uiText('uiIk.soms')}</button></form>` })
       + row({ id: 'jij-brings', label: t('set.brings'), words: 'meenemen spullen versterker', editor: '<div id="prBrings"></div>' }) : '')
-    + row({ id: 'jij-iban', label: t('iban.row'), valueId: 'prIbanVal', value: ibanValue(), words: t('iban.rowWords'), editor: ibanEditor() })
+    + row({ id: 'jij-iban', label: t('iban.row'), scope: 'account', /* one IBAN for all your bands (E53), M58 */ valueId: 'prIbanVal', value: ibanValue(), words: t('iban.rowWords'), editor: ibanEditor() })
     + carryRowHtml()
     + (tier() === 'invaller' && !may('bezetting') ? `<p class="small" id="prRolesCoach">${uiText('coach.noRoles')}</p>` : '')
     + (others.length ? `<p class="small">${t('set.otherBands', { bands: others.map(b => esc(b.name)).join(', ') })} ${others.map(b => `<a href="/b/${esc(b.slug)}/ik/instellingen#jij" data-band-link>${t('set.toBand', { band: esc(b.name) })}</a>`).join(' · ')}</p>` : '');

@@ -74,13 +74,6 @@ try {
     await at('/liedjes','#vSongs.active');
     await p.ev('history.forward()');
     await at('/agenda/geweest','#vAgenda.active #gw');
-    if (phone) {
-      await click('#vAgenda [data-agseg=sets]');
-      await at('/setlijsten','#vSets.active .agseg [data-agseg=sets][aria-selected=true]');
-      await leave();
-      await open('agenda');
-      await at('/setlijsten','#vSets.active .agseg [data-agseg=sets][aria-selected=true]');
-    }
     await click('.view.active [data-agseg=komend]');
     await leave();
     await open('agenda');

@@ -18,10 +18,10 @@ test('Hulp → Hoe werkt … has every explanation of Hoe werkt dit? (I20 F18, d
   }
 });
 
-test('place names follow the app (builder rule 5): Band → Geld, Ik → Geld, not Pot or Wie betaalde wat', () => {
+test('place names follow the app (builder rule 5): Band → Geld, Ik → Mijn geld, not Pot or Wie betaalde wat', () => {
   const name = (id: string) => HULP_PLACES.find(p => p.id === id)!.name.map(k => nl[k]).join(' → ');
   assert.equal(name('bandPot'), 'Band → Geld');
-  assert.equal(name('ikWbw'), 'Ik → Geld');
+  assert.equal(name('ikWbw'), 'Ik → Mijn geld');
   assert.equal(HULP_PLACES.find(p => p.id === 'bandPot')!.href, '/band/geld');
   assert.equal(HULP_PLACES.find(p => p.id === 'ikWbw')!.href, '/ik/geld');
   assert.equal(name('bandPodiumplan'), 'Band → Podiumplan');

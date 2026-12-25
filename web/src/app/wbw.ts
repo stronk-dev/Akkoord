@@ -396,7 +396,7 @@ export async function showWbw(el: HTMLElement) {
   const who=owner();
   const r = await api<{ overview: Overview; band: string; lid: boolean }>('GET', '/api/wbw');
   if(owner()!==who||el!==ikEl)return;
-  if (!r.ok) { el.innerHTML = `<h2>${uiText('ik.tabWbw')}</h2><p class="small">${uiText('firstday.load')}</p>`; return }
+  if (!r.ok) { el.innerHTML = `<h2>${uiText('ik.tabMoney')}</h2><p class="small">${uiText('firstday.load')}</p>`; return }
   ov = { ...r.j.overview, band: r.j.band, lid: r.j.lid };
   drawIk();
   const id = Number(new URLSearchParams(location.search).get('uitgave'));
@@ -415,7 +415,7 @@ function drawIk() {
   const bands = o.bands ?? [];
   const quits = o.total === 0 && !o.people.length && !bands.length;
   const max = Math.max(0, ...o.people.map(b => Math.abs(b.balance)));
-  el.innerHTML = `<h2>${uiText('ik.tabWbw')}</h2>
+  el.innerHTML = `<h2>${uiText('ik.tabMoney')}</h2>
     <p class="small">${uiText('uiBand.watJeVoorAnderenVoorschoot')} <b>${uiText('uiLiedjes.kosten')}</b> ${uiText('uiBand.sessiesOfSceneEenNotitie')}</p>
     ${quits ? `<p class="wbwquits wbwwide" id="wbwTotal">${icon('check')} <b>${uiText('uiBand.allesVerrekend')}</b> <span class="small">${uiText('uiBand.metNiemandIetsOpen')}</span></p>`
     : `<section class="wbwcard wbwwide" id="wbwTotal"><h3>${icon('euro')} ${uiText('uiBand.jouwStand')}</h3><p class="wbwtot">${totalText(o.total)}</p>
