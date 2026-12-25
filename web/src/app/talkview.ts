@@ -279,7 +279,7 @@ async function showInbox(main: HTMLElement) {
     <div class="tkpanel" id="talkIndex">
       <div id="inboxRequests"></div>
       <input type="search" aria-label="${tr('talk.searchLabel')}" placeholder="${tr('talk.searchPh')}">
-      <div class="jlinks" role="group" aria-label="${tr('talk.filterLabel')}"></div>
+      <div class="jlinks seg" role="group" aria-label="${tr('talk.filterLabel')}"></div>
       <section id="inboxChords" hidden></section>
       <div class="jcard" aria-live="polite">${tr('common.loading')}</div>
     </div>`;

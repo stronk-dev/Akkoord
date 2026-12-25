@@ -66,7 +66,7 @@ const MK_CSS = `
 .mkmoment{display:grid;gap:14px;min-width:0}.mkmoment[hidden]{display:none}
 .mkasked{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 6px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
 .mkasked a,.mkownoff a{min-height:44px;display:inline-flex;align-items:center;color:var(--accent-text);font-weight:600}
-@media (max-width:700px){.mktabs{gap:6px;border:0}.mktabs a{border:1px solid var(--line);border-radius:10px;margin:0;padding:4px 8px}.mktabs a.on{border-color:currentColor;background:var(--card)}}
+@media (max-width:700px){.mktabs{column-gap:6px;border:0}.mktabs a{margin:0;padding:4px 8px;box-shadow:inset 0 -1px var(--line)}}
 #mkSuggest button{min-height:44px;min-width:44px;white-space:normal;overflow-wrap:anywhere}
 .mkcard .mkname{color:inherit;text-decoration:none}.mkcard a.mkname:hover{text-decoration:underline}
 .mkchips span{display:inline-flex;align-items:center;gap:6px}

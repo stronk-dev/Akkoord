@@ -494,7 +494,7 @@ export const STALE_FILTER = 'rust';
 // Open choice (U56): three months without a Gespeeld, for the filter and the list's quiet line alike.
 export const STALE_MONTHS = 3;
 export const staleChip = (filter: string) =>
-  `<button class="sm${filter === STALE_FILTER ? ' on' : ''}" data-f="${STALE_FILTER}" data-tip="${uiAttribute('uiAgenda.klaarMaarNooitGespeeldOf')} ${STALE_MONTHS} ${uiAttribute('uiAgenda.maandenOfLangerNietGespeeld')}">${uiText('uiAgenda.langNietGespeeld')}</button>`;
+  `<button class="sm${filter === STALE_FILTER ? ' on' : ''}" data-f="${STALE_FILTER}" aria-pressed="${filter === STALE_FILTER}" data-tip="${uiAttribute('uiAgenda.klaarMaarNooitGespeeldOf')} ${STALE_MONTHS} ${uiAttribute('uiAgenda.maandenOfLangerNietGespeeld')}">${uiText('uiAgenda.langNietGespeeld')}</button>`;
 /**
  * The song list for the stale filter (null when another filter is on). The
  * log loads on first use; `redraw` runs once it is there.

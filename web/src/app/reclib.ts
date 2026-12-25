@@ -408,7 +408,7 @@ function topHtml() {
       ${full() ? `<button type="button" class="sm rl-video" id="rlVideo" aria-pressed="${videosOn()}" data-tip="${uiAttribute('onehome.videosTip')}">${icon('video')} ${uiText('onehome.videos')}</button>` : ''}
       <button class="sm rl-hide" id="rlHide" aria-label="${uiAttribute('uiOpnames.bibliotheekInklappen')}" aria-expanded="true" aria-controls="rLib" data-tip="${uiAttribute('uiOpnames.bibliotheekInklappenDeAvondKrijgt')}">${icon('left')}</button>
       <label class="rl-q">${icon('search')}<input type="search" id="rlQ" placeholder="${uiAttribute('uiOpnames.zoekOpNaamMuzikantOf')}" aria-label="${uiAttribute('uiOpnames.zoekenInOpnames')}" value="${esc(q)}" autocomplete="off"></label>
-      ${TABS.length < 2 ? '' : `<div class="seg rmode" role="tablist" aria-label="${uiAttribute('uiOpnames.opnamesPer')}">${TABS.map(([m, l, tip]) => `<button class="sm" role="tab" data-tab="${m}" aria-selected="${o.mode === m}" aria-pressed="${o.mode === m}" data-tip="${esc(tip)}">${l}</button>`).join('')}</div>`}
+      ${TABS.length < 2 ? '' : `<div class="seg rmode" role="tablist" aria-label="${uiAttribute('uiOpnames.opnamesPer')}">${TABS.map(([m, l, tip]) => `<button class="sm" role="tab" data-tab="${m}" aria-selected="${o.mode === m}" data-tip="${esc(tip)}">${l}</button>`).join('')}</div>`}
       <button class="sm rl-fb" id="rlFiltBtn" aria-expanded="${filtersOpen}" aria-label="${uiAttribute('uiOpnames.filters')}" data-tip="${uiAttribute('uiOpnames.filterenOpLiedjePeriodeAfspraak')}"${o.mode === 'liedjes' ? ' hidden' : ''}>${icon('sliders')}<span class="lbl"> ${uiText('uiOpnames.filters')}</span><b id="rlFiltN"></b></button>
       <div class="rsRecActions"><button class="pri fullonly" id="rNew" data-tour="takes" aria-label="${uiAttribute('firstchannel.add')}" data-tip="${uiAttribute('uiOpnames.toevoegenEerstDeVraagWat')}">${icon('upload')}<span class="lbl"> ${uiText('firstbook.add')}</span></button></div>
     </div>
@@ -540,7 +540,7 @@ function drawSongs(el: HTMLElement) {
     <button data-opage="${offset - pageSize}" ${offset ? '' : 'disabled'}>${uiText('firstmovie.prev')}</button>
     <span class="small" role="status">${offset + 1}–${Math.min(n, offset + pageSize)} ${uiText('uiAgenda.van')} ${n}</span>
     <button data-opage="${offset + pageSize}" ${offset + pageSize < n ? '' : 'disabled'}>${uiText('firstmovie.next')}</button></div>` : '';
-  el.innerHTML = drafts + `<div class="rs-scope" role="group" aria-label="${uiAttribute('uiOpnames.opnamesWeergeven')}">${buttons}</div>` +
+  el.innerHTML = drafts + `<div class="seg rs-scope" role="group" aria-label="${uiAttribute('uiOpnames.opnamesWeergeven')}">${buttons}</div>` +
     songsTabHtml(ov, q, narrow ? w - 16 : Math.min(360, w - 420), narrow) + pages + arch;
   if (ov.songs.length) lines = observeSongLines(el, ov, q, narrow);
   const curSong = host.currentSong();

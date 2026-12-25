@@ -36,8 +36,8 @@ export const PROG_CSS = `
 .prwrap :is(input,select,textarea){font-size:16px;min-height:44px;box-sizing:border-box;max-width:100%}
 .prwrap textarea{min-height:88px;width:100%}
 .prtabs{display:flex;gap:4px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:1}
-.prtabs button{flex:1;min-height:44px;border:0;border-bottom:3px solid transparent;border-radius:0;background:none;font-weight:600;color:var(--mut)}
-.prtabs button[aria-selected=true]{color:var(--accent-text);border-bottom-color:var(--accent-text)}
+.prtabs button{flex:1;min-height:44px;border:0;border-bottom:2px solid transparent;border-radius:0;background:none;font-weight:600;color:var(--mut)}
+.prtabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--ink)}
 .prcols{display:grid;gap:12px}
 .prcol.off{display:none}
 #avWrap:has(.prwrap){max-width:none;padding:0;display:block}
