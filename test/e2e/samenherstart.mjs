@@ -94,8 +94,16 @@ try {
     check(ok, `${round}: the same session, a newer sequence, Thijs back among the followers`, { before: session, after });
     const back = { a: await where(A), t: await where(T) };
     check(JSON.stringify(back) === JSON.stringify(before), `${round}: both devices are where they were`, { before, back });
+    // Anna turns a page: the cue reaches Thijs, whose screen shows Anna's chunk
+    // (a big screen may already hold it, so compare chunks, not page numbers).
+    const seq = after?.[0]?.seq;
     await key(A, 'ArrowRight');
-    check(await T.until(`return stage.dataset.cur!==${JSON.stringify(before.t.cur)}`, 8000), `${round}: Thijs turns with Anna again`, await where(T));
+    check(await A.until(`return stage.dataset.cur!==${JSON.stringify(before.a.cur)}`, 4000), `${round}: Anna turns a page`, await where(A));
+    let cued = false;
+    for (let i = 0; i < 40 && !cued; i++) { cued = (await call(T, 'GET', '/api/live/sessions')).j?.[0]?.seq > seq; if (!cued) await sleep(200) }
+    const cur = await A.ev('return stage.dataset.cur');
+    check(cued && await T.until(`return [...stage.querySelectorAll('.ak-screen:not([hidden]) .ak-chunk')].some(c=>c.dataset.chunk===${JSON.stringify(cur)})&&samen.dataset.mode==='follow'`, 8000),
+      `${round}: Thijs turns with Anna again`, { cued, cur, thijs: await where(T) });
     await sleep(6500);
     check(await told(A) === round && await told(T) === round, `${round}: each device said it once`, { anna: await A.ev('return window.__lines'), thijs: await T.ev('return window.__lines') });
   }
