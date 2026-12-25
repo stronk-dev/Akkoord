@@ -1808,11 +1808,22 @@ link to the shared space.
   since the previous visit is ringed in the grid and listed on top
   ("Wijzigingen sinds je vorige bezoek", dismiss with *Gezien*); changes by others
   in the last 3 days get a dot. The rail shows a badge with the unseen count.
-- **Stale answers.** An answer for today or later not re-confirmed for 6 weeks is
-  stale: hatched in the grid, "al 2 maanden niet bevestigd" in the inspector, and
-  a stale "kan" counts as "misschien" for the quorum. *Alles klopt nog* (*Beschikbaarheid bevestigen*) is always in the planner header, with when you last did it; the stale banner
-  adds *Alleen deze maand*, and the inspector *Klopt nog* per part. All bump
-  `confirmed_at` only, so it is not shown to others as a change.
+- **Stale answers** (band leader, 25 Dec 2026: only standing answers age). An
+  answer someone gave for a date never ages, whatever its age: it keeps counting,
+  and the regelaar only sees how old it is ("7 weken geleden gegeven" in the
+  inspector). A standing weekly answer that a rehearsal took over and nobody
+  re-confirmed for 6 weeks is stale: hatched in the grid, "vast, al 2 maanden niet
+  bevestigd" in the inspector, and its "kan" counts as "misschien" for the quorum.
+  It is asked again, never by push or mail (the passive member's bridge is the
+  group app): the regelaar's line on Vandaag names whose standing answer is old
+  and offers *Opnieuw vragen*, which shares the date's group link; that link and a
+  round's group and personal links show the old answer as a question ("vast
+  antwoord was kan, 7 weken geleden: klopt het nog?") with no answer lit, so one
+  tap counts again. *Alles klopt nog* (*Beschikbaarheid bevestigen*) is always in
+  the planner header, with when you last did it, and renews the standing answers
+  themselves; the stale banner adds *Alleen deze maand*, and the inspector *Klopt
+  nog* per part. All bump `confirmed_at` only, so it is not shown to others as a
+  change.
 - **Duplicates:** joining under an existing name first asks "Ben jij Anna?" (log
   in via the other device) but allows continuing; Ik → Account shows a hint for equal
   names and *Mijn accounts samenvoegen*. Generate a five-minute transfer code

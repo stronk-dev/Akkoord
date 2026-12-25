@@ -222,7 +222,7 @@ func (s *Store) StageLineup(ctx context.Context, ws, event int64, members []Memb
 		if a.Part != ev.Part {
 			continue
 		}
-		if a.Answer == "kan" && !a.Auto && a.Confirmed > 0 && a.Confirmed < stale {
+		if a.Answer == "kan" && StandingStale(a, stale) {
 			continue
 		}
 		answer[a.Member] = a.Answer

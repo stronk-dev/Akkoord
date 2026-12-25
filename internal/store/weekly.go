@@ -84,7 +84,7 @@ type WeeklyCount struct {
 }
 
 // WeeklyPreview follows the planner: explicit dates and automatic busy
-// answers precede defaults. Stale yeses count as maybe.
+// answers precede defaults. Stale standing yeses count as maybe (M22).
 func (s *Store) WeeklyPreview(ctx context.Context, m Member, p Planner, days []string, part string) ([]WeeklyCount, error) {
 	first, _ := time.Parse(time.DateOnly, days[0])
 	rows, err := s.DB.QueryContext(ctx, `SELECT member_id,answer,updated_at FROM weekly_answers WHERE workspace_id=? AND weekday=? AND part=?`, m.Workspace.ID, first.Weekday(), part)
@@ -94,7 +94,7 @@ func (s *Store) WeeklyPreview(ctx context.Context, m Member, p Planner, days []s
 	defer rows.Close()
 	defaults := map[int64]Availability{}
 	for rows.Next() {
-		var a Availability
+		a := Availability{Weekly: true}
 		if err := rows.Scan(&a.Member, &a.Answer, &a.Confirmed); err != nil {
 			return nil, err
 		}
@@ -129,7 +129,7 @@ func (s *Store) WeeklyPreview(ctx context.Context, m Member, p Planner, days []s
 			if player.Tier == TierLid || expected[player.ID] || a.Answer != "" {
 				c.Total++
 			}
-			if a.Answer == "kan" && (day < today || a.Confirmed >= cutoff) {
+			if a.Answer == "kan" && (day < today || !StandingStale(a, cutoff)) {
 				c.Can++
 			}
 		}

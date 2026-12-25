@@ -127,12 +127,16 @@ test('the role vocabulary: normalising, matching and who plays a part', () => {
 test('the score skips cancelled dates, omitted parts and stale answers when counting repeated gaps', () => {
   const events = [7,6,5,4,3,2,1].map(id=>({id,day:`2026-12-0${id}`,part:'avond',state:id===3?'geschrapt':'bevestigd'}));
   const p: ScorePlan = {members:band, lineup, events, now:10*86400000, stale_days:5,
-    availability:[2,4,5,6].map(id=>({member:3,day:`2026-12-0${id}`,part:'avond',answer:id===5?'kan':'niet',confirmed_at:1}))};
+    availability:[2,4,5,6].map(id=>({member:3,day:`2026-12-0${id}`,part:'avond',answer:id===5?'kan':'niet',confirmed_at:1,weekly:true}))};
   p.events.find(e=>e.id===4)!.lineup = lineup.filter(s=>s.role!=='drums');
   const {bars,gaps} = lineupScore(p,'2026-12-02');
   assert.deepEqual(bars.map(b=>b.event.id),[2,4,5,6]);
   assert.deepEqual(bars.map(b=>b.cells[2]?.state),['open',undefined,'misschien','open']);
   assert.deepEqual(gaps,[{slot:lineup[2],count:2}]);
+  // M22: the same old kan given for the date itself keeps counting.
+  p.availability.forEach(a=>a.weekly=false);
+  assert.equal(lineupScore(p,'2026-12-02').bars[2].cells[2]?.state,'speelt');
+  p.availability.forEach(a=>a.weekly=true);
   p.events.find(e=>e.id===6)!.subs = ['drums'];
   assert.deepEqual(lineupScore(p,'2026-12-02').gaps,[]);
 });

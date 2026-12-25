@@ -288,6 +288,9 @@ func init() {
 		"prik.by":        {"door %s", "by %s", "von %s", "par %s"},
 		"prik.viaLink":   {"via de groepslink", "via the group link", "über den Gruppenlink", "via le lien du groupe"},
 		"prik.weekly":    {"vast", "weekly", "fest", "habituel"},
+		// M22: a standing answer older than six weeks is asked again, never counted as said.
+		"prik.weeklyAsk": {"vast · nog?", "weekly · still?", "fest · noch?", "habituel · toujours ?"},
+		"prik.weeklyOld": {"vast antwoord was %s, %d weken geleden: klopt het nog?", "standing answer was %s, %d weeks ago: still right?", "feste Antwort war %s, vor %d Wochen: stimmt das noch?", "réponse habituelle : %s, il y a %d semaines. C’est toujours bon ?"},
 		"prik.you":       {"jij", "you", "du", "toi"},
 		"prik.ownTitle":  {"%s vulde dit zelf in. Toch wijzigen?", "%s filled this in themselves. Change it anyway?", "%s hat das selbst eingetragen. Trotzdem ändern?", "%s a répondu elle-même ou lui-même. Modifier quand même ?"},
 		"prik.yes":       {"Toch wijzigen", "Change anyway", "Trotzdem ändern", "Modifier quand même"},
@@ -562,16 +565,23 @@ func (s *server) prikView(r *http.Request, g store.RoundGrid, ws int64, confirm,
 			c, ok := cells[[2]int64{m.ID, o.ID}]
 			a := ""
 			if ok {
-				a, any = c.Answer, true
+				a, any = c.Answer, any || !c.Aged
 			}
 			note := ""
 			if ok {
 				note = prikNote(l, c.Weekly, c.By, c.ByName)
 			}
+			old := ""
+			if ok && c.Aged {
+				// Asked again (M22): shown as open, with what it was.
+				note, old, a = l.line("prik.weeklyAsk"), l.line("prik.weeklyOld", l.line("prik."+c.Answer), c.Weeks), ""
+			}
 			next := nextAnswer(a)
 			label := map[string]string{"": "prik.empty", "kan": "prik.kan", "misschien": "prik.misschien", "niet": "prik.niet"}
 			aria := m.Name + ", " + d.Cols[i].Label + ": " + l.line(label[a])
-			if note != "" {
+			if old != "" {
+				aria += " (" + old + ")"
+			} else if note != "" {
 				aria += " (" + note + ")"
 			}
 			if !d.Fixed {
@@ -645,7 +655,10 @@ func (s *server) prikDateView(r *http.Request, l noticeLanguage, lang string, g 
 			row.Note = " (" + l.line("prik.you") + ")"
 		}
 		c, ok := cells[m.ID]
-		if ok {
+		if ok && c.Aged {
+			// Asked again (M22): no answer is lit, the mark says what it was.
+			row.Mark, ok = l.line("prik.weeklyOld", l.line("prik."+c.Answer), c.Weeks), false
+		} else if ok {
 			answered++
 			row.Mark = prikNote(l, c.Weekly, c.By, c.ByName)
 		}

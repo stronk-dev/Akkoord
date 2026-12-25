@@ -92,6 +92,7 @@ const empty = (): Plan => ({ members: [], required: [], lineup: [], lineup_set: 
 let plan: Plan = empty();
 const answers = new Map<string, Answer>(); // "member day part"
 const confirmed = new Map<string, number>(); // same key -> unix seconds
+const standing = new Set<string>(); // same key: the answer is the member's standing weekly one (it may age, M22)
 const autos = new Map<string, Avail>(); // same key -> an automatic or overriding answer (with its bands)
 const vias = new Map<string, string>(); // same key -> the bandmate who filled the answer in (E12), by name
 let lastSeen = Number.MAX_SAFE_INTEGER; // previous visit (ms); everything newer by others is "new"
@@ -144,9 +145,10 @@ const clock = () => new Date(nowMs()).toTimeString().slice(0, 5);
 /** A date of today that has begun (kompure.ts): Herinner is no longer offered; Kom je? still takes an answer. */
 const begun = (e: { day: string; part: string; start?: string }) => begunAt(e, today(), clock());
 const confirmedAt = (id: number, day: string, part: Part) => confirmed.get(key(id, day, part));
+/** Only a standing answer ages (M22): one given for the date keeps counting, whatever its age. */
 const stale = (id: number, day: string, part: Part) => {
   const c = confirmedAt(id, day, part);
-  return c !== undefined && answers.has(key(id, day, part)) && isStale(day, c, today(), nowMs() / 1000, plan.stale_days);
+  return c !== undefined && answers.has(key(id, day, part)) && isStale({ day, confirmed_at: c, weekly: standing.has(key(id, day, part)) }, today(), nowMs() / 1000, plan.stale_days);
 };
 const answerOf = (day: string, part: Part) => (id: number) => effective(answers.get(key(id, day, part)), stale(id, day, part));
 const changesOf = (day: string, part: Part) => plan.changes.filter(c => c.day === day && c.part === part);
@@ -445,8 +447,8 @@ async function load(visit = false) {
   if (visit) lastSeen = plan.first_visit ? plan.now : plan.last_seen;
   const seen = new Set(unseen.map(c => `${c.member} ${c.day} ${c.part} ${c.what} ${c.at}`));
   unseen = unseen.concat(plan.changes.filter(c => c.at > lastSeen && !seen.has(`${c.member} ${c.day} ${c.part} ${c.what} ${c.at}`))).sort((a, b) => b.at - a.at);
-  answers.clear(); confirmed.clear(); autos.clear(); vias.clear();
-  for (const a of plan.availability) { const k = key(a.member, a.day, a.part); answers.set(k, a.answer); confirmed.set(k, a.confirmed_at); if (a.busy?.length) autos.set(k, a); if (a.by && !a.auto) vias.set(k, a.by < 0 ? tr('prik.viaGroup') : a.by_name || tr('firstday.theBand')) }
+  answers.clear(); confirmed.clear(); autos.clear(); vias.clear(); standing.clear();
+  for (const a of plan.availability) { const k = key(a.member, a.day, a.part); answers.set(k, a.answer); confirmed.set(k, a.confirmed_at); if (a.weekly && !a.auto) standing.add(k); if (a.busy?.length) autos.set(k, a); if (a.by && !a.auto) vias.set(k, a.by < 0 ? tr('prik.viaGroup') : a.by_name || tr('firstday.theBand')) }
 }
 
 // ---------- bar badge: the day parts that still need my answer (tiers.ts askBadge) ----------
@@ -970,7 +972,11 @@ function ageLabel(sec: number) {
 }
 
 function staleNote(id: number, day: string, part: Part) {
-  if (!stale(id, day, part)) return '';
+  if (!stale(id, day, part)) {
+    // A dated answer never ages (M22); the regelaar only sees how old it is.
+    const c = confirmedAt(id, day, part), age = c === undefined ? 0 : nowMs() / 1000 - c;
+    return answers.has(key(id, day, part)) && day >= today() && age > plan.stale_days * 86400 ? ` <span class="small plage">${esc(tr('firstday.answeredAgo', { age:ageLabel(age) }))}</span>` : '';
+  }
   const a = answers.get(key(id, day, part))!;
   return ` <span class="plold">${a === 'kan' ? tr('firstday.can') + ', ' : ''}${esc(tr('firstday.staleName', { age:ageLabel(nowMs() / 1000 - confirmedAt(id, day, part)!) }))}</span>`;
 }
@@ -1885,7 +1891,7 @@ function bindLive() {
   on('profile', async () => { if (app.me && $('vPlan').classList.contains('active') && !editing) { await load(); drawAll() } });
   on('me', () => {
     personalRound = null;
-    plan = empty(); answers.clear(); confirmed.clear(); unseen = []; lastSeen = Number.MAX_SAFE_INTEGER;
+    plan = empty(); answers.clear(); confirmed.clear(); standing.clear(); unseen = []; lastSeen = Number.MAX_SAFE_INTEGER;
     if ($('vPlan').classList.contains('active')) showPlanner(month); else refreshBadge();
   });
   setInterval(() => { if (!document.hidden) refreshBadge() }, 30000);

@@ -481,6 +481,12 @@ func TestPlannerChangesSeenAndStale(t *testing.T) {
 	var future0 int
 	st.DB.QueryRow(`SELECT count(*) FROM availability WHERE member_id = ? AND day >= ?`, aid, time.Now().Format("2006-01-02")).Scan(&future0)
 	a.do("GET", dec, nil, &stale)
+	if stale.MyStale != 0 {
+		t.Fatalf("my_stale = %d: an answer given for a date never ages (M22)", stale.MyStale)
+	}
+	// Only a standing answer ages; the past one doesn't count.
+	st.DB.Exec(`UPDATE availability SET weekly = 1 WHERE member_id = ?`, aid)
+	a.do("GET", dec, nil, &stale)
 	if stale.MyStale != future0 || future0 < 1 {
 		t.Fatalf("my_stale = %d, want %d (the past one doesn't count)", stale.MyStale, future0)
 	}

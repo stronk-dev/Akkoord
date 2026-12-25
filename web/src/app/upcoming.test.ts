@@ -15,13 +15,15 @@ test('upcoming dates follow the day sheet for stale answers, overrides and invit
   const plan: UpcomingPlan = {
     now, stale_days: 42, members: [{id:1, name:'Nora', roles:['bas']}, {id:2, name:'Vera', roles:['bas'], tier:'invaller'}, {id:3, name:'Sem', roles:[]}], // two lids: a band of one counts as covered (E95)
     lineup:[{role:'bas', member:1}], availability:[
-      { day, part, member:1, answer:'kan', confirmed_at:now / 1000 - 43 * 86400 },
+      { day, part, member:1, answer:'kan', confirmed_at:now / 1000 - 43 * 86400, weekly:true },
       { day, part:'middag', member:2, answer:'kan', confirmed_at:now / 1000 },
     ],
   };
   const date = upcomingCoverage(plan, day, 2);
   assert.equal(date({ day, part }).expected, false);
   assert.equal(date({ day, part }).coverage.slots[0].state, 'misschien');
+  // M22: an old answer given for the date itself still counts.
+  assert.equal(upcomingCoverage({ ...plan, availability: plan.availability.map(a => ({ ...a, weekly: false })) }, day, 2)({ day, part }).coverage.slots[0].state, 'speelt');
   const asked = date({ day, part: 'middag', asked:[2] });
   assert.equal(asked.expected, true);
   assert.equal(asked.coverage.green, true);
