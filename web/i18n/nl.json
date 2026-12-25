@@ -4422,6 +4422,7 @@
   "firstsub.space": "Naar de ruimte",
   "firstsub.inviteHint": "Een uitnodigingslink als invaller voor deze datum: stuur hem in jullie gesprek",
   "firstsub.invite": "Uitnodigen als invaller",
+  "firstsub.later": "Speelt {name} vaker mee?",
   "firstsub.found": "Gevonden",
   "firstsub.active": "Loopt",
   "firstsub.waiting": "Gevraagd in {region}. Wie kan, verschijnt hier.",

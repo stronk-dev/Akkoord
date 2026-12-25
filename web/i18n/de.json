@@ -4422,6 +4422,7 @@
   "firstsub.space": "Zum Raum",
   "firstsub.inviteHint": "Schick der Aushilfe im Gespräch den Einladungslink für diesen Termin",
   "firstsub.invite": "Als Aushilfe einladen",
+  "firstsub.later": "Spielt {name} öfter mit?",
   "firstsub.found": "Gefunden",
   "firstsub.active": "Offen",
   "firstsub.waiting": "In {region} angefragt. Zusagen erscheinen hier.",

@@ -46,6 +46,11 @@ test('a substitute found through Invaller zoeken fills one part of their instrum
   assert.deepEqual(states(two), ['invaller', 'open']);
 });
 
+test('a filled part knows which substitute fills it, for the name next to it (A2 BC-19)', () => {
+  const r = resolveLineup([{ role: 'drums' }, { role: 'basgitaar' }], band, ans({}), ['basgitaar', 'drums']);
+  assert.deepEqual(r.slots.map(x => [x.sub, x.subAt]), [['drums', 1], ['basgitaar', 0]]);
+});
+
 test('a date that leaves a part out can be Compleet without it (an acoustic set without drums)', () => {
   const acoustic = lineup.filter(s => s.role !== 'drums');
   assert.equal(resolveLineup(acoustic, band, ans({ 1: 'kan', 2: 'kan', 4: 'kan', 3: 'niet' })).complete, true);

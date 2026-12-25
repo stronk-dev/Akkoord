@@ -4370,6 +4370,7 @@
   "firstsub.space": "Voir l’espace",
   "firstsub.inviteHint": "Envoie au remplaçant le lien d’invitation pour cette date dans votre conversation",
   "firstsub.invite": "Inviter comme remplaçant",
+  "firstsub.later": "{name} rejouera avec vous ?",
   "firstsub.found": "Trouvé",
   "firstsub.active": "En cours",
   "firstsub.waiting": "Demande envoyée dans la région de {region}. Tu verras les disponibilités ici.",

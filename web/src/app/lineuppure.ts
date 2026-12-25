@@ -34,7 +34,8 @@ export function groupByMember<T extends Slot>(slots: readonly T[]): {member:numb
   return [...Array.from(people, ([member,slots]) => ({member,slots})),...open];
 }
 export type SlotStateName = 'speelt' | 'over' | 'invaller' | 'misschien' | 'wacht' | 'open' | 'optioneel';
-export interface SlotState extends Slot { state: SlotStateName; by?: number; sub?: string }
+/** sub: the instrument of the substitute who fills it; subAt: its index in the subs given (the name in sub_names). */
+export interface SlotState extends Slot { state: SlotStateName; by?: number; sub?: string; subAt?: number }
 /** A possible player: usual roles, and tier 'invaller' for a stand-in. */
 export type LMember = QMember & { tier?: string };
 
@@ -60,14 +61,14 @@ export function resolveLineup(slots: Slot[], players: LMember[], answerOf: (id: 
     if (s.member && answerOf(s.member) === 'kan') { used.add(s.member); return { ...s, state: 'speelt', by: s.member } }
     return { ...s, state: 'open' };
   });
-  const free = [...subs];
+  const free = subs.map((s, at) => ({ s, at }));
   for (const x of out) {
     if (x.state !== 'open') continue;
     if (optionalVoice(x)) { x.state='optioneel'; continue }
     const p = players.find(p => !used.has(p.id) && answerOf(p.id) === 'kan' && p.roles.some(r => meets(x.role, r)));
     if (p) { used.add(p.id); x.state = 'over'; x.by = p.id; continue }
-    const j = free.findIndex(i => meets(x.role, i));
-    if (j >= 0) { x.state = 'invaller'; x.sub = free.splice(j, 1)[0]; continue }
+    const j = free.findIndex(i => meets(x.role, i.s));
+    if (j >= 0) { const f = free.splice(j, 1)[0]; x.state = 'invaller'; x.sub = f.s; x.subAt = f.at; continue }
     const a = x.member ? answerOf(x.member) : 'niet';
     if (a === 'misschien') x.state = 'misschien';
     else if (!a) x.state = 'wacht';

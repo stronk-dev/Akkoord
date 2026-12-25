@@ -123,9 +123,11 @@ type Event struct {
 	Lineup    []LineupSlot `json:"lineup,omitempty"`
 	LineupOwn bool         `json:"lineup_own,omitempty"`
 	// Asked: the band's invallers asked to play this event; Subs: the
-	// instruments of substitutes found for it (asked.go). Planner only.
-	Asked []int64  `json:"asked,omitempty"`
-	Subs  []string `json:"subs,omitempty"`
+	// instruments of substitutes found for it (asked.go), SubNames who
+	// fills each (same order; "" when unknown). Planner only.
+	Asked    []int64  `json:"asked,omitempty"`
+	Subs     []string `json:"subs,omitempty"`
+	SubNames []string `json:"sub_names,omitempty"`
 
 	// RSVP and Watch: aanhang's planner only (tiers.go plannerFor), so their
 	// Agenda shows the gig whole (W32). RSVP: *Kom je?* is theirs to answer
@@ -329,7 +331,7 @@ func (s *Store) Planner(ctx context.Context, m Member, from, to string, markSeen
 	for i := range p.Events {
 		id := p.Events[i].ID
 		p.Events[i].Lineup, p.Events[i].LineupOwn = lineups[id], own[id]
-		p.Events[i].Asked, p.Events[i].Subs = asks.asked[id], asks.subs[id]
+		p.Events[i].Asked, p.Events[i].Subs, p.Events[i].SubNames = asks.asked[id], asks.subs[id], asks.subNames[id]
 	}
 	if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM calendar_feeds WHERE workspace_id = ?)`, ws).Scan(&p.Feed); err != nil {
 		return p, err

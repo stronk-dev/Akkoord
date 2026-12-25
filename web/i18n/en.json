@@ -4303,6 +4303,7 @@
   "firstsub.space": "Go to space",
   "firstsub.inviteHint": "Send the stand-in a link to this event in your conversation",
   "firstsub.invite": "Invite as stand-in",
+  "firstsub.later": "Will {name} play with you again?",
   "firstsub.found": "Found",
   "firstsub.active": "Open",
   "firstsub.waiting": "Sent in {region}. Available players will appear here.",
