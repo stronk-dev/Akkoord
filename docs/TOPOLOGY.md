@@ -105,7 +105,7 @@ runner (`store.LocalRunner`) claims jobs through SQLite leases with one slot; st
 
 ### 4.3 Step 2: the remote runner protocol
 
-Pull-based, over HTTPS to the server; the runner needs no inbound port. Operator machines already use a
+Pull-based, over HTTPS to the server; the runner needs no inbound port. Linked machines already use a
 subset of it over the machine link (`-machines-listen`, mutual TLS, `/m/v1/jobs/`,
 `internal/procworker`: claim, source, heartbeat, yield, complete, fail; STEMS.md, DESIGN §9). Remote server,
 band and personal runners (T2/T3) are not built.

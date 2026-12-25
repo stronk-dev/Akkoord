@@ -216,7 +216,7 @@ The folder must already exist: Akkoord never makes it, and it writes a marker fi
 
 **Restore onto a new server** (the old host is gone; it must stay off, or both would keep writing to the same folder). Mount the backup disk on the new host (in Docker, pass it in as a volume as well), then either:
 
-- **In the browser, on a fresh server.** Start the new server once (with no band yet). Its log has a line *first start: … open /herstel and type the code* `XXXX-XXXX` (`docker compose logs akkoord`, or `journalctl -u akkoord`). Open `https://<your address>/herstel`, type that code, then the backup folder's path as the server sees it (in Docker the path inside the container) and the recovery code from the sheet, or pick the recovery file. *Back-up controleren* restores and checks everything in a staging folder next to the database and shows what it found; *Terugzetten en opnieuw starten* moves it into place and starts the server again by itself. The page restores only: a new band still starts with `akkoord invite`. Each start of a fresh server logs a new code; the page closes once the server has a band.
+- **In the browser, on a fresh server.** Start the new server once (with no band yet). Its log has a line *first start: … open /herstel and type the code* `XXXX-XXXX` (`docker compose logs akkoord`, or `journalctl -u akkoord`). Open `https://<your address>/herstel`, type that code, then the backup folder's path as the server sees it (in Docker the path inside the container) and the recovery code from the sheet, or pick the recovery file. *Back-up controleren* restores and checks everything in a staging folder next to the database and shows what it found; *Terugzetten en opnieuw starten* moves it into place and starts the server again by itself. The page restores only: a new band still starts with `akkoord invite`. Each start of a fresh server logs a new code; the page closes once the server has a band. Whoever can read that log can restore a backup of their choosing onto the fresh server while it has no band, so keep the log private until you restored or made the first band.
 - **On the command line, with the server stopped:**
 
 ```sh
@@ -287,7 +287,7 @@ To investigate a discrepancy, repeat the command with `-details`. Keep this repo
 
 The report hashes registered target IDs and object keys the same way. `copy_registered` reflects the database at backup time. To count possible local cache chunks for worker objects, add `-keys restore/keys` with the protected `integrity.key` and place the restored cache next to `recordings` as `recordings.cache`. This reads cache names only. A matching name cannot prove integrity or replace a missing original. The command never contacts a worker, prunes the cache or removes files.
 
-Back up remote objects and any encryption keys separately. This check covers local files only. Keep the restored instance isolated from production storage, start it on a separate port with the restored paths and test playback.
+This check covers local files only. Akkoord's own backups (a backup folder, a machine with the backup duty or the S3 backup target) already hold every original wherever it lives, sealed, and the key files outside the database; without one of those, back up remote objects and the key files separately. Keep the restored instance isolated from production storage, start it on a separate port with the restored paths and test playback.
 
 ## The server calls you
 
@@ -369,7 +369,7 @@ On one box with Docker Compose an optional helper service updates Akkoord when y
       - akkoord
 ```
 
-The helper can start and stop containers on this machine, which makes it as powerful as root: only add it on a box you run for Akkoord, and never expose the Docker socket otherwise. Then choose who decides. When the server has one admin, that admin taps *Ik beslis over updates* in Beheer once the helper runs (after confirming it is them; the audit log records it). With more than one admin, choose on the server (find the number with `akkoord admin list -admins`):
+The helper can start and stop containers on this machine, which makes it as powerful as root: only add it on a box you run for Akkoord, and never expose the Docker socket otherwise. Then choose who decides. When the server has one admin, that admin taps *Ik beslis over updates* in Beheer once the helper runs (after confirming it is them; the audit log records it). With more than one admin, choose on the server (find the number with `akkoord admin list -admins`, in Docker `docker compose exec akkoord akkoord admin list -admins -data /data/akkoord.db`):
 
 ```sh
 docker compose up -d
@@ -398,7 +398,7 @@ Report vulnerabilities privately: see [SECURITY.md](SECURITY.md). Each server an
 
 # Uitgebreid
 
-Everything below is optional. Akkoord works fully without it. In Beheer the modules are listed under *Uitbreidingen*, each with what it adds; the Machines tab and the Video card stay out of sight until you set up a machine listener, S3, a catalogue machine or a Frameworks endpoint.
+Everything below is optional. Akkoord works fully without it. In Beheer the modules are listed under *Uitbreidingen*, each with what it adds. The Machines tab and the *Video en live* and *Sporen* views under Inrichten are always listed, also before you set up a machine listener, S3 or a Frameworks endpoint.
 
 ## Flags for the extensions
 
@@ -556,6 +556,11 @@ the dataset downloads. A blocked service affects only the workflows that use it.
 | lookup | `musicbrainz.org` `coverartarchive.org` `api.deezer.com` `itunes.apple.com` `accounts.spotify.com` `api.spotify.com` `www.googleapis.com` `www.youtube.com` |
 | updates | `api.github.com` (only with the optional version check on) |
 | push | `fcm.googleapis.com` `updates.push.services.mozilla.com` `web.push.apple.com` `push.services.mozilla.com` `*.push.services.mozilla.com` `*.push.apple.com` `*.notify.windows.com` |
+
+A cover lookup at `coverartarchive.org` follows its redirect to `archive.org` and then to one
+Internet Archive file server (`ia…` or `dn…` under `archive.org`) for that release's thumbnail;
+no other redirect is followed. Allow `archive.org` and `*.archive.org` for covers; Verbinding
+testen does not probe them.
 
 An operator can also configure a private storage service, machine listeners, a mail relay and
 the video API. Those addresses belong to the installation. Browser requests such as LRCLIB

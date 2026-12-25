@@ -87,7 +87,7 @@ offline and a personal briefing.
 |---|---|---|---|
 | 1. Kiezen | Suggestie | Someone proposes a song; the band listens, reacts and decides on the song. | Liedjes → + Liedje → Voorstellen; the song's Kiezen card |
 | 2. Uitzoeken | Uitzoeken | Make the sheet (import, Aanvullen, Bronnen), pick the key, decide who plays what. | The song: Bewerken, Bronnen, Bezetting |
-| 3. Oefenen | Oefenen | At home: one work list (the leerlijst a group in it, §4ap), Meespelen. Together: rehearsals in the Agenda. | Oefenen, Agenda |
+| 3. Oefenen | Instuderen | At home: one work list (the leerlijst a group in it, §4ap), Meespelen. Together: rehearsals in the Agenda. | Oefenen, Agenda |
 | 4. Klaar | Klaar | The song is in the band's repertoire. | Liedjes |
 | Stoppen | Niet meer | The band no longer plays it: kept in the library, out of every picker; reversible. | The song's status chip; Liedjes → Niet meer |
 | 5. Spelen | Klaar | A gig is planned, a setlist made, the song played from the stage. | Agenda, Setlijsten, Podium |
@@ -4669,7 +4669,7 @@ card of the machine that does the work:
   its place and moves (on Deze server's row while no machine has the duty).
 - **Back-ups**: the tick on the machine's card.
 - Everywhere else it is read-only text with a link to that row: Deze
-  server's card, the overview, the summary, Server → Back-up (*Instellen bij
+  server's card, the overview, the summary, Bewaken → Back-up (*Instellen bij
   …*) and a band's page in Beheer (*Opslag van deze band … Wijzigen bij …*).
   The recording row tracks progress using each band’s destination.
   *Verplaatsen* shows the detailed report (copies, errors, the local file check).
@@ -4681,7 +4681,7 @@ checking it later): from Beheer, Machines (1), *Alleen hier* on the
 machine's Opnames (2), check the estimate and acknowledge the tested backup (3), confirm (4). The same at 1440 and 390, where the
 cards stack and the choice fills the card's width. Checking later: Beheer,
 Machines (1), the machine's Opnames row says where the originals are, and
-*Verplaatsen* how far the copies are; from Server → Back-up, *Instellen bij
+*Verplaatsen* how far the copies are; from Bewaken → Back-up, *Instellen bij
 …* opens the machine's row (1).
 
 **What was wrong.** The tab stacked nine blocks from three generations: a
