@@ -162,9 +162,11 @@ export function monthGrid(key: string): string[] {
 }
 
 // ---------- staleness ----------
-/** An answer for today or later that nobody re-confirmed within staleDays. */
-export const isStale = (day: string, confirmedAt: number, today: string, nowSec: number, staleDays: number) =>
-  day >= today && nowSec - confirmedAt > staleDays * 86400;
+/** A standing answer (the weekly default a rehearsal took over) for today or later that nobody
+ *  re-confirmed within staleDays. An answer given for the date itself never ages (M22, leader
+ *  25 Dec 2026: "Alleen vaste verouderen"); neither does an automatic one from another band. */
+export const isStale = (a: { day: string; confirmed_at: number; weekly?: boolean; auto?: boolean }, today: string, nowSec: number, staleDays: number) =>
+  !!a.weekly && !a.auto && a.day >= today && nowSec - a.confirmed_at > staleDays * 86400;
 /** For the quorum a stale "kan" only counts as "misschien". */
 export const effective = (a: Answer | undefined, stale: boolean): Answer | undefined => stale && a === 'kan' ? 'misschien' : a;
 

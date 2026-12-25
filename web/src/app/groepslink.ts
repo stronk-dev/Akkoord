@@ -13,11 +13,11 @@ import { dateLine, voteLine } from './delenpure.ts';
 
 interface DateEv { id: number; kind: string; day: string; part?: string; start?: string; place?: string; state?: string }
 
-/** Delen on a date: its line and its group link. */
-export async function shareDate(e: DateEv, today: string, title: string) {
-  const r = await api<{ link: string }>('GET', `/api/planner/events/${e.id}/link`, undefined, true);
+/** Delen on a date: its line and its group link. slug: another band's date (Vandaag's regelaar lines). */
+export async function shareDate(e: DateEv, today: string, title: string, slug?: string) {
+  const r = await api<{ link: string }>('GET', `${slug ? '/api/b/' + encodeURIComponent(slug) : '/api'}/planner/events/${e.id}/link`, undefined, true);
   if (r.ok && r.j?.link) return shareLink(dateLine(e, today), location.origin + r.j.link, title);
-  return delen(dateLine(e, today), `/afspraak/${e.id}?kom=1`, title);
+  return delen(dateLine(e, today), `${slug ? '/b/' + encodeURIComponent(slug) : ''}/afspraak/${e.id}?kom=1`, title);
 }
 
 /** Delen on an open song proposal: its line and its vote link. */

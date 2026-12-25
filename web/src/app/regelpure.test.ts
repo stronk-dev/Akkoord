@@ -17,6 +17,14 @@ test('a proposal everyone answered offers Bevestigen', () => {
   assert.equal(regelAction(row({ state: 'voorstel', n: 1, remind: true, confirm: false })), 'remind');
 });
 
+test('an old standing answer is asked again through the group link, never by Herinner (M22)', () => {
+  assert.equal(regelAction(row({ reask: ['Bram'] })), 'reask');
+  // Somebody still owes a first answer: Herinner stays the line's act.
+  assert.equal(regelAction(row({ n: 1, remind: true, reask: ['Bram'] })), 'remind');
+  // A voorstel whose standing answers are old asks again before Bevestigen.
+  assert.equal(regelAction(row({ state: 'voorstel', confirm: true, reask: ['Bram'] })), 'reask');
+});
+
 test('at most three lines, the rest counted; the W55 gig is always one of them', () => {
   // One date per evening (dates sharing a dagdeel fold into one line, S96 B5).
   const rows = [1, 2, 3, 4, 5].map(event => row({ event, day: `2026-12-2${event}`, n: 1, remind: true }));

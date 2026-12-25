@@ -185,9 +185,10 @@ async function showBandAgenda(tick?: Set<string>) {
   // A bandmate filled my answer in (E12): "Jij: kan · via Sam".
   const via = new Map((r.j.availability ?? []).filter(a => a.member === me && a.by && !a.auto).map(a => [a.day + ' ' + a.part, a.by_name || '']));
   // Klopt nog (band leader, 20 Dec 2026; UX §4at): an answer goes stale after stale_days without a re-confirm.
-  const conf = new Map(own.map(a => [a.day + ' ' + a.part, a.confirmed_at ?? 0]));
+  // Only a standing answer goes stale (M22); one given for the date keeps counting.
+  const conf = new Map(own.map(a => [a.day + ' ' + a.part, a]));
   const nowSec = r.j.now / 1000;
-  const isOld = (k: string) => isStale(k.slice(0,10), conf.get(k) ?? 0, today, nowSec, r.j.stale_days);
+  const isOld = (k: string) => { const a = conf.get(k); return !!a && isStale({ day: a.day, confirmed_at: a.confirmed_at ?? 0, weekly: a.weekly, auto: a.auto }, today, nowSec, r.j.stale_days) };
   const rel = new Intl.RelativeTimeFormat(locale(), { numeric: 'auto' });
   const since = (sec: number) => { const d = Math.max(0, Math.floor((nowSec - sec) / 86400)); return d < 14 ? rel.format(-d, 'day') : d < 63 ? rel.format(-Math.floor(d / 7), 'week') : rel.format(-Math.floor(d / 30), 'month') };
   const member = (r.j.members ?? []).some(m => m.id === me);
@@ -253,7 +254,7 @@ async function showBandAgenda(tick?: Set<string>) {
     const learn = progress?.to_learn === undefined ? '' : `<a class="aglearn small" href="${e.setlist ? `/oefenen?voor=setlist:${e.setlist}&amp;event=${e.id}#prLearnG` : '/oefenen?lijst=1#prLearnG'}">${icon('flag')} ${esc(t('agenda.learnGig'))} · ${esc(progress.to_learn ? t('agenda.toLearn',{n:progress.to_learn}) : t('agenda.learned'))}</a>`;
     const k = e.day + ' ' + e.part, hand = conf.has(k), old = hand && isOld(k);
     const needsAnswer = !ans && asking.has(k);
-    const you = ans ? `<span class="small agmine${old ? ' old' : ''}">${esc(t('agenda.youAnswered', { answer: answerWord(ans) }))}${via.has(k) ? ` · <span class="agvia">${esc(t('avfor.via', { name: via.get(k) || t('firstday.theBand') }))}</span>` : ''}${hand ? ` · ${esc(since(conf.get(k)!))}` : ''}</span>` : '';
+    const you = ans ? `<span class="small agmine${old ? ' old' : ''}">${esc(t('agenda.youAnswered', { answer: answerWord(ans) }))}${via.has(k) ? ` · <span class="agvia">${esc(t('avfor.via', { name: via.get(k) || t('firstday.theBand') }))}</span>` : ''}${hand ? ` · ${esc(since(conf.get(k)!.confirmed_at ?? 0))}` : ''}</span>` : '';
     const answer = `<a class="btn sm aganswer${needsAnswer ? ' agopen' : ''}" href="${answerPath(e.day,e.id)}" aria-label="${esc(t('agenda.answerLink') + ' ' + when)}">${needsAnswer ? icon('open') : icon('calendar')} ${esc(t(needsAnswer ? 'agenda.yourAnswer' : 'agenda.answerLink'))}</a>`;
     // Klopt nog has one place, on top of Komend (#agStill, I09): a row only says what you answered and when.
     // The row's own Klopt nog button below (`still`) is left undrawn: the row markup never uses it.
@@ -303,7 +304,7 @@ async function showBandAgenda(tick?: Set<string>) {
   withAgendaTabs(box, agendaTabs('komend'), `
     <h2 id="agTitle">${t('agenda.nextTitle')}</h2>
     ${deMaat(r.j, { today, past:false, me, canPlan:mayPlan(), asking, tick:changed })}
-    ${member && own.length ? `<p class="agstillall" id="agStill">${icon('check')} <span>${esc(oldN ? t('agenda.stillOld', { n: own.length, old: oldN }) : t('agenda.stillFresh', { when: since(Math.max(...conf.values())) }))}</span><button type="button" class="sm${oldN ? ' pri' : ''}" data-still-all data-tip="${esc(t('firstday.myAvail'))}">${icon('check')} ${esc(t('agenda.stillAll'))}</button></p>` : ''}
+    ${member && own.length ? `<p class="agstillall" id="agStill">${icon('check')} <span>${esc(oldN ? t('agenda.stillOld', { n: own.length, old: oldN }) : t('agenda.stillFresh', { when: since(Math.max(...[...conf.values()].map(a => a.confirmed_at ?? 0))) }))}</span><button type="button" class="sm${oldN ? ' pri' : ''}" data-still-all data-tip="${esc(t('firstday.myAvail'))}">${icon('check')} ${esc(t('agenda.stillAll'))}</button></p>` : ''}
     ${line ? `<nav class="plask" id="agAsks" aria-label="${esc(t('agenda.asksLabel'))}">${icon('open')} ${line}</nav>` : ''}
     ${evs.length ? `<ul class="gigs" id="agList">${rows.join('')}</ul>` : `<p id="agNone">${t('agenda.nothing')} <a href="/planner">${t('agenda.planInMonth')}</a></p>`}`);
   positionMaat(box, offset);

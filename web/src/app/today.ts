@@ -167,13 +167,16 @@ export function regelLine(r: Regel, w55 = false): string {
   const st = regelStanding(r);
   const names = (r.names ?? []).slice(0, 3).join(', ') + ((r.names?.length ?? 0) > 3 ? ' ' + tr('agenda.asksMore', { n: r.names!.length - 3 }) : '');
   // The date leads (the regelaar scans the week by day); on a phone the kind and names give way first.
-  const head = `${when} · ${r.n > 0 ? tn('firstday.noAnswerYet', r.n) : st.all ? tr('firstday.allCan') : tn('firstday.canOf', st.kan, { total: st.total })}${r.not_in ? ' · ' + tn('agenda.notIn', r.not_in) : ''}`;
+  // Old standing answers (M22) are named like the silent ones: the regelaar asks them again.
+  const reask = r.n > 0 ? [] : r.reask ?? [];
+  const head = `${when} · ${r.n > 0 ? tn('firstday.noAnswerYet', r.n) : reask.length ? tn('firstday.reaskHead', reask.length) : st.all ? tr('firstday.allCan') : tn('firstday.canOf', st.kan, { total: st.total })}${r.not_in ? ' · ' + tn('agenda.notIn', r.not_in) : ''}`;
   // Another band's date names its band (R6 runs dates in two bands).
   const other = r.slug !== band() ? r.band ?? '' : '';
-  const rest = r.n > 0 ? [kind, other, names] : [kind, other];
+  const rest = r.n > 0 ? [kind, other, names] : reask.length ? [kind, other, reask.slice(0, 3).join(', ')] : [kind, other];
   const act = regelAction(r), aria = head;
   const btn = act === 'remind' ? `<button type="button" class="sm" data-regel-remind="${r.event}" data-slug="${esc(r.slug)}" data-day="${esc(r.day)}" data-part="${esc(r.part)}" aria-label="${esc(tr('firstday.remind') + ': ' + aria)}">${icon('bell')} ${esc(tr('firstday.remind'))}</button>`
     : act === 'reminded' ? `<span class="small tregeldone" data-tip="${esc(tr('firstday.remindedToday'))}">${icon('check')} ${esc(tr('firstday.remindedShort'))}</span>`
+    : act === 'reask' ? `<button type="button" class="sm" data-regel-reask="${r.event}" data-slug="${esc(r.slug)}" data-day="${esc(r.day)}" data-part="${esc(r.part)}" data-kind="${esc(r.kind)}" data-start="${esc(r.start ?? '')}" data-state="${esc(r.state)}" aria-label="${esc(tr('firstday.reask') + ': ' + aria)}" data-tip="${esc(tr('firstday.reaskTip'))}">${icon('share')} ${esc(tr('firstday.reask'))}</button>`
     : act === 'confirm' ? `<button type="button" class="sm pri" data-regel-confirm="${r.event}" data-slug="${esc(r.slug)}" data-rev="${r.rev}" aria-label="${esc(tr('agenda.confirmAria', { what: `${kind} ${when}` }))}">${icon('check')} ${esc(tr('agenda.confirm'))}</button>` : '';
   const hook = w55 ? `id="tWaiting" data-wait="${r.event}"` : `data-regel-open="${r.event}"`;
   return `<div class="tkomrow tregel" data-regel="${r.event}"><a class="tline${w55 ? ' twait' : ''}" ${hook} href="/b/${esc(r.slug)}${afspraakPath(r.event)}?kom=1" data-band-link data-day="${esc(r.day)}" data-slug="${esc(r.slug)}">
@@ -773,6 +776,11 @@ function bind(root: HTMLElement, s: Start, active: () => boolean) {
   }));
   root.querySelectorAll<HTMLButtonElement>('#tStraks [data-regel-remind]').forEach(b => b.onclick = () =>
     void sendReminder(b, { event: +b.dataset.regelRemind!, day: b.dataset.day!, part: b.dataset.part! }, b.dataset.slug));
+  // Old standing answers (M22): the date's group link into the band's chat, never a push or mail.
+  root.querySelectorAll<HTMLButtonElement>('#tStraks [data-regel-reask]').forEach(b => b.onclick = () => {
+    const d = b.dataset;
+    void import('./groepslink.ts').then(m => m.shareDate({ id: +d.regelReask!, kind: d.kind!, day: d.day!, part: d.part, start: d.start || undefined, state: d.state }, isoLocal(new Date()), tr('firstday.reask'), d.slug));
+  });
   root.querySelectorAll<HTMLButtonElement>('#tStraks [data-regel-confirm]').forEach(b => b.onclick = async () => {
     b.disabled = true;
     const res = await api('PUT', `/api/b/${encodeURIComponent(b.dataset.slug!)}/planner/events/${b.dataset.regelConfirm}/state`, { state: 'bevestigd', rev: +b.dataset.rev! }, true);

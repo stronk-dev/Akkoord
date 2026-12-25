@@ -78,6 +78,15 @@ func (s *server) getPlanner(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, fmt.Sprintf("range must be 0..%d days", maxPlannerDays))
 		return
 	}
+	// Browsing the planner ahead (a month or a week at a time) brings a
+	// standing weekly rehearsal's dates as far as it looks (M25); a long
+	// read (a year for a picker or a total) keeps the default horizon.
+	if t.Sub(f) <= 62*24*time.Hour {
+		if err := s.st.ExtendRules(r.Context(), member(r).Workspace.ID, to); err != nil {
+			serverErr(w, err)
+			return
+		}
+	}
 	p, err := s.st.Planner(r.Context(), member(r), from, to, r.URL.Query().Get("seen") == "1")
 	if err != nil {
 		serverErr(w, err)
@@ -437,6 +446,12 @@ func (s *server) confirmAvailability(w http.ResponseWriter, r *http.Request) {
 
 type eventReq struct {
 	RepeatUntil string `json:"repeat_until"`
+	// Weekly: on create, a standing weekly rehearsal without an end date (M25).
+	Weekly bool `json:"weekly"`
+	// Scope: on a weekly series date, "following" saves this date and the
+	// later ones that are no exception (Deze en de volgende); empty saves
+	// this date alone, which then is an exception (Alleen deze).
+	Scope string `json:"scope"`
 	Day         string `json:"day"`
 	Part        string `json:"part"`
 	Kind        string `json:"kind"`
@@ -553,6 +568,25 @@ func (s *server) createEvent(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, msg)
 		return
 	}
+	if req.Weekly {
+		if e.Kind != "repetitie" || req.RepeatUntil != "" {
+			writeErr(w, 400, "bad weekly rehearsal")
+			return
+		}
+		first, n, err := s.st.CreateWeeklyRule(r.Context(), member(r), e)
+		if err != nil {
+			eventErr(w, err)
+			return
+		}
+		s.pingLinkedBands(r)
+		s.askDate(r, first) // a standing rehearsal asks for its first date
+		writeJSON(w, http.StatusCreated, struct {
+			store.Event
+			Count int  `json:"count"`
+			Open  bool `json:"open"`
+		}{first, n, true})
+		return
+	}
 	if req.RepeatUntil != "" {
 		days := store.WeeklyDays(e.Day, req.RepeatUntil)
 		if e.Kind != "repetitie" || !validDay(req.RepeatUntil) || len(days) == 0 {
@@ -601,7 +635,7 @@ func (s *server) putEvent(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &req) {
 		return
 	}
-	if req.RepeatUntil != "" {
+	if req.RepeatUntil != "" || req.Weekly || (req.Scope != "" && req.Scope != "following") {
 		writeErr(w, 400, "edit an individual date")
 		return
 	}
@@ -631,7 +665,16 @@ func (s *server) putEvent(w http.ResponseWriter, r *http.Request) {
 		}
 		defer s.admissions.Add(-1)
 	}
-	cur, err := s.st.UpdateEvent(r.Context(), member(r), req.Rev, e)
+	var cur store.Event
+	following := 0
+	if req.Scope == "following" {
+		cur, following, err = s.st.UpdateFollowing(r.Context(), member(r), req.Rev, e)
+	} else {
+		cur, err = s.st.UpdateEvent(r.Context(), member(r), req.Rev, e)
+		if err == nil && old.WeeklySeries != 0 && (old.Day != cur.Day || old.Part != cur.Part || old.Start != cur.Start || old.Place != cur.Place) {
+			err = s.st.MarkSeriesException(r.Context(), member(r).Workspace.ID, id) // Alleen deze (M25)
+		}
+	}
 	switch {
 	case errors.Is(err, store.ErrStale):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "stale", "current": cur})
@@ -663,8 +706,31 @@ func (s *server) putEvent(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		s.pingLinkedBands(r)
+		if req.Scope == "following" {
+			writeJSON(w, http.StatusOK, struct {
+				store.Event
+				Following int `json:"following"`
+			}{cur, following})
+			return
+		}
 		writeJSON(w, http.StatusOK, cur)
 	}
+}
+
+// eventSeries: what the edit form of a weekly series date says (M25): a
+// standing rule or a finite series (its last date), how many later dates
+// Deze en de volgende changes, and whether this date is an exception.
+func (s *server) eventSeries(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	in, err := s.st.WeeklySeriesInfo(r.Context(), member(r), id)
+	if err != nil {
+		eventErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, in)
 }
 
 // putEventState {state, rev}: voorstel → optie → bevestigd, vrijgeven
@@ -721,6 +787,9 @@ func (s *server) putEventState(w http.ResponseWriter, r *http.Request) {
 		}
 		if req.State == "geschrapt" {
 			s.pingNotices(r, s.st.NotifyEventChange(r.Context(), member(r), old, "cancelled"))
+			if old.WeeklySeries != 0 {
+				s.st.MarkSeriesException(r.Context(), member(r).Workspace.ID, id) // a cancelled date of a rule stays cancelled (M25)
+			}
 		}
 		s.pingLinkedBands(r)
 		writeJSON(w, http.StatusOK, cur)
@@ -912,7 +981,22 @@ func (s *server) deleteEvent(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 409, "stale")
 		return
 	}
-	if err := s.st.DeleteEvent(r.Context(), member(r), id, old.Rev); err != nil {
+	var err2 error
+	if r.URL.Query().Get("scope") == "following" {
+		// Deze en de volgende (M25): the weekly rehearsal stops from this date on.
+		var n int
+		if n, err2 = s.st.EndRule(r.Context(), member(r), id, old.Rev); err2 == nil {
+			old.ID = 0
+			s.pingNotices(r, s.st.NotifyEventChange(r.Context(), member(r), old, "cancelled"))
+			s.agendaAfter(r, before, true)
+			s.pingLinkedBands(r)
+			writeJSON(w, http.StatusOK, map[string]int{"deleted": n})
+			return
+		}
+	} else {
+		err2 = s.st.DeleteEvent(r.Context(), member(r), id, old.Rev)
+	}
+	if err := err2; err != nil {
 		if errors.Is(err, store.ErrStale) {
 			writeErr(w, 409, "stale")
 			return

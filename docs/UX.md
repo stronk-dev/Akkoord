@@ -1146,9 +1146,21 @@ and also browsable on its own.
   A gig adds load-in, address, the set's readiness and any personal
   leerlijst progress. An invaller's requested dates lead the list.
   Remaining dates are quieter under *Ook bij de band*.
-  In *Maand → Plannen*, a new rehearsal can repeat weekly through an
-  inclusive end date. Preview each date's availability before saving.
-  Each rehearsal has its own answers and can be changed independently.
+  In *Maand → Plannen*, *Elke week op {dag}* makes a standing rehearsal
+  without an end date (band leader, 25 Dec 2026: "Vaste regel, geen
+  einde"). The form previews who can come on the first four dates; the
+  rule keeps its dates twelve weeks ahead, and further as far as someone
+  browses the planner. Each date is its own appointment with its own
+  answers. Editing a date of the rule adds its *Datum* and asks *Alleen
+  deze* (the date becomes an exception) or *Deze en de volgende* (this date
+  and every later one that is no exception, also to another weekday, and
+  every date the rule makes from then on). A date moved, cancelled or
+  removed on its own stays so; new dates copy the latest regular one, never
+  its setlist. A date's ⋯ offers *Alleen deze verwijderen* and *Vaste
+  repetitie stoppen* (this and every later date go). An older series with an
+  end date stays as it is; the edit form says that *Deze en de volgende*
+  makes it a standing rehearsal. Nobody needs to extend it: if nobody looks,
+  the hourly sweep keeps twelve weeks ready.
   In the day sheet, *Vast antwoord* sets a weekday and day part for
   rehearsals in this band. A dated answer wins. Clearing it restores the
   default. *Komend* folds consecutive complete rehearsals into an expandable
@@ -1773,7 +1785,25 @@ link to the shared space.
   *Bevestigen* first. The event card below keeps its details without a
   second set of moves. On a phone *Bevestigen* is on screen when the day
   opens.
-- **Event states.** Planning an event picks *Voorstel*, *Optie* or *Bevestigd*
+- **One way to propose a date** (M26; band leader, 25 Dec 2026: "Voorstel
+  wordt prikken"). A lid planning a date picks *Prikken*, *Optie* or
+  *Bevestigd* (default). *Prikken* makes no agenda entry: it is *Datum
+  prikken* holding that one date (with its day part, start and place; the
+  form hides the setlist, note and *Elke week* a round does not keep), and
+  opens the round's share step on the group link. Who already answered that
+  evening is in the round at once (a round reads the day part's answers);
+  *Kiezen* on the round card plans it as optie or bevestigd. *Optie* stays
+  for holding a venue. An invaller or coach still proposes a *Voorstel* (a
+  round is the band's), and a studio day keeps it too. A lid's voorstel to
+  come offers *Datum prikken* beside *Bevestigen* (and in the phone sheet's
+  status group); a voorstel that already has a setlist, note, conversation
+  or line-up stays one. Once per server, every bare voorstel to come that a
+  lid made becomes a one-date round. The two share buttons say what they ask:
+  the planner head's *Datum prikken* (several dates to the group app) and a
+  date's *Vraag wie komt* (that date with *Kom je?* or *Kun je?*, on its card,
+  in the phone sheet and on the afspraak page; a past or cancelled date keeps
+  *Delen*).
+- **Event states.** An invaller planning an event picks *Voorstel*, *Optie* or *Bevestigd*
   (default). The event card shows the state as a chip and offers the moves from
   it: voorstel → *Optie nemen* / *Bevestigen* / *Schrappen*; optie →
   *Bevestigen* / *Vrijgeven* (back to voorstel) / *Schrappen*; bevestigd →
@@ -1823,11 +1853,22 @@ link to the shared space.
   since the previous visit is ringed in the grid and listed on top
   ("Wijzigingen sinds je vorige bezoek", dismiss with *Gezien*); changes by others
   in the last 3 days get a dot. The rail shows a badge with the unseen count.
-- **Stale answers.** An answer for today or later not re-confirmed for 6 weeks is
-  stale: hatched in the grid, "al 2 maanden niet bevestigd" in the inspector, and
-  a stale "kan" counts as "misschien" for the quorum. *Alles klopt nog* (*Beschikbaarheid bevestigen*) is always in the planner header, with when you last did it; the stale banner
-  adds *Alleen deze maand*, and the inspector *Klopt nog* per part. All bump
-  `confirmed_at` only, so it is not shown to others as a change.
+- **Stale answers** (band leader, 25 Dec 2026: only standing answers age). An
+  answer someone gave for a date never ages, whatever its age: it keeps counting,
+  and the regelaar only sees how old it is ("7 weken geleden gegeven" in the
+  inspector). A standing weekly answer that a rehearsal took over and nobody
+  re-confirmed for 6 weeks is stale: hatched in the grid, "vast, al 2 maanden niet
+  bevestigd" in the inspector, and its "kan" counts as "misschien" for the quorum.
+  It is asked again, never by push or mail (the passive member's bridge is the
+  group app): the regelaar's line on Vandaag names whose standing answer is old
+  and offers *Opnieuw vragen*, which shares the date's group link; that link and a
+  round's group and personal links show the old answer as a question ("vast
+  antwoord was kan, 7 weken geleden: klopt het nog?") with no answer lit, so one
+  tap counts again. *Alles klopt nog* (*Beschikbaarheid bevestigen*) is always in
+  the planner header, with when you last did it, and renews the standing answers
+  themselves; the stale banner adds *Alleen deze maand*, and the inspector *Klopt
+  nog* per part. All bump `confirmed_at` only, so it is not shown to others as a
+  change.
 - **Duplicates:** joining under an existing name first asks "Ben jij Anna?" (log
   in via the other device) but allows continuing; Ik → Account shows a hint for equal
   names and *Mijn accounts samenvoegen*. Generate a five-minute transfer code

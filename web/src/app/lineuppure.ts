@@ -202,7 +202,7 @@ export interface ScorePlan {
   members: LMember[];
   lineup: Slot[];
   events: { id: number; day: string; part: string; start?: string; state: string; lineup?: Slot[]; subs?: string[] }[];
-  availability: { member: number; day: string; part: string; answer: Answer; confirmed_at: number }[];
+  availability: { member: number; day: string; part: string; answer: Answer; confirmed_at: number; weekly?: boolean; auto?: boolean }[];
   stale_days: number;
   now: number;
 }
@@ -213,7 +213,7 @@ export function lineupScore(plan: ScorePlan, today: string) {
     .slice(0, 4);
   const bars = dates.map(event => {
     const answers = new Map(plan.availability.filter(a => a.day === event.day && a.part === event.part)
-      .map(a => [a.member, effective(a.answer, isStale(a.day, a.confirmed_at, today, plan.now / 1000, plan.stale_days))]));
+      .map(a => [a.member, effective(a.answer, isStale(a, today, plan.now / 1000, plan.stale_days))]));
     const result = resolveLineup(event.lineup ?? lineup, members, id => answers.get(id), event.subs);
     const unmatched = result.slots.slice();
     function take(slot: Slot, exact: boolean) {

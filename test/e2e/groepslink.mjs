@@ -14,11 +14,17 @@
 //   a cancelled date's link says it is off;
 // - S89: every link page links to /privacy; a vote via the link reads
 //   (via de groepslink) in the app with Terugdraaien, one tap takes it back.
+// - M22 (only standing answers age): Noor's standing kan, seven weeks old, is
+//   asked again: Jo's Vandaag line names her with Opnieuw vragen (the date's
+//   group link, no push); the link shows her old answer as a question with no
+//   answer lit; her one tap counts again and the line goes. Pim's dated kan
+//   of the same age keeps counting; Jo's day sheet only shows its age.
 // usage: node test/e2e/groepslink.mjs <baseURL> <newBand> <direct> <direct> <bin> <db>   (see runner.mjs)
 import { execFileSync } from 'node:child_process';
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
 const [BASE, NEW, DIR1, DIR2, BIN, DB] = process.argv.slice(2);
 const cli = (...args) => execFileSync(BIN, ['admin', ...args, '-data', DB], { encoding: 'utf8' }).trim();
+const sql = q => execFileSync('sqlite3', ['-cmd', '.timeout 5000', DB, q], { encoding: 'utf8' }).trim();
 const page = opts => newPage(BASE, opts);
 const SHOTS = process.env.SHOTS || process.env.E2E_SHOTS;
 const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
@@ -191,6 +197,57 @@ try {
   const th2 = (await call(J, 'GET', `/api/threads/${prop.id}`)).j?.thread;
   check(th2 && !th2.votes?.some(v => v.member === pimId), 'the server dropped the vote via the link', th2?.votes);
   check((await call(J, 'DELETE', `/api/threads/${prop.id}/vote/${noorId}`)).status === 404, "Noor's own vote is not undone this way");
+
+  // ---------- M22: only standing answers age, asked again through the group link ----------
+  const SOON = ahead(4);
+  const soon = (await call(J, 'POST', '/api/planner/events', { day: SOON, part: 'avond', kind: 'repetitie', state: 'bevestigd', start: '20:00', place: 'Oefenhok Noord' })).j;
+  check((await call(N, 'PUT', '/api/planner/availability', { day: SOON, part: 'avond', answer: 'kan', weekly: true })).status < 300, 'setup M22: Noor\'s standing kan on that weekday');
+  for (const p of [J, P]) await call(p, 'PUT', '/api/planner/availability', { day: SOON, part: 'avond', answer: 'kan' });
+  const old = Math.floor(Date.now() / 1000) - 49 * 86400;
+  sql(`UPDATE availability SET confirmed_at=${old}, updated_at=${old} WHERE day='${SOON}' AND member_id IN (${noorId},${pimId})`);
+  sql(`UPDATE weekly_answers SET updated_at=${old} WHERE member_id=${noorId}`);
+  check(sql(`SELECT weekly FROM availability WHERE day='${SOON}' AND member_id=${noorId}`) === '1', 'setup M22: the rehearsal took Noor\'s standing answer over');
+  await J.size(390, 844);
+  await J.go(`/b/${W}/`);
+  await J.until(`return document.getElementById('vToday')?.classList.contains('active')&&!!document.querySelector('#vToday .tkop')`, 9000);
+  const reaskLine = () => J.until(`const r=document.querySelector('#tStraks [data-regel="${soon.id}"]');return r?{t:r.textContent.replace(/\\s+/g,' ').trim(),b:r.querySelector('[data-regel-reask]')?.textContent.trim()||'',remind:!!r.querySelector('[data-regel-remind]')}:null`, 9000);
+  const rl = await reaskLine();
+  check(!!rl && /1 oud vast antwoord/.test(rl.t) && /Noor/.test(rl.t) && rl.b === 'Opnieuw vragen' && !rl.remind, 'M22: Jo\'s Vandaag names whose standing answer is old, with Opnieuw vragen (no Herinner)', rl);
+  check(await J.ev(`const r=document.querySelector('#tStraks [data-regel="${soon.id}"]'),b=r.querySelector('button').getBoundingClientRect();return r.getBoundingClientRect().height>=44&&b.height>=44&&document.documentElement.scrollWidth<=innerWidth+1`), 'M22 (390): the line and its button are 44 px targets, nothing sideways');
+  if (SHOTS) for (const [w, h] of [[390, 844], [1440, 900]]) for (const dk of [false, true]) {
+    await J.size(w, h); await dark(J, dk); await sleep(300);
+    await J.ev(`document.querySelector('#tStraks [data-regel="${soon.id}"]')?.scrollIntoView({block:'center'})`); await sleep(150);
+    await J.shot(`${SHOTS}/groepslink-m22-regel-${w}${dk ? '-dark' : ''}.png`);
+  }
+  await dark(J, false); await J.size(390, 844);
+  await J.ev(`window.__shared=[];navigator.share=async d=>{window.__shared.push(d)}`);
+  const noticesBefore = sql(`SELECT count(*) FROM notices WHERE member_id=${noorId}`);
+  await J.click(`#tStraks [data-regel-reask="${soon.id}"]`);
+  const reShared = await J.until(`return window.__shared[0]?.text||null`, 8000);
+  const soonLink = ((reShared || '').match(/\/prik\/a\d+-[A-Za-z0-9_-]+/) || [''])[0];
+  check(soonLink.startsWith(`/prik/a${soon.id}-`) && /Kom je\?/.test(reShared || ''), 'M22: Opnieuw vragen hands the group chat the date\'s own group link', reShared);
+  check(sql(`SELECT count(*) FROM notices WHERE member_id=${noorId}`) === noticesBefore, 'M22: asking again sends Noor no notice (the group app is the bridge)');
+  check(await open(V, soonLink), 'M22: the group link opens signed out');
+  check(await V.ev(`const l=${row('Noor')};return l?.querySelector('.mk')?.textContent==='vast antwoord was kan, 7 weken geleden: klopt het nog?'&&!l.querySelector('.seg .ch.on')&&document.getElementById('prikCount').textContent==='2 van 3 ingevuld'`), 'M22: the link asks Noor\'s old standing answer again: named, nothing lit, not counted');
+  check(await V.ev(`const l=${row('Pim')};return l?.querySelector('.seg .ch.on')?.textContent.trim()==='Kan'`), 'M22: Pim\'s dated kan of the same age still stands');
+  check(await noSideways(V), 'M22 (390): the long mark wraps, nothing sideways');
+  await shots(V, 'm22-date', [[390, 844], [1440, 900]]);
+  await V.size(390, 844);
+  check(await open(N, soonLink), 'M22: Noor opens the link from the chat, signed in');
+  await N.ev(`${choice('Noor', 0)}.click()`);
+  check(await N.until(`const l=${row('Noor')};return l?.querySelector('.seg .ch.on')?.textContent.trim()==='Kan'&&document.getElementById('prikCount').textContent==='3 van 3 ingevuld'`, 8000), 'M22: one tap, Noor\'s kan counts again');
+  check(+sql(`SELECT confirmed_at FROM availability WHERE day='${SOON}' AND member_id=${noorId}`) > old, 'M22: the server has her answer confirmed now');
+  await J.go(`/b/${W}/`);
+  await J.until(`return document.getElementById('vToday')?.classList.contains('active')&&!!document.querySelector('#vToday .tkop')`, 9000); await sleep(600);
+  check(!(await J.ev(`return !!document.querySelector('#tStraks [data-regel="${soon.id}"]')`)), 'M22: once she answered, Jo\'s line is gone');
+  await J.go(`/b/${W}/planner/${SOON.slice(0, 7)}?event=${soon.id}`);
+  const age = await J.until(`const t=document.getElementById('inspB')?.innerText||'';return /7 weken geleden gegeven/.test(t)?t:null`, 9000);
+  check(!!age && !/al 7 weken niet bevestigd/.test(age), 'M22: Jo\'s day sheet shows only how old Pim\'s dated answer is, never stale', (age || '').slice(0, 400));
+  if (SHOTS) for (const [w, h] of [[390, 844], [1440, 900]]) for (const dk of [false, true]) {
+    await J.size(w, h); await dark(J, dk); await sleep(300);
+    await J.shot(`${SHOTS}/groepslink-m22-day-${w}${dk ? '-dark' : ''}.png`);
+  }
+  await dark(J, false); await J.size(390, 844);
 
   // ---------- read-only band, and a cancelled date ----------
   const ws = (await call(J, 'GET', '/api/me')).j.workspace.id;

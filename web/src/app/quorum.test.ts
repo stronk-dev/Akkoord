@@ -66,11 +66,15 @@ test('month grid: whole weeks from Monday', () => {
   assert.equal(parseMonth('2026-07'), '2026-07');
 });
 
-test('stale answers: future only, stale kan counts as misschien', () => {
+test('stale answers: standing ones only, future only, stale kan counts as misschien', () => {
   const now = 1_800_000_000, week = 7 * 86400;
-  assert.equal(isStale('2026-12-20', now - 7 * week, '2026-12-15', now, 42), true);
-  assert.equal(isStale('2026-12-20', now - 5 * week, '2026-12-15', now, 42), false);
-  assert.equal(isStale('2026-12-01', now - 9 * week, '2026-12-15', now, 42), false); // past: does not matter
+  const standing = (day: string, age: number) => ({ day, confirmed_at: now - age * week, weekly: true });
+  assert.equal(isStale(standing('2026-12-20', 7), '2026-12-15', now, 42), true);
+  assert.equal(isStale(standing('2026-12-20', 5), '2026-12-15', now, 42), false);
+  assert.equal(isStale(standing('2026-12-01', 9), '2026-12-15', now, 42), false); // past: does not matter
+  // M22 (leader 25 Dec 2026): an answer given for the date itself never ages, an automatic one neither.
+  assert.equal(isStale({ day: '2026-12-20', confirmed_at: now - 30 * week }, '2026-12-15', now, 42), false);
+  assert.equal(isStale({ ...standing('2026-12-20', 9), auto: true }, '2026-12-15', now, 42), false);
   assert.equal(effective('kan', true), 'misschien');
   assert.equal(effective('niet', true), 'niet');
   assert.equal(effective('kan', false), 'kan');
