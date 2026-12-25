@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"net/http/cookiejar"
 	"strings"
 	"testing"
 	"time"
@@ -80,9 +81,29 @@ func TestPersonalBriefReserve(t *testing.T) {
 		t.Fatalf("the reserve is counted in the set:\n%s", page)
 	}
 
-	// Met echte tekst (W85, rule 1's one exception): that link alone shows the reserve's own words too.
-	if tp := get(tess.Path); !strings.Contains(tp[strings.Index(tp, `id="reserve"`):], "zilvermeeuw") {
-		t.Fatalf("Tess's ticked link lacks the reserve's text:\n%s", tp)
+	// Met echte tekst (W85, rule 1's one exception): that link alone shows the reserve's own words too,
+	// once Tess taps Songtekst tonen in her browser (W91, brieftext.go); before that, scat there too.
+	if tp := get(tess.Path); strings.Contains(tp, "zilvermeeuw") || !strings.Contains(tp, `class="gate"`) {
+		t.Fatalf("Tess's ticked link shows the text before the tap:\n%s", tp)
+	}
+	jar, _ := cookiejar.New(nil)
+	c := &http.Client{Jar: jar}
+	for _, m := range []string{"POST", "GET"} {
+		p := tess.Path
+		if m == "POST" {
+			p += "/tekst"
+		}
+		req, _ := http.NewRequest(m, ts.URL+p, nil)
+		req.Header.Set("User-Agent", browserUA)
+		res, err := c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		if tp := string(b); m == "GET" && !strings.Contains(tp[max(strings.Index(tp, `id="reserve"`), 0):], "zilvermeeuw") {
+			t.Fatalf("Tess's ticked link lacks the reserve's text:\n%s", tp)
+		}
 	}
 
 	// The venue's brief: the set's titles, no reserve.
