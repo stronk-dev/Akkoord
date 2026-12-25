@@ -213,6 +213,50 @@ async function run() {
   const cal = await p.ev(`const b=document.getElementById('tsCal'),t=b.scrollTop;b.remove();return t`);
   check(cal > 100, 'calibration: an emulated finger drag scrolls a plain box', cal);
 
+  // iPad Safari keeps a list pane that has overflow:auto as a plain box until it overflows at layout time; a list that fills in
+  // later (Onderwerpen, Voorstellen, Opnames per liedje) then moves a few pixels and stops, until a pinch forces a new layout.
+  // A list pane on a touch screen is a scroller from its first paint (overflow-y:scroll, an overlay bar on a tablet), and its
+  // content overflows it: desktop touch emulation cannot show the iPad's stale scroller, so this pins the property that avoids it.
+  for (const [w, h] of [[1024, 768], [768, 1024]]) {
+    await touch(p, w, h);
+    for (const [name0, sel] of [['Onderwerpen', '#vTalk .tkmain'], ['Voorstellen', '#vTalk .tkmain'], ['Opnames per liedje', '#rList'], ['Liedjes', '#vSongs .slist'], ['Overleg', '#vTalk .tkside']]) {
+      const [, path, ready] = pages.find(x => x[0] === name0);
+      await p.go(path); await p.until(ready, 9000); await sleep(400);
+      const m = await p.ev(`const e=document.querySelector(${JSON.stringify(sel)});if(!e)return null;return {ov:getComputedStyle(e).overflowY,sh:e.scrollHeight,ch:e.clientHeight}`);
+      check(m && m.ov === 'scroll', `${name0} ${w}×${h}: the list pane is a scroller from its first paint on a touch screen (overflow-y:scroll)`, m);
+      if (name0 !== 'Overleg') check(m && m.sh > m.ch + 40, `${name0} ${w}×${h}: the list overflows its pane, so the pane is what a finger scrolls`, m);
+    }
+  }
+  // With a mouse the panes keep overflow:auto (no empty scrollbar track on a desktop).
+  await mouse(p, 1440, 900);
+  await p.go('/overleg/onderwerpen'); await p.until(pages.find(x => x[0] === 'Onderwerpen')[2], 9000);
+  check(await p.ev(`return getComputedStyle(document.querySelector('#vTalk .tkmain')).overflowY`) === 'auto', 'Onderwerpen 1440 (mouse): the pane keeps overflow:auto');
+
+  // Overleg's side list is the same on its first open as after a tap on Onderwerpen: the Kanalen heading and the
+  // channels are there at once (first load and from the rail), at every size where the side list shows.
+  const SIDE = `const s=document.querySelector('#vTalk .tkside');if(!s||!s.getClientRects().length)return null;
+    const vis=e=>e.getClientRects().length>0;return {kanalen:[...s.querySelectorAll('h4.tkch')].filter(vis).length,chans:[...s.querySelectorAll('a.tch[data-conv]')].filter(vis).map(a=>a.textContent.trim()),all:[...s.querySelectorAll('a.tch,h4')].filter(vis).map(a=>a.textContent.trim())}`;
+  for (const [w, h, fine] of [[1440, 900, true], [1024, 768], [768, 1024], [390, 844]]) {
+    if (fine) await mouse(p, w, h); else await touch(p, w, h);
+    const label = `${w}×${h}${fine ? ' (mouse)' : ''}`;
+    await p.go('/overleg');
+    await p.until(`return !!document.querySelector('#vTalk .tkside .tch')`, 9000); await sleep(600);
+    const first = await p.ev(SIDE);
+    await p.go('/liedjes'); await p.until(pages.find(x => x[0] === 'Liedjes')[2], 9000);
+    await p.ev(`document.querySelector('nav.rail a[data-nav=overleg]')?.click()`);
+    await p.until(`return location.pathname.startsWith('/overleg')&&!!document.querySelector('#vTalk .tkside .tch')`, 9000); await sleep(600);
+    const rail = await p.ev(SIDE);
+    await p.ev(`document.getElementById('tTopics')?.click()`);
+    await p.until(`return location.pathname==='/overleg/onderwerpen'`, 9000); await sleep(600);
+    const after = await p.ev(SIDE);
+    if (first === null && after === null) { console.log(`diag: Overleg ${label}: the side list is not on screen beside the page`); continue }
+    if (first !== null) {
+      check(first.kanalen === 1 && first.chans.length >= 1, `Overleg ${label}: on first open the side list shows Kanalen and its channels before any tap`, first);
+      check(rail && rail.kanalen === 1 && rail.chans.length === first.chans.length, `Overleg ${label}: opened from the rail the side list shows Kanalen and its channels`, rail);
+      if (after !== null) check(JSON.stringify(after.chans) === JSON.stringify(first.chans) && after.kanalen === first.kanalen, `Overleg ${label}: a tap on Onderwerpen adds nothing to the side list`, { first, after });
+    }
+  }
+
   let total = 0;
   for (const [w, h] of SIZES) {
     await touch(p, w, h);
