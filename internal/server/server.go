@@ -425,6 +425,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("GET /api/sessions/resolve", s.auth(s.resolveNight))
 	s.nightRoutes(mux)
 	mux.Handle("GET /api/planner/events/{id}", s.auth(s.getPlannerEvent))
+	mux.Handle("GET /api/planner/events/{id}/songs", s.auth(s.eventSongs)) // the songs of the date (M23)
 	mux.Handle("GET /api/planner/events/{id}/ics", s.auth(s.eventICS)) // one date as a calendar entry (W32)
 	mux.Handle("POST /api/planner/events", s.auth(s.createEvent))
 	mux.Handle("PUT /api/planner/events/{id}", s.auth(s.putEvent))

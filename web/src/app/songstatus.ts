@@ -8,7 +8,7 @@ import { t, locale } from './i18n.ts';
 
 /** status_from as GET /api/songs gives it (absent on Suggestie and Niet meer). */
 export interface StatusFrom {
-  kind: 'gig' | 'set' | 'none' | 'manual';
+  kind: 'gig' | 'set' | 'programma' | 'none' | 'manual';
   day?: string;
   event?: number;
   by?: string;
@@ -16,16 +16,18 @@ export interface StatusFrom {
   auto?: string; // with manual: what Automatisch would give
   /** The first confirmed date to come whose set has the song, whatever the status (S53). */
   next?: { day: string; event: number; kind: string };
-  from?: 'gig' | 'set' | 'none';
+  from?: 'gig' | 'set' | 'programma' | 'none';
   from_day?: string;
 }
 
 const day = (d: string) => new Date(d + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '');
 
-/** The fact in a few words: "gespeeld op za 10 okt", "op de set van wo 30 dec", "nog op geen set en niet gespeeld". */
+/** The fact in a few words: "gespeeld op za 10 okt", "op de set van wo 30 dec", "nog op geen set of programma en niet gespeeld". */
 export function whyWords(kind?: string, d?: string): string {
   if (kind === 'gig' && d) return t('songStatus.whyGig', { day: day(d) });
   if (kind === 'set' && d) return t('songStatus.whySet', { day: day(d) });
+  // A date without a set: its rehearsal programme counts (M23, leader 25 Dec "Programma telt mee").
+  if (kind === 'programma' && d) return t('songStatus.whyProgramme', { day: day(d) });
   return t('songStatus.whyNone');
 }
 

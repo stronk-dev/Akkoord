@@ -2934,6 +2934,16 @@ web/src/app/setlists.ts         reserveoveral
 web/src/app/songs.ts            reserveoveral
 internal/store/reserve.go       reserveoveral
 internal/server/reserve.go      reserveoveral
+# The songs of a date (M23): a rehearsal without a set reads its programme (status, date page, Oefenen, brief).
+test/e2e/programmatelt.mjs      SELF
+internal/store/datesongs.go     programmatelt
+internal/store/songstatus.go    programmatelt
+internal/store/catchupsince.go  programmatelt
+internal/server/briefperson.go  programmatelt
+web/src/app/practice.ts         programmatelt
+web/src/app/afspraak.ts         programmatelt
+web/src/app/songstatus.ts       programmatelt
+web/src/music/workplan.ts       programmatelt
 test/e2e/ikwoorden.mjs          SELF
 # S96 B5 (W67): one answer covers every date of its dagdeel, Geldt voor beide.
 web/src/app/plannerpure.ts               dagdeel

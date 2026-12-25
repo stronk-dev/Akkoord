@@ -48,7 +48,8 @@ export function reorderWork(all:WorkItem[], visible:WorkItem[], id:number, dir:n
 
 export type SessionEntry = {item:number; created:number} | {set:number; index:number; song:number};
 export interface Session { entries:SessionEntry[]; pos:number }
-export type SetItem = {bpm?:number; song?:number; transpose?:number; capo?:number; version?:number};
+/** section: a rehearsal programme item's section (a date without a set, M23). */
+export type SetItem = {bpm?:number; song?:number; transpose?:number; capo?:number; version?:number; section?:string};
 export type SetSource = {id:number; name:string; items:SetItem[]; rev?:number};
 export type DatedRoles = {
   song:number; set?:number; event?:number; version?:number; version_name?:string;
@@ -70,7 +71,8 @@ function groupPart(p:PracticePart):PracticePart {
  * songs. Match its scopes to the ordered set, keeping the actual tempo and
  * position of each occurrence. A mismatched revision needs a fresh read. */
 export function datedRows(set:SetSource,event:number,roles:DatedRoles[],me:number):DatedRow[] | null {
-  const targets=new Map(roles.filter(r=>r.set===set.id && r.event===event)
+  // A programme (set id 0, M23) has roles of the date alone: no set id.
+  const targets=new Map(roles.filter(r=>(r.set||0)===set.id && r.event===event)
     .map(r=>[r.song+':'+(r.version||0),r]));
   const rows:DatedRow[]=[];
   for(const [index,item] of set.items.entries()) {

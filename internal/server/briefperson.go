@@ -64,10 +64,37 @@ func (s *server) briefSet(r *http.Request, ws, setlist int64) []briefSong {
 	return out
 }
 
-// briefSetSongs: the song ids of a setlist (the reference takes are per song).
-func (s *server) briefSetSongs(r *http.Request, ws, setlist int64) []int64 {
+// briefDate: the songs of the brief's date (M23): its set, or without one
+// the songs of its rehearsal programme in order, each song once (a programme
+// may come back to a song for another section), in the band's version.
+func (s *server) briefDate(r *http.Request, ws int64, ev store.Event) []briefSong {
+	if ev.Setlist != 0 {
+		return s.briefSet(r, ws, ev.Setlist)
+	}
+	l, err := s.st.DateSongs(r.Context(), ws, ev.ID)
+	if err != nil {
+		return nil
+	}
+	var out []briefSong
+	seen := map[int64]bool{}
+	for _, x := range l.Songs {
+		if seen[x.Song] {
+			continue
+		}
+		seen[x.Song] = true
+		d, err := s.st.Song(r.Context(), ws, x.Song)
+		if err != nil || d.VersionOf != 0 {
+			continue
+		}
+		out = append(out, briefSong{Item: SetItem{Song: x.Song}, Doc: d})
+	}
+	return out
+}
+
+// briefSetSongs: the song ids of the brief's date (the reference takes are per song).
+func (s *server) briefSetSongs(r *http.Request, ws int64, ev store.Event) []int64 {
 	var ids []int64
-	for _, x := range s.briefSet(r, ws, setlist) {
+	for _, x := range s.briefDate(r, ws, ev) {
 		if !slices.Contains(ids, x.Item.Song) {
 			ids = append(ids, x.Item.Song)
 		}
@@ -145,10 +172,10 @@ func (s *server) briefCutRefs(r *http.Request, ws, event int64) {
 		return
 	}
 	e, err := s.st.Event(r.Context(), ws, event)
-	if err != nil || e.Setlist == 0 {
+	if err != nil {
 		return
 	}
-	songs := s.briefSetSongs(r, ws, e.Setlist)
+	songs := s.briefSetSongs(r, ws, e)
 	refs, err := s.st.BriefRefs(r.Context(), ws, songs)
 	if err != nil {
 		return
@@ -243,10 +270,10 @@ func (s *server) personalBrief(r *http.Request, t pubText, ws store.Workspace, e
 		v.Fee = b.MemberFee
 	}
 	v.Changed, _ = s.st.GigChanges(ctx, ws.ID, ev.ID, b.CreatedAt, true)
-	if ev.Setlist == 0 {
+	set := s.briefDate(r, ws.ID, ev)
+	if len(set) == 0 {
 		return v, nil
 	}
-	set := s.briefSet(r, ws.ID, ev.Setlist)
 	ids := make([]int64, 0, len(set))
 	for _, x := range set {
 		ids = append(ids, x.Item.Song)
@@ -587,7 +614,7 @@ func (s *server) publicBriefRef(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	song, err := strconv.ParseInt(r.PathValue("song"), 10, 64)
-	if err != nil || !b.Personal() || ev.Setlist == 0 || !slices.Contains(s.briefSetSongs(r, ws.ID, ev.Setlist), song) {
+	if err != nil || !b.Personal() || !slices.Contains(s.briefSetSongs(r, ws.ID, ev), song) {
 		briefGonePage(w, r)
 		return
 	}

@@ -87,7 +87,7 @@ type Practice struct {
 // PracticeDate names one event and its set for Oefenen's date view.
 type PracticeDate struct {
 	Event   int64  `json:"event"`
-	Setlist int64  `json:"setlist"`
+	Setlist int64  `json:"setlist"` // 0: the date's rehearsal programme (M23)
 	Day     string `json:"day"`
 	Kind    string `json:"kind"`
 }
@@ -275,8 +275,9 @@ func (s *Store) Practice(ctx context.Context, m Member, today string, since int6
 	}
 	if err == nil && Full(m.Tier) {
 		var n PracticeDate
-		e := s.DB.QueryRowContext(ctx, `SELECT e.id, e.setlist_id, e.day, e.kind FROM events e JOIN setlists l ON l.id = e.setlist_id AND l.workspace_id = e.workspace_id
-			WHERE e.workspace_id = ? AND e.state = 'bevestigd' AND e.day >= ?
+		// The next confirmed date with songs of its own: its set, else its programme (M23; Setlist 0).
+		e := s.DB.QueryRowContext(ctx, `SELECT e.id, coalesce(e.setlist_id, 0), e.day, e.kind FROM events e
+			WHERE e.workspace_id = ? AND e.state = 'bevestigd' AND e.day >= ? AND `+hasDateSongsSQL("e")+`
 			ORDER BY e.day, e.part = 'avond', coalesce(e.start, ''), e.id LIMIT 1`, m.Workspace.ID, today).Scan(&n.Event, &n.Setlist, &n.Day, &n.Kind)
 		if e == nil {
 			p.Next = &n

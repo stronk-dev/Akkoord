@@ -9,7 +9,9 @@ const name = (s: string) => ({ klaar: 'Klaar', oefenen: 'Instuderen', uitzoeken:
 test('a derived status says the fact it comes from, with a locale date', () => {
   assert.equal(statusLine({ kind: 'gig', day: '2026-10-10' }), 'Vanzelf: gespeeld op za 10 okt');
   assert.equal(statusLine({ kind: 'set', day: '2026-12-30' }), 'Vanzelf: op de set van wo 30 dec');
-  assert.equal(statusLine({ kind: 'none' }), 'Vanzelf: nog op geen set en niet gespeeld');
+  // M23: a date without a set reads its rehearsal programme.
+  assert.equal(statusLine({ kind: 'programma', day: '2026-12-30' }), 'Vanzelf: op het programma van wo 30 dec');
+  assert.equal(statusLine({ kind: 'none' }), 'Vanzelf: nog op geen set of programma en niet gespeeld');
   assert.equal(statusLine(undefined), '');
 });
 
@@ -36,7 +38,7 @@ test('the words exist in every language', () => {
     const cat = JSON.parse(readFileSync(new URL(`../../i18n/${lang}.json`, import.meta.url), 'utf8'));
     try {
       useLanguage(lang, cat);
-      assert.notEqual(whyWords('none'), 'nog op geen set en niet gespeeld', lang);
+      assert.notEqual(whyWords('none'), 'nog op geen set of programma en niet gespeeld', lang);
       assert.ok(!/\{|\}/.test(statusLine({ kind: 'gig', day: '2026-10-10' })), lang);
     } finally { useLanguage('nl', null) }
   }

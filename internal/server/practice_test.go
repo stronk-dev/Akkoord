@@ -441,3 +441,45 @@ func TestPracticeReplay(t *testing.T) {
 		t.Fatal("replayed after deletion")
 	}
 }
+
+// Oefenen's next date (J12) and the date's songs (M23, "Programma telt mee"):
+// a rehearsal without a set whose programme holds songs is a date to practise
+// for; one whose programme holds only topics is not.
+func TestPracticeNextProgramme(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "One")
+	other, _ := st.CreateWorkspace(ctx, "Two")
+	a := joined(t, ts, st, ws, "Anna")
+	x := joined(t, ts, st, other, "X")
+	var s1 struct{ ID int64 }
+	a.do("POST", "/api/songs", map[string]string{"body": "Title: Een\n"}, &s1)
+	day := func(n int) string { return time.Now().AddDate(0, 0, n).Format("2006-01-02") }
+	ev := func(d string) int64 {
+		var e store.Event
+		if code := a.do("POST", "/api/planner/events", map[string]any{"day": d, "part": "avond", "kind": "repetitie"}, &e); code != 201 {
+			t.Fatalf("event = %d", code)
+		}
+		return e.ID
+	}
+	talk, prog := ev(day(1)), ev(day(3))
+	want(t, a.do("PUT", "/api/agenda/"+itoa(talk), map[string]any{"items": []map[string]any{{"id": "a", "topic": "Merch"}}, "rev": 0}, nil), 200)
+	want(t, a.do("PUT", "/api/agenda/"+itoa(prog), map[string]any{"items": []map[string]any{{"id": "a", "topic": "Merch"}, {"id": "b", "song": s1.ID, "section": "Refrein"}}, "rev": 0}, nil), 200)
+	var p struct{ Next *store.PracticeDate }
+	a.do("GET", "/api/practice?today="+day(0), nil, &p)
+	if p.Next == nil || p.Next.Event != prog || p.Next.Setlist != 0 || p.Next.Kind != "repetitie" {
+		t.Fatalf("next = %+v", p.Next)
+	}
+	var l store.DateSongList
+	want(t, a.do("GET", "/api/planner/events/"+itoa(prog)+"/songs", nil, &l), 200)
+	if l.Source != "programma" || len(l.Songs) != 1 || l.Songs[0].Song != s1.ID || l.Songs[0].Section != "Refrein" {
+		t.Fatalf("songs of the date = %+v", l)
+	}
+	want(t, x.do("GET", "/api/planner/events/"+itoa(prog)+"/songs", nil, nil), 404)
+	// The date's parts on Oefenen: the roles of the programme, without a set.
+	var roles []store.SongRoles
+	want(t, a.do("GET", "/api/songroles?event="+itoa(prog), nil, &roles), 200)
+	if len(roles) != 1 || roles[0].Song != s1.ID || roles[0].Set != 0 || roles[0].Event != prog {
+		t.Fatalf("roles of the programme = %+v", roles)
+	}
+}
