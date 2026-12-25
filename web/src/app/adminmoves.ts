@@ -8,9 +8,10 @@ import { locale, t as uiText } from './i18n.ts';
 import { api, esc, toast, arm, copy, type ApiRes } from './core.ts';
 import { icon } from './icons.ts';
 import { reauth } from './security.ts';
+import { blockedText } from './movepane.ts';
 
 interface Req { id: number; band: string; state: string; target: string; at: number; public_redirect: boolean; wipe_now: boolean;
-  asked_name?: string; agreed_name?: string; lids_agreed: number; approved_at?: number; target_key?: string; stop_asked_name?: string; move?: string; error?: string }
+  asked_name?: string; agreed_name?: string; lids_agreed: number; approved_at?: number; target_key?: string; stop_asked_name?: string; move?: string; error?: string; update?: 'here' | 'there'; target_version?: string }
 interface Move { move: string; role: 'source' | 'target'; state: string; peer: string; band: string; code?: string; code_kind?: string;
   files: string[]; waiting: string; request?: Req; accept_until?: number; settle_until?: number; done_at?: number;
   direct?: Direct | null; direct_can?: boolean; inbox?: Inbox[] }
@@ -62,14 +63,24 @@ function files(m: Move): string {
   return m.files.length ? `<div class="row mvFiles">${m.files.map(f => `<button class="sm" data-file="${esc(f)}" data-move="${esc(m.move)}">${icon('download')} ${esc(f)}</button>`).join('')}</div>` : '';
 }
 
+/** A receive that failed: a wrong code, another version, or the server's reason. */
+function receiveFail(j: any): string {
+  const e = String(j?.error ?? '');
+  if (e.includes('code')) return uiText('mva.wrongCode');
+  if (e.includes('schema')) return uiText('mva.schemaSkew');
+  return `${uiText('firstsub.failed')} ${e}`;
+}
+
 function reqCard(q: Req): string {
   const host = hostOf(q.target);
   const who = q.lids_agreed > 1 ? T('mva.twoLids', { a: q.asked_name || '?', b: q.agreed_name || '?' }) : T('mva.oneLid', { a: q.asked_name || '?' });
-  const key = q.target_key ? `<p class="small" id="mvaKey${q.id}">${icon('check')} ${T('mva.keyChecked', { host, key: q.target_key })}</p>`
-    : `<button class="sm" data-key="${q.id}">${icon('key')} ${T('mva.checkKey', { host })}</button>`;
+  // After an update the admin checks again: the check also compares the versions.
+  const key = (q.target_key ? `<p class="small" id="mvaKey${q.id}">${icon('check')} ${T('mva.keyChecked', { host, key: q.target_key })}</p>` : '')
+    + (!q.target_key || q.update ? `<button class="sm" data-key="${q.id}">${icon('key')} ${T('mva.checkKey', { host })}</button>` : '');
   return `<div class="admcard mvaReq" data-req="${q.id}"><h3>${esc(q.band)} <span class="small">${T('mva.to', { host })}</span></h3>
     <p class="small">${T('mva.when', { when: when(q.at) })} · ${who} · ${q.public_redirect ? T('mvp.redirectOn') : T('mvp.redirectOff')} · ${q.wipe_now ? T('mvp.wipeOn') : T('mvp.wipeLater')}</p>
-    ${q.error ? `<p class="small warn">${T('mvp.blockedNow')} ${esc(q.error)}</p>` : ''}
+    ${q.update ? `<p class="small warn" id="mvaUpdate${q.id}">${icon('warn')} ${T(q.update === 'there' ? 'mva.updateThere' : 'mva.updateHere', { host, version: q.target_version || '?' })}</p>` : ''}
+    ${q.error ? `<p class="small warn" id="mvaErr${q.id}">${T('mvp.blockedNow')} ${esc(blockedText(q.error, host))}${q.error.startsWith('blocked: ') || q.error.startsWith('update: ') ? '' : ` <span class="mono">${esc(q.error)}</span>`}</p>` : ''}
     <div class="row">${key}
     ${q.state === 'approved' ? `<span class="small">${T('mva.approvedFor', { when: when(q.at) })}</span>` : `<button class="sm" data-approve="${q.id}">${icon('check')} ${T('mva.approve', { when: when(q.at) })}</button>`}
     <button class="sm pri" data-now="${q.id}">${icon('move')} ${T('mva.now')}</button></div></div>`;
@@ -215,7 +226,7 @@ export async function drawMoves(box: HTMLElement) {
       b.disabled = true;
       const res = await adm('POST', `/api/admin/move-expected/${d.expReceive}/receive`, { code });
       b.disabled = false;
-      if (!res.ok) { toast((res.j as any)?.error?.includes?.('code') ? uiText('mva.wrongCode') : `${uiText('firstsub.failed')} ${(res.j as any)?.error ?? ''}`, 8000, 'shake'); return }
+      if (!res.ok) { toast(receiveFail(res.j), 8000, 'shake'); return }
       toast(uiText('mva.receivedToast'), 7000, 'nod'); await drawMoves(box); return;
     }
     if (d.expDrop) { arm(b, uiText('mvd.dropSure'), async () => { const res = await adm('DELETE', `/api/admin/move-expected/${d.expDrop}`); if (!res.ok) fail(res.j); again() }); return }
@@ -254,9 +265,10 @@ export async function drawMoves(box: HTMLElement) {
   box.querySelector<HTMLButtonElement>('#mvaCheckOld')!.onclick = async () => {
     const offer = await fileText('mvaOffer'), out = box.querySelector<HTMLElement>('#mvaOfferKey')!;
     if (!offer) { out.textContent = uiText('mva.pickOffer'); return }
-    const res = await adm<{ key: string; host: string; match: boolean }>('POST', '/api/admin/moves/key', { offer });
+    const res = await adm<{ key: string; host: string; match: boolean; update?: 'here' | 'there'; peer_version?: string }>('POST', '/api/admin/moves/key', { offer });
     out.innerHTML = !res.ok ? T('mva.keyFailed', { host: (res.j as any)?.host ?? '' })
-      : res.j.match ? `${icon('check')} ${T('mva.oldMatch', { host: res.j.host, key: res.j.key })}` : `${icon('warn')} ${T('mva.oldNoMatch', { host: res.j.host })}`;
+      : (res.j.match ? `${icon('check')} ${T('mva.oldMatch', { host: res.j.host, key: res.j.key })}` : `${icon('warn')} ${T('mva.oldNoMatch', { host: res.j.host })}`)
+        + (res.j.update ? `<br>${icon('warn')} ${T(res.j.update === 'there' ? 'mva.updateThere' : 'mva.updateHere', { host: res.j.host, version: res.j.peer_version || '?' })}` : '');
   };
   box.querySelector<HTMLFormElement>('#mvaReceive')!.onsubmit = async e => {
     e.preventDefault();
@@ -270,7 +282,7 @@ export async function drawMoves(box: HTMLElement) {
     if (!up.ok || !uj?.upload) { go.disabled = false; go.textContent = uiText('mva.receive'); fail(uj); return }
     const res = await adm<{ move: string; seats: Seat[] }>('POST', '/api/admin/moves/receive', { upload: uj.upload, offer, code: text('mvaCode') });
     go.disabled = false; go.textContent = uiText('mva.receive');
-    if (!res.ok) { toast((res.j as any)?.error?.includes?.('code') ? uiText('mva.wrongCode') : `${uiText('firstsub.failed')} ${(res.j as any)?.error ?? ''}`, 8000, 'shake'); return }
+    if (!res.ok) { toast(receiveFail(res.j), 8000, 'shake'); return }
     toast(uiText('mva.receivedToast'), 7000, 'nod');
     await drawMoves(box);
   };

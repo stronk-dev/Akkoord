@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -323,12 +324,96 @@ func (s *server) toSend(mv store.BandMoveRec) []string {
 		return []string{"ontvangstbewijs"}
 	case mv.Role == "target" && mv.Decline != "":
 		return []string{"weigering"}
+	case mv.Role == "target" && mv.State == store.MoveHome && s.pageToTell(context.Background(), mv):
+		return []string{"openbaar"}
 	}
 	return nil
 }
 
 func statementOf(mv store.BandMoveRec, kind string) string {
+	if kind == "openbaar" {
+		return openbaarBody(mv.Move)
+	}
 	return map[string]string{"verhuisbrief": mv.Offer, "vrijgave": mv.Release, "afbreking": mv.Abort, "ontvangstbewijs": mv.Receipt, "weigering": mv.Decline}[kind]
+}
+
+// ---------- the band page is public on the new server ----------
+
+// The followers' last mail on the old server waits until the band page is
+// public here, at most 30 days (the band leader's decision of 25 Dec 2026,
+// "Mail wacht"). When a lid switches the page on, this server says so to
+// the old one with one signed request of that move, to the address its
+// admin entered for it (the move link), and only when there is one; the
+// admin's Versturen sends it again when that attempt failed. Its body is
+// the move id and nothing else. Without a link, or when nobody switches
+// the page on, the old server sends the mails after 30 days anyway.
+
+func openbaarBody(move string) string {
+	return `{"kind":"openbaar","move":"` + move + `"}`
+}
+
+// pageToTell: band page of mv's band is public here and the old server
+// has not taken the word yet (within the wait).
+func (s *server) pageToTell(ctx context.Context, mv store.BandMoveRec) bool {
+	if s.publicOff || !slices.Contains(s.st.MovesToTell(ctx, mv.Workspace), mv.Move) {
+		return false
+	}
+	var on bool
+	s.st.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM band_pages WHERE workspace_id = ? AND public_on = 1 AND public_slug IS NOT NULL)`, mv.Workspace).Scan(&on)
+	return on
+}
+
+// tellPagePublic: after a lid switched band ws's page on, one attempt per
+// move that brought the band here, in the background of that tap.
+func (s *server) tellPagePublic(ctx context.Context, ws int64) {
+	for _, move := range s.st.MovesToTell(ctx, ws) {
+		mv, err := s.st.BandMoveByID(ctx, move)
+		if err != nil || !s.pageToTell(ctx, mv) {
+			continue
+		}
+		l, err := s.st.MoveLinkFor(ctx, move)
+		if err != nil || l.Role != "target" {
+			continue // no address for this move: the old server waits its 30 days
+		}
+		go func() {
+			ctx := context.Background()
+			key, err := (&fed.Keys{DB: s.st.DB}).Current(ctx)
+			if err != nil || s.origin() == "" {
+				return
+			}
+			key.Host = fed.HostOf(s.origin())
+			code, _, err := movePost(ctx, l.PeerOrigin, "/api/fed/move/"+move+"/openbaar", []byte(openbaarBody(move)), key)
+			if err == nil && code == http.StatusOK {
+				s.st.PublicTold(ctx, move)
+				s.st.LogMove(ctx, store.Actor{Name: "Akkoord"}, "band_move_page_told", move, hostOf(l.PeerOrigin))
+				s.adminChanged()
+			}
+		}()
+	}
+}
+
+// fedPublic: the new server says the band page of move is public there.
+func (s *server) fedPublic(w http.ResponseWriter, r *http.Request, host, keyID, move string, body []byte) {
+	ctx := r.Context()
+	l, err := s.st.MoveLinkFor(ctx, move)
+	mv, merr := s.st.BandMoveByID(ctx, move)
+	if err != nil || merr != nil || hostOf(l.PeerOrigin) != host || l.PeerKey != keyID || l.Role != "source" || mv.Role != "source" {
+		writeErr(w, http.StatusNotFound, "not expected")
+		return
+	}
+	var in struct{ Kind, Move string }
+	if json.Unmarshal(body, &in) != nil || in.Kind != "openbaar" || in.Move != move {
+		writeErr(w, http.StatusBadRequest, "not this statement")
+		return
+	}
+	ok, err := s.st.PeerPublic(ctx, move)
+	if err != nil || !ok {
+		writeErr(w, http.StatusNotFound, "not expected")
+		return
+	}
+	s.st.LogMove(ctx, store.Actor{Name: host}, "band_move_page_public", move, "")
+	s.adminChanged() // the next mail round sends the last mails
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
 // adminSendMove: Versturen. One attempt per tap; the page shows how far it got.
@@ -413,6 +498,9 @@ func (s *server) runSend(mv store.BandMoveRec, l store.MoveLink, items []string,
 				fail(sendError(code, err))
 				return
 			}
+		}
+		if kind == "openbaar" {
+			s.st.PublicTold(ctx, mv.Move)
 		}
 		s.setSend(snd, func(x *moveSend) { x.Sent = append(x.Sent, kind) })
 	}
@@ -508,6 +596,8 @@ func (s *server) fedMove(w http.ResponseWriter, r *http.Request) {
 		s.fedOffer(w, r, host, keyID, move, body)
 	case "bundle":
 		s.fedBundle(w, r, host, keyID, move, body)
+	case "openbaar":
+		s.fedPublic(w, r, host, keyID, move, body)
 	case "ontvangstbewijs", "weigering", "vrijgave", "afbreking":
 		l, err := s.st.MoveLinkFor(ctx, move)
 		mv, merr := s.st.BandMoveByID(ctx, move)

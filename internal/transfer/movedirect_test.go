@@ -258,7 +258,7 @@ func TestMoveDirect(t *testing.T) {
 		t.Fatalf("released: %v", rel)
 	}
 	// A later, different ontvangstbewijs is not taken.
-	if c, _ := old.signed(t, newKey, "/api/fed/move/"+move+"/ontvangstbewijs", []byte(`{"statement":"e30=","sig":"","key":""}`)); c != 401 && c != 409 {
+	if c, _ := old.signed(t, newKey, "/api/fed/move/"+move+"/ontvangstbewijs", []byte(`{"statement":"e30=","sig":"","key":""}`)); c != 401 && c != 404 && c != 409 {
 		t.Fatalf("another statement after the release: %d", c)
 	}
 
@@ -278,6 +278,35 @@ func TestMoveDirect(t *testing.T) {
 	}
 	if nm := nieuw.adminMove(t, mira, move); len(nm["inbox"].([]any)) != 0 {
 		t.Fatalf("an applied statement leaves the inbox: %v", nm["inbox"])
+	}
+
+	// The band leader's decision of 25 Dec 2026 ("Mail wacht"): the old
+	// server's followers get their last mail once the band page is public
+	// here. Before, the lids are told; a lid switching the page on makes
+	// one signed request to the old server, which then sends the mails.
+	if v := nieuw.must(t, 200, "GET", band(newSlug, "/band/verhuizen"), rubenNew, nil); v["page_wait"] != true {
+		t.Fatalf("the lids are told the followers wait for the page: %v", v)
+	}
+	peerPublic := func() (at int64) {
+		old.st.DB.QueryRow(`SELECT coalesce(peer_public_at, 0) FROM band_moves WHERE move = ?`, move).Scan(&at)
+		return at
+	}
+	if peerPublic() != 0 {
+		t.Fatal("the old server heard the page is public before it was")
+	}
+	nieuw.must(t, 200, "PUT", band(newSlug, "/band/page"), rubenNew, map[string]any{"public": map[string]any{"on": true}})
+	for i := 0; i < 100 && peerPublic() == 0; i++ {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if peerPublic() == 0 {
+		t.Fatal("switching the page on did not reach the old server")
+	}
+	if v := nieuw.must(t, 200, "GET", band(newSlug, "/band/verhuizen"), rubenNew, nil); v["page_wait"] == true {
+		t.Fatalf("the hint stays after the old server took the word: %v", v)
+	}
+	// The word is the move id and nothing else, and only from the pinned key.
+	if c, _ := old.signed(t, oldKey, "/api/fed/move/"+move+"/openbaar", []byte(`{"kind":"openbaar","move":"`+move+`"}`)); c != 401 && c != 404 {
+		t.Fatalf("the word from another key: %d", c)
 	}
 
 	// Never a key, code or credential in a response or the audit log.

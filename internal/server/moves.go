@@ -26,10 +26,14 @@ import (
 //     band went and, for a song, the bundle ids of the song and of the base
 //     revision they sent, so a pending edit can be taken along (§6.2);
 //     anyone else gets the ordinary 404;
-//   - the band's old secret links (secret listens included) answer a calm
-//     page that grants nothing and names the band page's resolver on the
-//     new server only when the band chose public redirects (never on a
-//     lesbrief); the resolver says whether the page is public there;
+//   - the band's old secret links (secret listens, consent links, date
+//     rounds and votes of the group chat included) answer a calm page that
+//     grants nothing, also after the wipe, from the token hashes kept at
+//     the release (store/movedlinks.go): an outside link for 90 days, naming
+//     the band page's resolver on the new server only when the band chose
+//     public redirects (never on a lesbrief); a members' link for 12
+//     months, naming the new server; the resolver says whether the page is
+//     public there;
 //   - public paths redirect to the new server's resolver while public_until
 //     holds and that redirect was chosen, keeping their kind where the new
 //     server has an equivalent (the page, its feed, its calendar, its press
@@ -116,6 +120,12 @@ func (s *server) movedGate(next http.Handler) http.Handler {
 			kind, token = store.LinkWatch, seg[2]
 		case len(seg) >= 2 && seg[0] == "geheim":
 			kind, token = store.LinkSecret, seg[1]
+		case len(seg) >= 2 && seg[0] == "toestemming":
+			kind, token = store.LinkConsent, seg[1]
+		case len(seg) >= 2 && seg[0] == "prik":
+			kind, token = store.LinkRound, seg[1]
+		case len(seg) >= 2 && seg[0] == "stemmen":
+			kind, token = store.LinkVote, seg[1]
 		case len(seg) >= 2 && seg[0] == "p" && seg[1] != "":
 			if mv, ok := s.st.MovedPublic(r.Context(), seg[1]); ok {
 				s.movedPublicPath(w, r, mv, seg[2:])
@@ -133,8 +143,9 @@ func (s *server) movedGate(next http.Handler) http.Handler {
 }
 
 // movedLink answers an old secret link of a band that moved: it grants
-// nothing and says what happened. The target is named only when it is
-// public, and never on a lesbrief (a pupil may be a minor).
+// nothing and says what happened. An outside link names the band page on
+// the new server only when the band chose public redirects, and never on a
+// lesbrief (a pupil may be a minor); a members' link names the new server.
 func (s *server) movedLink(w http.ResponseWriter, r *http.Request, kind string, mv store.MovedTo) {
 	t := textFor(requestLang(r))
 	h := w.Header()
@@ -149,24 +160,40 @@ func (s *server) movedLink(w http.ResponseWriter, r *http.Request, kind string, 
 		line = t.T("pub.mv.lessonLine")
 		mv.Target, mv.Resolver = "", ""
 	}
-	public := ""
-	if mv.Target != "" {
-		public = mv.Target + mv.Resolver + "/page/0"
+	link, label := "", t.T("pub.mv.publicPage")
+	switch {
+	case mv.Members && mv.Target != "":
+		host := hostOf(mv.Target)
+		line, link, label = t.T("pub.mv.memberLine", "band", bandOr(t, mv.Band), "host", host), mv.Target+"/", t.T("pub.mv.toServer", "host", host)
+	case mv.Target != "":
+		link = mv.Target + mv.Resolver + "/page/0"
 	}
 	if kind == store.LinkCalendar {
-		// Subscribed calendars get one valid item today, without band events or the target.
-		movedCalendar(w, mv.Move, t.T("pub.mv.calendar"), "")
+		// A subscribed calendar gets one valid item today, without band events.
+		summary := t.T("pub.mv.calendar")
+		if mv.Members && mv.Target != "" {
+			summary = t.T("pub.mv.calendarTo", "host", hostOf(mv.Target))
+		}
+		movedCalendar(w, mv.Move, summary, link)
 		return
 	}
 	if strings.HasPrefix(r.URL.Path, "/api/") {
-		writeJSON(w, http.StatusGone, map[string]any{"error": "this link no longer works: the band moved", "moved": map[string]string{"public": public}, "message": line})
+		writeJSON(w, http.StatusGone, map[string]any{"error": "this link no longer works: the band moved", "moved": map[string]string{"public": link}, "message": line})
 		return
 	}
 	langHeaders(w, r, t.Lang)
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 	w.WriteHeader(http.StatusGone)
-	io.WriteString(w, movedHTML(t, t.T("pub.mv.linkHead"), line, public, t.T("pub.mv.publicPage")))
+	io.WriteString(w, movedHTML(t, t.T("pub.mv.linkHead"), line, link, label))
+}
+
+// bandOr: the band's name, or "De band" when the move kept none.
+func bandOr(t pubText, band string) string {
+	if band == "" {
+		return t.T("pub.mv.theBand")
+	}
+	return band
 }
 
 // movedHTML is the calm page: a heading, a line and, when public, a link.

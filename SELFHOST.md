@@ -355,6 +355,27 @@ Stop in steps, so every band can take its work along. In Beheer → Inrichten �
 
 Until the last day has passed you can cancel (*Afblazen*, `akkoord admin shutdown -cancel`); every band is as it was before, and whoever got a notice hears that the server stays. After it, only `akkoord admin shutdown -cancel -force` reopens the server.
 
+## Een band verhuizen
+
+A band can leave this server for another Akkoord server, or arrive from one (DESIGN §9f). The band asks; both admins act. Everything happens in Beheer → Bands (`/beheer?tab=bands`), on the cards under *Verhuizen en ontvangen*; `akkoord move-band` does the same steps by hand-carried files.
+
+**Before the moment (old server).**
+
+1. A lid asks in Band → Instellingen → Verhuizen (`/band/instellingen#verhuizen`), with the new server's address and a moment; a second lid agrees (when the band has one). The request appears on your card.
+2. Tap *Sleutel van {host} controleren*. This is the one GET to the other server's `/.well-known/akkoord`. It pins that server's key and compares the versions: a band moves only between servers on the same database schema. When the card says *werk eerst {host} bij* (or this server), update the older server first and check the key again. Until then the band is not made read-only, so it never gets stuck half-way.
+3. *Goedkeuren voor {moment}*, or *Nu verhuizen*.
+
+**At the moment.** The band turns read-only here and is packed into `bundle.zip` with a `verhuisbrief.json`. Originals whose only copy is on the recordings machine, in the S3 bucket or, for a video, at Frameworks are read the way the backup reads them and checked against their recorded checksum. That machine or bucket must answer at that moment; an original nobody can read counts as missing. When something blocks the start (an upload still running, a member still leaving, an original out of reach, the other version), Akkoord tries again every minute. The two lids get a line in the lids' channel, once per reason, and the admins get a notice in the bell.
+
+**Handing it over.** Send the two files to the new admin, or link the move both ways and tap *Versturen naar {host}*: each admin types the other server's address on the move's card, and every step then goes on a tap as a signed request. On the new server, *Een band ontvangen* takes the bundle, the verhuisbrief and the verhuiscode a lid reads out. Check the old server's key there too. Give the first lid a link for their seat; the lids hand out the other seats themselves. When a lid says *Klopt, hier verder*, the ontvangstbewijs goes back with its ontvangstcode. You load it on the old server, and the vrijgave that follows makes the band live on the new server. Until then, *Verhuizing afbreken* (old server) or *Weigeren* (new server, before the receipt) returns the band to where it was.
+
+**After the move.**
+
+- The band's public paths point to the new server for 90 days when the lids ticked that. Signed-in former members are told where the band went for 12 months.
+- Old secret links stop at the move and explain where the band went, also after the band's rows are deleted here. Links handed to people outside the band (share links, briefs, stage plots, lesbrieven, kijklinks, invites, consent links) do so for 90 days and name the new band page only with the lids' tick. The members' own links (calendar feeds, the group chat's date and vote links) do so for 12 months and name the new server. Only the token hashes are kept for this.
+- Followers by e-mail get one last mail with the band's new page, once a lid has made the page public on the new server, or after 30 days if nobody does. Then their addresses are deleted here; they never travel. The new server tells the old one that the page is public with one signed request, when the move is linked both ways; without that link the mail waits the full 30 days. The move pane on the new server tells the lids that the followers are waiting.
+- The old server deletes the band's rows 30 days after the release, or at once when the lids ticked that.
+
 ## Upgrades and migrations
 
 On one box with Docker Compose, update from Beheer with the [update helper](#updating-from-beheer-on-one-box). For operator-managed installations see [verified upgrades](deploy/UPDATES.md) ([Uitgebreid](#verified-upgrades)). The operator stages a pinned release and configures local checks. A designated administrator can then approve it in Beheer after signing in again. Automatic approval requires an explicit maintenance window. Keep this process on hold during performances. Use the same management command for retries. The direct upgrade steps below are for installations outside that process.
@@ -451,6 +472,8 @@ Akkoord sends mail only through one relay you choose; it never looks up or deliv
 1. **Set the relay.** In Beheer → Inrichten → E-mail (`/beheer?tab=inrichten&view=email`): host, port, user, password and the sender address. Or on the server, which keeps the password out of the database and its backups: `AKKOORD_SMTP=smtps://user@mail.example:465?from=akkoord@example.org&name=Akkoord` (or `smtp+starttls://…:587`; plain `smtp://localhost:25` only for a relay on the same machine) and the password in a file named by `AKKOORD_SMTP_PASSWORD_FILE`. A private relay with its own CA: `AKKOORD_SMTP_CA=/path/ca.pem`. TLS is required and the certificate is checked.
 2. **Test.** *Testmail sturen* sends one mail to your own confirmed address. *Domein controleren* looks up the sender domain's SPF and DMARC records, and DKIM for a selector you type, only when you tap it.
 3. **Choose the uses.** Notices by mail, the Monday overview and recovery by mail are separate switches; each person still opts in under Ik → Instellingen → Meldingen (`/ik/instellingen#meldingen`).
+Mail that strangers can trigger from a public page has its own hourly budget, apart from the hourly cap the bands' notices share: follow confirmations whose browser passed the built-in proof of work (60 an hour), and those sent without JavaScript together with report receipts (20 an hour). Security notices and recovery links never wait for the cap.
+
 4. **Switch it off.** `akkoord admin set mail off`, or the switch in the same screen. Addresses, tokens and the password never appear in logs.
 
 ## Song lookup keys, Spotify and the catalogue
@@ -611,7 +634,7 @@ The load test in `test/load` measures what one server holds (`make load-remote` 
 
 ## Anubis (optional)
 
-The *Band aanvragen* form already carries its own proof of work, so [Anubis](https://github.com/TecharoHQ/anubis) isn't needed. If you put it in front anyway, let these paths through unchallenged, or the app, calendars and links break: `/api/*`, `/assets/*`, `/brand/*`, `/cal/*`, `/uitagenda.ics` and `/uitagenda.rss` (calendar apps and feed readers run no JavaScript), share links `/s/*`, invites `/i/*`, device codes `/d/*`, pairing `/koppel/*`, `/sw.js`, `/manifest.webmanifest`, `/favicon.ico`, `/healthz`, `/.well-known/*`, and a separate media origin if you use one. An example policy is in [DESIGN §6.4](docs/DESIGN.md#64-admin-tooling-no-open-sign-up-band-aanvragen-dec-2026).
+The *Band aanvragen* form and the public *Volg per e-mail* form already carry their own proof of work, so [Anubis](https://github.com/TecharoHQ/anubis) isn't needed. You can still put Anubis itself in front of your reverse proxy. If you put it in front anyway, let these paths through unchallenged, or the app, calendars and links break: `/api/*`, `/assets/*`, `/brand/*`, `/cal/*`, `/uitagenda.ics` and `/uitagenda.rss` (calendar apps and feed readers run no JavaScript), share links `/s/*`, invites `/i/*`, device codes `/d/*`, pairing `/koppel/*`, `/sw.js`, `/manifest.webmanifest`, `/favicon.ico`, `/healthz`, `/.well-known/*`, and a separate media origin if you use one. An example policy is in [DESIGN §6.4](docs/DESIGN.md#64-admin-tooling-no-open-sign-up-band-aanvragen-dec-2026).
 
 ## Verified upgrades
 

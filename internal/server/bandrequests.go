@@ -78,10 +78,38 @@ func (s *server) sign(payload string) string {
 
 // challenge: v1.<unix>.<bits>.<random>.<mac>
 func (s *server) challenge(n int) string {
+	return s.challengeFor(n, "")
+}
+
+// challengeFor: a challenge whose mac also covers bind (one submission).
+func (s *server) challengeFor(n int, bind string) string {
 	b := make([]byte, 12)
 	rand.Read(b)
 	p := fmt.Sprintf("v1.%d.%d.%s", s.now().Unix(), n, hex.EncodeToString(b))
-	return p + "." + s.sign(p)
+	m := p
+	if bind != "" {
+		m += "|" + bind
+	}
+	return p + "." + s.sign(m)
+}
+
+// once marks a challenge used; false when it already was.
+func (g *requestGuard) once(ch string, now int64) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.used == nil {
+		g.used, g.by = map[string]int64{}, map[netip.Addr][]int64{}
+	}
+	for k, until := range g.used {
+		if until < now {
+			delete(g.used, k)
+		}
+	}
+	if _, dup := g.used[ch]; dup {
+		return false
+	}
+	g.used[ch] = now + int64(powMaxAge.Seconds())
+	return true
 }
 
 // LeadingZeroBits counts the zero bits at the start of h.
@@ -100,30 +128,53 @@ var errTooFast = errors.New("too fast")
 
 // checkWork verifies a solved challenge (not yet marked used).
 func (s *server) checkWork(ch, nonce string) error {
-	parts := strings.Split(ch, ".")
-	if len(parts) != 5 || parts[0] != "v1" || len(nonce) == 0 || len(nonce) > 20 {
+	return s.checkWorkFor(ch, nonce, "", powMinAge)
+}
+
+// checkWorkFor: checkWork for a challenge bound to one submission (bind,
+// signed with it; "" for none) with its own minimum age.
+func (s *server) checkWorkFor(ch, nonce, bind string, minAge time.Duration) error {
+	if len(nonce) == 0 || len(nonce) > 20 {
 		return errors.New("bad challenge")
 	}
-	if !hmac.Equal([]byte(s.sign(strings.Join(parts[:4], "."))), []byte(parts[4])) {
-		return errors.New("bad challenge")
-	}
-	at, err1 := strconv.ParseInt(parts[1], 10, 64)
-	n, err2 := strconv.Atoi(parts[2])
-	if err1 != nil || err2 != nil || n < 8 {
-		return errors.New("bad challenge")
-	}
-	age := s.now().Sub(time.Unix(at, 0))
-	if age < powMinAge {
-		return errTooFast
-	}
-	if age > powMaxAge {
-		return errors.New("challenge expired")
+	n, err := s.checkChallenge(ch, bind, minAge)
+	if err != nil {
+		return err
 	}
 	h := sha256.Sum256([]byte(ch + ":" + nonce))
 	if LeadingZeroBits(h[:]) < n {
 		return errors.New("work not done")
 	}
 	return nil
+}
+
+// checkChallenge: a challenge this server issued (for bind), old enough and
+// not expired; the bits it asks for. The work itself is not checked.
+func (s *server) checkChallenge(ch, bind string, minAge time.Duration) (int, error) {
+	parts := strings.Split(ch, ".")
+	if len(parts) != 5 || parts[0] != "v1" {
+		return 0, errors.New("bad challenge")
+	}
+	payload := strings.Join(parts[:4], ".")
+	if bind != "" {
+		payload += "|" + bind
+	}
+	if !hmac.Equal([]byte(s.sign(payload)), []byte(parts[4])) {
+		return 0, errors.New("bad challenge")
+	}
+	at, err1 := strconv.ParseInt(parts[1], 10, 64)
+	n, err2 := strconv.Atoi(parts[2])
+	if err1 != nil || err2 != nil || n < 8 {
+		return 0, errors.New("bad challenge")
+	}
+	age := s.now().Sub(time.Unix(at, 0))
+	if age < minAge {
+		return 0, errTooFast
+	}
+	if age > powMaxAge {
+		return 0, errors.New("challenge expired")
+	}
+	return n, nil
 }
 
 func (s *server) requestForm(w http.ResponseWriter, r *http.Request) {

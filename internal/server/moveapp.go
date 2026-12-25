@@ -14,12 +14,15 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/stronk-dev/akkoord/internal/db"
 	"github.com/stronk-dev/akkoord/internal/fed"
 	"github.com/stronk-dev/akkoord/internal/store"
+	"github.com/stronk-dev/akkoord/internal/version"
 )
 
 // Verhuizen in the app (V15, product/V09/design.md §10, DESIGN §9f "Moving
@@ -95,7 +98,9 @@ func WithMoves(mk func(*sql.DB, string) MoveRunner, dir string) Option {
 }
 
 // moveFetch: the key check's HTTP client (tests swap it).
-var moveFetch = func(ctx context.Context, origin string) (fed.Document, error) { return fed.FetchDocument(ctx, origin, nil) }
+var moveFetch = func(ctx context.Context, origin string) (fed.Document, error) {
+	return fed.FetchDocument(ctx, origin, nil)
+}
 
 func (s *server) initMoves() {
 	if s.moveMk == nil {
@@ -106,6 +111,10 @@ func (s *server) initMoves() {
 		origin = s.rp.Origin
 	}
 	s.moveRun = s.moveMk(s.st.DB, origin)
+	// Originals kept elsewhere travel too, read the way the backup reads them.
+	if o, ok := s.moveRun.(interface{ UseOriginals(OriginalSource) }); ok {
+		o.UseOriginals(s)
+	}
 }
 
 func (s *server) origin() string {
@@ -192,6 +201,12 @@ func (s *server) getBandMove(w http.ResponseWriter, r *http.Request) {
 		out["move"] = s.moveView(mv, lid)
 		if mv.Role == "target" && mv.State == store.MoveHome {
 			out["intents"] = s.st.ShareIntentCount(ctx, m.Workspace.ID)
+			// The old server's followers get their last mail once the band
+			// page is public here (at most 30 days): the lids are told,
+			// until the page is on.
+			if slices.Contains(s.st.MovesToTell(ctx, m.Workspace.ID), mv.Move) && !s.pageToTell(ctx, mv) {
+				out["page_wait"] = true
+			}
 		}
 	}
 	// What travels and what stays: only while the lids decide (a read snapshot).
@@ -777,8 +792,28 @@ func (s *server) adminMoveKey(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
+	update := moveSkew(d)
+	if err := s.st.SetMoveSkew(r.Context(), id, update, clip(d.Version, 40)); err != nil {
+		serverErr(w, err)
+		return
+	}
 	s.st.LogMove(r.Context(), s.actor(r), "band_move_key_checked", hostOf(q.Target), k.ID)
-	writeJSON(w, http.StatusOK, map[string]any{"key": k.ID, "host": hostOf(q.Target)})
+	writeJSON(w, http.StatusOK, map[string]any{"key": k.ID, "host": hostOf(q.Target), "update": update, "peer_version": d.Version, "version": version.Version})
+}
+
+// moveSkew compares the other server's schema with this one's at the key
+// check (OPR-7): a band bundle is read only by a server on the same schema,
+// so the older server must be updated first. "there": the other server,
+// "here": this one, "": the same. A server from before the schema field is
+// older.
+func moveSkew(d fed.Document) string {
+	switch {
+	case d.Schema < db.Latest():
+		return "there"
+	case d.Schema > db.Latest():
+		return "here"
+	}
+	return ""
 }
 
 // adminOfferKey: the same check on the new server, against the key the
@@ -810,7 +845,8 @@ func (s *server) adminOfferKey(w http.ResponseWriter, r *http.Request) {
 	}
 	_, kerr := d.Key(o.SourceKey, time.Now())
 	s.st.LogMove(r.Context(), s.actor(r), "band_move_key_checked", hostOf(src), o.SourceKey)
-	writeJSON(w, http.StatusOK, map[string]any{"key": o.SourceKey, "host": hostOf(src), "match": kerr == nil})
+	writeJSON(w, http.StatusOK, map[string]any{"key": o.SourceKey, "host": hostOf(src), "match": kerr == nil,
+		"update": moveSkew(d), "peer_version": d.Version, "version": version.Version})
 }
 
 // adminMoveStatement takes a statement file an admin loads (the other
@@ -1139,13 +1175,19 @@ func (s *server) packDue(ctx context.Context) {
 	for _, q := range due {
 		mv, open := s.st.OpenBandMove(ctx, q.Workspace)
 		if open != nil {
+			// The key check found another schema: the bundle would be
+			// refused after the fence. Update first, then check the key again.
+			if q.Update != "" {
+				s.moveBlocked(ctx, q, "update: "+q.Update)
+				continue
+			}
 			p, err := s.moveRun.Preview(ctx, q.Workspace)
 			if err != nil {
-				s.st.MoveRequestFailed(ctx, q.ID, err.Error())
+				s.moveBlocked(ctx, q, err.Error())
 				continue
 			}
 			if blocked := blockedList(p.Blocked); blocked != "" {
-				s.st.MoveRequestFailed(ctx, q.ID, "blocked: "+blocked)
+				s.moveBlocked(ctx, q, "blocked: "+blocked)
 				continue
 			}
 			// Before the fence: once fenced, the band takes no line.
@@ -1153,7 +1195,7 @@ func (s *server) packDue(ctx context.Context) {
 				s.bandLine(ctx, m, textFor("nl").T("pub.mv.line.fenced", "band", q.Band, "host", hostOf(q.Target)))
 			}
 		} else if mv.Role != "source" || mv.State != store.MoveFenced {
-			s.st.MoveRequestFailed(ctx, q.ID, "the band is already in another move")
+			s.moveBlocked(ctx, q, "the band is already in another move")
 			continue
 		}
 		dir := filepath.Join(s.moveDir, "req-"+strconv.FormatInt(q.ID, 10))
@@ -1164,7 +1206,7 @@ func (s *server) packDue(ctx context.Context) {
 		step, err := s.moveRun.Offer(ctx, q.Workspace, q.Target, q.TargetKey, q.PublicRedirect, q.LidsAgreed, dir)
 		if err != nil {
 			slog.Warn("band move: packing failed", "request", q.ID, "err", err)
-			s.st.MoveRequestFailed(ctx, q.ID, err.Error())
+			s.moveBlocked(ctx, q, err.Error())
 			continue
 		}
 		if err := s.st.MoveRequestFenced(ctx, q.ID, step.Move); err != nil {
@@ -1177,6 +1219,69 @@ func (s *server) packDue(ctx context.Context) {
 	if len(due) > 0 {
 		s.adminChanged()
 	}
+}
+
+// moveBlocked keeps why the request could not start at its moment, and
+// tells the lids who asked and agreed once per reason (a line in the lids'
+// channel, where the request was announced); the admins get a notice in
+// their bell while any request is blocked (opsnotices.go). The next minute
+// tries again.
+func (s *server) moveBlocked(ctx context.Context, q store.MoveRequest, why string) {
+	s.st.MoveRequestFailed(ctx, q.ID, why)
+	if why == q.ErrorTold {
+		return
+	}
+	s.st.MoveErrorTold(ctx, q.ID, why)
+	s.opsKick()
+	m, err := s.st.MemberByID(ctx, q.Workspace, q.AskedBy)
+	if err != nil {
+		if m, err = s.st.MemberByID(ctx, q.Workspace, q.AgreedBy); err != nil {
+			return
+		}
+	}
+	t := textFor("nl")
+	line := t.T("pub.mv.line.blocked", "band", q.Band, "host", hostOf(q.Target), "why", t.blockedWhy(why, hostOf(q.Target)))
+	if q.AgreedBy != 0 && q.AgreedBy != m.ID {
+		line += " " + t.T("pub.mv.line.blockedBoth", "a", q.AskedName, "b", q.AgreedName)
+	}
+	s.lidsLine(ctx, m, line)
+}
+
+// blockedWhy words a blocked request's reason for the lids.
+func (t pubText) blockedWhy(why, host string) string {
+	switch {
+	case why == "update: there":
+		return t.T("pub.mv.why.updateThere", "host", host)
+	case why == "update: here":
+		return t.T("pub.mv.why.updateHere")
+	case strings.HasPrefix(why, "blocked: "):
+		var parts []string
+		for _, kv := range strings.Split(strings.TrimPrefix(why, "blocked: "), ", ") {
+			k, n, _ := strings.Cut(kv, " ")
+			if key := blockedWhyKeys[k]; key != "" {
+				parts = append(parts, t.T(key, "n", n))
+			}
+		}
+		return strings.Join(parts, "; ")
+	}
+	return t.T("pub.mv.why.other")
+}
+
+var blockedWhyKeys = map[string]string{"missing": "pub.mv.why.missing", "unsupported": "pub.mv.why.unsupported", "departures": "pub.mv.why.departures",
+	"reclaims": "pub.mv.why.reclaims", "closures": "pub.mv.why.closures", "tier_changes": "pub.mv.why.tier_changes", "uploads": "pub.mv.why.uploads", "jobs": "pub.mv.why.jobs"}
+
+// lidsLine posts text in band m's lids' channel (else the band channel) as
+// m, outside a request.
+func (s *server) lidsLine(ctx context.Context, m store.Member, text string) {
+	if t, err := s.st.TierOf(ctx, m.ID); err == nil {
+		m.Tier = t
+	}
+	r := (&http.Request{Header: http.Header{}, URL: &url.URL{Path: "/"}}).WithContext(context.WithValue(ctx, ctxKey{}, m))
+	conv := s.firstChannel(ctx, m.Workspace.ID, "internal")
+	if conv == 0 {
+		conv = s.firstChannel(ctx, m.Workspace.ID, "band")
+	}
+	s.sayAs(r, m, conv, text, true)
 }
 
 func blockedList(b map[string]int64) string {

@@ -151,6 +151,10 @@ func (s *server) postFollow(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, back+"?volgen=ongeldig#volgen", http.StatusSeeOther)
 		return
 	}
+	kind := s.followProof(w, r, ws, address, back) // the gate (followgate.go)
+	if kind == "" {
+		return
+	}
 	l := visitorLanguage(r)
 	tok, send, err := s.st.BeginMailFollow(ctx, ws, address, noticeCodes[l])
 	if err != nil {
@@ -158,14 +162,16 @@ func (s *server) postFollow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if send {
-		s.mail.followConfirmMail(ws, address, tok, l)
+		s.mail.followConfirmMail(ws, address, tok, l, kind)
 	}
 	http.Redirect(w, r, done, http.StatusSeeOther)
 }
 
 // followConfirmMail: the confirm link, in the background. Nothing else is
 // ever sent to an address before its owner taps it.
-func (m *mailer) followConfirmMail(ws int64, address, tok string, l noticeLanguage) {
+// kind is follow_confirm (the gate's work was done) or follow_slow (no
+// script), each with its own budget (deliver).
+func (m *mailer) followConfirmMail(ws int64, address, tok string, l noticeLanguage, kind string) {
 	m.wg.Add(1)
 	go func() {
 		defer m.wg.Done()
@@ -187,7 +193,7 @@ func (m *mailer) followConfirmMail(ws int64, address, tok string, l noticeLangua
 		p.Action = &mail.Link{Label: l.line("follow.confirmButton"), URL: link}
 		p.Reason = l.line("follow.confirmReason")
 		body := strings.Join(paras, "\n\n") + "\n\n" + p.Action.Label + ": " + link + "\n\n" + note + "\n"
-		m.deliver(ctx, st, 0, "follow_confirm", address, mail.Message{Subject: subject, Body: body, Page: p})
+		m.deliver(ctx, st, 0, kind, address, mail.Message{Subject: subject, Body: body, Page: p})
 	}()
 }
 
