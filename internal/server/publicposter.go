@@ -126,6 +126,7 @@ audio{display:block;width:100%;min-width:0;height:44px}
 .fanact{margin:14px 0 0}.fanbtn{background:var(--ink);color:var(--cream);border-color:var(--ink)}
 .foot{justify-content:space-between;padding-block:12px 34px;font-size:14px;gap:10px 20px}
 .foot a{display:inline-flex;align-items:center;min-height:44px}@media(max-width:700px){.foot a{justify-content:center;min-width:44px}}
+@media (pointer:coarse){.foot a{min-width:44px}} /* COH-12: the same targets for a finger at any width */
 .brand{font-weight:750;display:flex;align-items:center;gap:8px;margin-right:auto}
 .brand img{width:34px;height:34px}
 .nightlist{display:grid;gap:18px;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));margin-top:16px}
@@ -146,6 +147,7 @@ audio{display:block;width:100%;min-width:0;height:44px}
  .foot{font-size:13px;column-gap:12px}
  .rel a{display:inline-flex;align-items:center;min-height:44px}
 }
+@media (pointer:coarse){.rel a{display:inline-flex;align-items:center;min-height:44px}} /* COH-12: the same targets for a finger at any width */
 `+langCSS+`</style></head>
 <body>
 <header class="poster"><div class="wrap hero">

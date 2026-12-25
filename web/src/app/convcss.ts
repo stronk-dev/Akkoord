@@ -370,6 +370,7 @@ button.cvctitle{color:inherit;font-size:15px}
   .cvtools .cvtb{min-width:30px;padding:0 4px}
   .cvcard{max-width:100%}
 }
+@media (pointer:coarse){.tkmain>header .tkadd{min-width:44px;min-height:44px}} /* COH-12: the same targets for a finger at any width */
 `;
 
 export function convCss() {

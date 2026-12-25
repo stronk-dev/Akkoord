@@ -599,6 +599,7 @@ const CSS = `
   .pft{white-space:normal;overflow-wrap:anywhere}
   .pfitems .pfadopt{min-height:44px}.pfadoptw{margin-top:-6px}
 }
+@media (pointer:coarse){.pfitems .pfadopt{min-height:44px}} /* COH-12: the same targets for a finger at any width */
 .pfcount{margin:0}.pfocc ul{margin:6px 0;padding-left:18px}.pfocc li{margin:2px 0}
 .litems>li.lhint{background:none;border:0;padding:0 8px 0 44px;font-size:12px;color:var(--mut);gap:10px}
 .litems>li.lhint .ic{width:14px;height:14px;color:var(--acc)}

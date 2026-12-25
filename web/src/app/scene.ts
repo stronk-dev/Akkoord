@@ -147,6 +147,7 @@ const CSS = `
   #scFilt[aria-pressed=true]{background:var(--ink);color:var(--bg)}
   #scLinks,#scRegionL,#scAgenda #scViews .rmtools{display:none}
 }
+@media (pointer:coarse){#scAgenda .scph,.tkmain>header .scph{min-width:44px;min-height:44px}} /* COH-12: the same targets for a finger at any width */
 @media(max-width:560px){.sclist li{grid-template-columns:1fr}.sctacts{flex-direction:row;justify-content:flex-end;padding:0 12px 10px}}
 .scpill{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:0 8px;font-size:12px;white-space:nowrap}
 .scpill.going{background:var(--ok-fill);border-color:var(--ok-fill);color:#fff}

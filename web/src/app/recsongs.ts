@@ -260,6 +260,7 @@ export const RECSONGS_CSS = `
   .rs-wrow .rs-la{grid-column:2/-1;justify-content:flex-start}
   .rs-wrow .rs-la .btn{min-height:44px}
 }
+@media (pointer:coarse){.rs-wrow .rs-la .btn{min-height:44px}} /* COH-12: the same targets for a finger at any width */
 .rs-wst{display:inline-block;font-size:11px;font-weight:600;border:1px solid var(--line);border-radius:20px;padding:0 7px;color:var(--mut);vertical-align:1px}
 .rs-wst.todo{border-color:var(--warn);color:var(--warn)}
 .rs-wmore>summary{cursor:pointer;padding:8px 0 2px;color:var(--sup)}

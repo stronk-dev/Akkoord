@@ -1371,6 +1371,7 @@ const CSS = `
  .prbtns button{min-width:42px}
  .prbtns{flex-wrap:wrap}
 }
+@media (pointer:coarse){#prBar select,.prSession button,.prSession select,.pradd select,.pradd button,.pradd input,.prbtns button{min-height:44px!important}} /* COH-12: the same targets for a finger at any width */
 
 #vPrac{overflow:auto;width:100%}
 .prwrap{padding:14px 18px 40px;max-width:920px;width:100%;margin-inline:auto;display:grid;gap:14px;align-content:start}
@@ -1434,6 +1435,7 @@ button.prRing{cursor:pointer}button.prRing:hover .prGigT>b{text-decoration:under
  .prGig{grid-template-columns:minmax(0,1fr)}.prSession.inline{justify-content:stretch}.prSession.inline select,.prSession.inline button{flex:1 1 45%}
  #prWissel:has(>.prProgress) .prbig .prnow{width:min(185px,36vw)}
 }
+@media (pointer:coarse){.prbtns button,.prtick,.prExtra button{min-width:44px;min-height:44px}} /* COH-12: the same targets for a finger at any width */
 #prLijst,.prq,.prq li{min-width:0}.prwrap{box-sizing:border-box}.prbtns .armed,.prlog .armed{color:var(--accent-text);border-color:var(--acc)}
 .prnote:empty{display:none}.prnote-in{flex:1;min-width:0}
 .prcue{font-size:12px;color:var(--accent-text);display:inline-flex;align-items:center;gap:3px}.prcue .ic{width:13px;height:13px}
