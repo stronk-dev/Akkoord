@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-25-voorstel-wordt-prikken",
+    "date": "2026-12-25",
+    "title": "Een datum voorstellen is prikken",
+    "items": [
+      "Weet je een datum nog niet zeker, kies dan bij Plannen voor Prikken. Dat maakt Datum prikken met die ene datum en opent meteen de groepslink; wie al antwoordde, staat er al in.",
+      "Een oud voorstel heeft de knop Datum prikken; de antwoorden blijven staan. Optie blijft voor het vasthouden van een zaal.",
+      "De knoppen zeggen nu wat ze vragen: Datum prikken bovenaan de agenda, Vraag wie komt bij een datum."
+    ]
+  },
+  {
     "id": "2026-12-25-vaste-repetitie",
     "date": "2026-12-25",
     "title": "Een vaste repetitie zonder einde",

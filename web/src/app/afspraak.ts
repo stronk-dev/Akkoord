@@ -172,7 +172,7 @@ function head() {
     sub: [time, e.place, state].filter(Boolean).join(' · '),
     // Delen sits beside ⋯ unless the gig's Laten weten has that place; then it heads the sheet (2 taps).
     tool: announce ? { icon: e.day < today() ? 'users' : 'megaphone', label: e.day < today() ? tr('firstday.went') : tr('firstday.notify'),
-      run: () => void gigSheet(e.id) } : { icon: 'share', label: tr('delen.label'), tip: tr('delen.tip'), run: () => void share() },
+      run: () => void gigSheet(e.id) } : { icon: 'share', label: shareLabel(e), tip: tr('delen.tip'), run: () => void share() },
     more: () => moreItems(), moreLabel: tr('firstday.moreEvent'),
   });
   wrap?.querySelector('.objhead .objtool')?.toggleAttribute('data-share', !announce);
@@ -183,7 +183,7 @@ function moreItems(): CtxItem[] {
   const e = ev!;
   return [
     { label: tr('firstday.inPlanner'), hint: tr('firstday.manageEvent'), icon: 'calendar', run: () => nav(eventPath(e.day, e.id)) },
-    { label: tr('delen.label'), hint: tr('delen.tip'), icon: 'share', run: () => void share() },
+    { label: shareLabel(e), hint: tr('delen.tip'), icon: 'share', run: () => void share() },
     { label: tr('rail.overleg'), icon: 'chat', run: () => root().querySelector('[data-b=overleg]')?.scrollIntoView({ block: 'start', behavior: 'smooth' }) },
   ];
 }
@@ -542,6 +542,9 @@ async function drawTakes(el: HTMLElement, e: Ev, key: string) {
 }
 
 /** Naar de groepsapp (E11): the date's line with its group link, answered signed out (G22). */
+/** The date's Delen says what it asks (M26): a date to come asks who's coming; a past or cancelled one only shares. */
+const shareLabel = (e: { day: string; state: string }) => e.day >= today() && e.state !== 'geschrapt' ? tr('delen.askWho') : tr('delen.label');
+
 function share() {
   const e = ev;
   if (e) return shareDate(e, today(), `${eventName(e.kind) ?? e.kind} · Akkoord`);

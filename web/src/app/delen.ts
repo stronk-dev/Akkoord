@@ -11,8 +11,8 @@ import { shareText } from './delenpure.ts';
 // the path and returns there.
 
 /** The Delen button: data-share marks it for the sheet proxies and the tests. */
-export const shareButton = (attrs: string, cls = 'sm') =>
-  `<button type="button" class="${cls}" data-share ${attrs} data-tip="${esc(t('delen.tip'))}">${icon('share')} ${t('delen.label')}</button>`;
+export const shareButton = (attrs: string, cls = 'sm', label = t('delen.label')) =>
+  `<button type="button" class="${cls}" data-share ${attrs} data-tip="${esc(t('delen.tip'))}">${icon('share')} ${label}</button>`;
 
 /** The absolute link of an app path, under this tab's band. */
 export const shareUrl = (path: string) => location.origin + pagePath(path);

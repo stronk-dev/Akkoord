@@ -962,6 +962,17 @@ and queries), `store/lineup.go` (pure), `server/social.go` (routes, listed at it
   first) and *en anderen* for any more. A quick *Ik kom* signs up as audience without a name.
   Match instrument openings against the member's card, band line-up, roles and instrument.
   Only return whether a place is available, never the number attending.
+- **One way to propose a date** (M26; band leader, 25 Dec 2026: "Voorstel wordt prikken"). The
+  planner's new-date form offers a lid *Prikken* instead of *Voorstel*: it posts
+  `/api/planner/rounds` with one option, the kind, start and place, and creates no event. A round
+  reads the day part's availability, so answers given before stay. `POST
+  /api/planner/events/{id}/prik` (`rev`, `title`) turns a lid's bare voorstel to come (no setlist,
+  note, details, series, owner account, agenda, conversation, line-up, needs, scene or band-page
+  row) into such a round and deletes the event without a change notice; anything else answers 400,
+  a stale `rev` 409, a non-lid 404. `store.ConvertProposals` does the same once per server at boot
+  for every bare voorstel to come whose maker is a lid (`server_settings`
+  `m26_proposals_converted`); titles are "Repetitie {maand}" / "Optreden {maand}". The voorstel
+  state stays for invallers, coaches, studio days and the API.
 - **Standing weekly rehearsal** (M25; band leader, 25 Dec 2026: "Vaste regel, geen einde").
   `POST /api/planner/events` with `weekly: true` (a rehearsal) makes an `event_series` row with
   cadence `weekly`, `open = 1` and `generated_through` (migration `0276_weekly_rule`, provisional

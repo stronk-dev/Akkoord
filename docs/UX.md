@@ -1770,7 +1770,24 @@ link to the shared space.
   *Bevestigen* first. The event card below keeps its details without a
   second set of moves. On a phone *Bevestigen* is on screen when the day
   opens.
-- **Event states.** Planning an event picks *Voorstel*, *Optie* or *Bevestigd*
+- **One way to propose a date** (M26; band leader, 25 Dec 2026: "Voorstel
+  wordt prikken"). A lid planning a date picks *Prikken*, *Optie* or
+  *Bevestigd* (default). *Prikken* makes no agenda entry: it is *Datum
+  prikken* holding that one date (with its day part, start and place), and
+  opens the round's share step on the group link. Who already answered that
+  evening is in the round at once (a round reads the day part's answers);
+  *Kiezen* on the round card plans it as optie or bevestigd. *Optie* stays
+  for holding a venue. An invaller or coach still proposes a *Voorstel* (a
+  round is the band's), and a studio day keeps it too. A lid's voorstel to
+  come offers *Datum prikken* beside *Bevestigen* (and in the phone sheet's
+  status group); a voorstel that already has a setlist, note, conversation
+  or line-up stays one. Once per server, every bare voorstel to come that a
+  lid made becomes a one-date round. The two share buttons say what they ask:
+  the planner head's *Datum prikken* (several dates to the group app) and a
+  date's *Vraag wie komt* (that date with *Kom je?* or *Kun je?*, on its card,
+  in the phone sheet and on the afspraak page; a past or cancelled date keeps
+  *Delen*).
+- **Event states.** An invaller planning an event picks *Voorstel*, *Optie* or *Bevestigd*
   (default). The event card shows the state as a chip and offers the moves from
   it: voorstel → *Optie nemen* / *Bevestigen* / *Schrappen*; optie →
   *Bevestigen* / *Vrijgeven* (back to voorstel) / *Schrappen*; bevestigd →

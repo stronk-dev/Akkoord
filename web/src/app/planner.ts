@@ -15,7 +15,8 @@ import { begunAt, mayRemind } from './kompure.ts';
 import { discuss, refreshTalk } from './overleg.ts';
 import { agendaAnswerPath, eventPath, nextAgendaAsk, type AgendaAsk } from './destinations.ts';
 import { afspraakPath } from './afspraakpure.ts';
-import { loadRounds, roundsHtml, bindRounds, openPrik } from './prik.ts';
+import { loadRounds, roundsHtml, bindRounds, openPrik, openShare } from './prik.ts';
+import { roundTitle } from './prikpure.ts';
 // Planner: a shared month agenda. Everyone answers per day part (middag /
 // avond) whether they can; a part turns green (Compleet) when every part of
 // its line-up is played (K47 step 2, lineuppure.ts): the date's own line-up,
@@ -1190,7 +1191,7 @@ function partHtml(day: string, part: Part) {
     <button class="pri" data-a="undoDel">${icon('undo')} ${tr('firstday.undo')}</button></div>` : editing?.ev.id === e.id ? formHtml() : `
     <div class="plev ev-${e.kind} st-${e.state}" data-ev="${e.id}">
       <div><span class="plst st-${e.state}" data-tip="${esc(stateTips()[e.state])}">${icon(STATE_IC[e.state])} ${eventState(e.state)}${e.state === 'bevestigd' && e.state_by ? ` ${tr('firstday.by')} ${esc(e.state_by)}` : ''}</span> <a class="plpermalink" href="${afspraakPath(e.id)}" data-tip="${esc(tr('firstday.eventPage'))}"><b>${icon('calendar')} ${eventName(e.kind)}</b></a>${e.start ? ` <span>${esc([e.start, e.details?.set_end].filter(Boolean).join("–"))}</span>` : ''}${e.place ? ` · ${esc(e.place)}` : ''} ${offBadge('ev', e.id)}</div>
-      ${manage(e) && !decideFirst(e) ? `<div class="row plmoves" role="group" aria-label="${esc(tr('firstday.status'))}">${movesForState()[e.state].map(([to, l, tip]) => `<button class="sm${to === 'bevestigd' ? ' pri' : ''}" data-a="state" data-to="${to}" data-id="${e.id}" data-tip="${esc(tip)}">${l}</button>`).join('')}</div>` : ''}
+      ${manage(e) && !decideFirst(e) ? `<div class="row plmoves" role="group" aria-label="${esc(tr('firstday.status'))}">${movesForState()[e.state].map(([to, l, tip]) => `<button class="sm${to === 'bevestigd' ? ' pri' : ''}" data-a="state" data-to="${to}" data-id="${e.id}" data-tip="${esc(tip)}">${l}</button>`).join('')}${toRound(e) ? `<button class="sm" data-a="toRound" data-id="${e.id}" data-tip="${esc(tr('prik.toRoundTip'))}">${icon('calendar')} ${tr('prik.title')}</button>` : ''}</div>` : ''}
       ${e.details ? `<div class="small pltimes">${esc(timesLine(e.details))}</div>` : ''}
       ${e.setlist ? `<div class="small">${tr('firstday.setlist')} <a class="btn sm" href="/setlijsten/${e.setlist}?event=${e.id}">${esc(e.setlist_name || 'setlijst')}</a></div>` : ''}
       ${learnLine(e)}
@@ -1202,7 +1203,7 @@ function partHtml(day: string, part: Part) {
       ${e.mediated ? `<div class="small plmed" data-mediated="${e.mediated}">${icon('calendar')} <b>${e.programme ? `${tr('prog.word')} · ${esc(e.programme)}` : tr('rail.bemiddeling')}</b> · <a href="${afspraakPath(e.id)}?afspraken=1">${e.agreement === 'kaart' ? tr('firstday.agreements') : tr('firstday.view')}</a></div>` : ''}
       ${e.bill ? `<div class="small plbill" data-bill="${e.bill.id}">${icon('users')} <b>${esc(billLabel(e.bill) || tr('bill.off'))}</b>${e.bill.other && billLabel(e.bill) ? ` · ${esc(tr('bill.otherSet', { band: e.bill.with, set: e.bill.other }))}` : ''} · <a href="${afspraakPath(e.id)}?afspraken=1">${tr('bill.card')}</a></div>` : ''}
       ${e.kind === 'repetitie' && e.state !== 'geschrapt' && may('oefenruimte') ? `<div class="small" data-room-summary data-start="${esc(e.start)}" data-part="${e.part}" hidden></div><a class="small plroom" href="${afspraakPath(e.id)}#oefenruimte">${tr('firstday.book')}</a>` : ''}
-      <div class="plactions"><a class="btn sm pri" data-afspraak="${e.id}" href="${afspraakPath(e.id)}" data-tip="${esc(tr(e.kind === 'optreden' ? 'firstday.openGig' : 'firstday.openReh', { kind:eventName(e.kind).toLowerCase() }))}">${icon('list')} ${tr('firstday.openEvent')}</a>${shares(e) ? shareButton(`data-a="delen" data-id="${e.id}"`) : ''}${announceButton(e)}<button class="sm plmorebtn" data-a="more" data-id="${e.id}" aria-expanded="${moreOpen.has(e.id)}" aria-controls="plMore${e.id}" aria-label="${tr('firstday.more')}: ${esc([manage(e) ? tr('firstday.edit') : '', tr('rail.overleg'), lid ? tr('firstday.visibility') : '', manage(e) ? tr('firstday.delete') : ''].filter(Boolean).join(', ').toLowerCase())}">${icon('dots')}<span class="plhide"> ${tr('firstday.more')}</span></button></div>
+      <div class="plactions"><a class="btn sm pri" data-afspraak="${e.id}" href="${afspraakPath(e.id)}" data-tip="${esc(tr(e.kind === 'optreden' ? 'firstday.openGig' : 'firstday.openReh', { kind:eventName(e.kind).toLowerCase() }))}">${icon('list')} ${tr('firstday.openEvent')}</a>${shares(e) ? shareButton(`data-a="delen" data-id="${e.id}"`, 'sm', tr('delen.askWho')) : ''}${announceButton(e)}<button class="sm plmorebtn" data-a="more" data-id="${e.id}" aria-expanded="${moreOpen.has(e.id)}" aria-controls="plMore${e.id}" aria-label="${tr('firstday.more')}: ${esc([manage(e) ? tr('firstday.edit') : '', tr('rail.overleg'), lid ? tr('firstday.visibility') : '', manage(e) ? tr('firstday.delete') : ''].filter(Boolean).join(', ').toLowerCase())}">${icon('dots')}<span class="plhide"> ${tr('firstday.more')}</span></button></div>
       <div class="plextra" id="plMore${e.id}"${moreOpen.has(e.id) ? '' : ' hidden'}>${manage(e) ? `<button class="sm" data-a="edit" data-id="${e.id}">${icon('pencil')} ${tr('firstday.edit')}</button>` : ''}<button class="sm" data-a="discuss" data-id="${e.id}">${icon('chat')} ${tr('rail.overleg')}</button>${lid ? `<a class="btn sm" href="/scene/${e.id}" data-scene="${e.id}" data-tip="${esc(tr('firstday.visibilityTip'))}">${icon('globe')} ${e.kind === 'optreden' ? tr('firstday.organise') : tr('firstday.visibility')}</a>` : ''}${manage(e) ? `<button class="sm" data-a="del" data-id="${e.id}" data-tip="${esc(tr('firstday.clearPlan'))}">${e.weekly_series ? tr('rule.deleteOne') : tr('firstday.delete')}</button>` : ''}${manage(e) && e.weekly_series ? `<button class="sm" data-a="stopRule" data-id="${e.id}" data-tip="${esc(tr('rule.stopTip'))}">${tr('rule.stop')}</button>` : ''}</div>
       <div>${e.created_by ? `<span class="small">${tr('firstday.by')} ${esc(e.created_by)}</span>` : ''}</div>
     </div>`).join('');
@@ -1236,7 +1237,7 @@ function decideHtml(d: string) {
     return `<section class="pldecide st-${e.state}" data-decide="${e.id}" aria-label="${tr('firstday.decide')}: ${esc(eventName(e.kind))} ${esc(eventState(e.state).toLowerCase())}">
       <div class="pldh"><span class="plst st-${e.state}">${icon(STATE_IC[e.state])} ${eventState(e.state)}</span> <b>${eventName(e.kind)}</b>${e.start ? ` ${esc(e.start)}` : ''} <span class="small">${esc(parts()[e.part as Part].toLowerCase())}${e.place ? ' · ' + esc(e.place) : ''}</span></div>
       <p class="pldc"><b>${esc(decideCounts(c))}</b>${c.slots.length ? ` <span class="small">${c.green ? '· ' + tr('firstday.all') : '· ' + tr('firstday.missingLow') + ' ' + esc(c.missing.join(', '))}</span>` : ''}</p>
-      <div class="row plmoves" role="group" aria-label="${esc(tr('firstday.status'))}">${[...movesForState()[e.state]].sort((a, b) => +(b[0] === 'bevestigd') - +(a[0] === 'bevestigd')).map(([to, l, tip]) => `<button class="sm${to === 'bevestigd' ? ' pri' : ''}" data-a="state" data-to="${to}" data-id="${e.id}" data-tip="${esc(tip)}">${l}</button>`).join('')}</div>
+      <div class="row plmoves" role="group" aria-label="${esc(tr('firstday.status'))}">${[...movesForState()[e.state]].sort((a, b) => +(b[0] === 'bevestigd') - +(a[0] === 'bevestigd')).map(([to, l, tip]) => `<button class="sm${to === 'bevestigd' ? ' pri' : ''}" data-a="state" data-to="${to}" data-id="${e.id}" data-tip="${esc(tip)}">${l}</button>`).join('')}${toRound(e) ? `<button class="sm" data-a="toRound" data-id="${e.id}" data-tip="${esc(tr('prik.toRoundTip'))}">${icon('calendar')} ${tr('prik.title')}</button>` : ''}</div>
     </section>`;
   }).join('');
 }
@@ -1294,7 +1295,7 @@ function formHtml() {
   return `<form class="plform" id="plForm">
     ${previous && previous.kind==='optreden' && previous.state==='bevestigd' ? `<p class="small">${icon('warn')} ${tr('firstday.editGig')}</p>`:''}
     <div class="seg" role="group" aria-label="${esc(tr('firstday.type'))}">${(['repetitie', 'optreden', 'studio'] as const).map(k => `<button type="button" data-kind="${k}" class="${e.kind === k ? 'on' : ''}">${eventName(k)}</button>`).join('')}</div>
-    ${e.id ? '' : `<div class="seg plstate" role="group" aria-label="${esc(tr('firstday.status'))}">${(['voorstel', 'optie', 'bevestigd'] as const).map(k => `<button type="button" data-state="${k}" class="${(e.state ?? 'bevestigd') === k ? 'on' : ''}" data-tip="${esc(stateTips()[k])}">${icon(STATE_IC[k])} ${eventState(k)}</button>`).join('')}</div>`}
+    ${e.id ? '' : `<div class="seg plstate" role="group" aria-label="${esc(tr('firstday.status'))}">${(askFirst() ? ['prik', 'optie', 'bevestigd'] as const : ['voorstel', 'optie', 'bevestigd'] as const).map(k => k === 'prik' ? `<button type="button" data-state="prik" class="${(e.state as string) === 'prik' ? 'on' : ''}" data-tip="${esc(tr('prik.askFirstTip'))}">${icon('calendar')} ${tr('prik.askFirst')}</button>` : `<button type="button" data-state="${k}" class="${(e.state ?? 'bevestigd') === k ? 'on' : ''}" data-tip="${esc(stateTips()[k])}">${icon(STATE_IC[k])} ${eventState(k)}</button>`).join('')}</div>`}
     <div class="field-pair"><label class="small">${tr('firstday.part')} <select name="part">${PARTS.map(p => `<option value="${p}"${e.part === p ? ' selected' : ''}>${parts()[p]}</option>`).join('')}</select></label>
       <label class="small">${tr('firstday.starts')} <input type="time" name="start" value="${esc(e.start ?? '')}" data-tip="${esc(tr('firstday.startsTip'))}"></label></div>
     ${!e.id ? repeatHtml(openDay!) : e.weekly_series ? `<label class="small">${tr('rule.day')}<input type="date" name="day" value="${esc(e.day ?? '')}" required></label>${scopeHtml(editing!.series)}` : ''}
@@ -1403,9 +1404,9 @@ function manageItems(d: string): CtxItem[] {
         const sure = e.kind === 'optreden' && e.state === 'bevestigd' ? (to === 'optie' ? tr('firstday.reroll') : tr('firstday.tasks')) : to === 'geschrapt' ? tr('firstday.cancelAsk') : '';
         if (sure) confirmSheet(sure, l, () => moveEvent(e, to)); else void moveEvent(e, to);
       },
-    })) : []);
+    } as CtxItem)).concat(toRound(e) ? [{ label: tr('prik.title'), hint: tr('prik.toRoundTip'), icon: 'calendar', run: () => void proposalToRound(e) }] : []) : []);
     const people: CtxItem[] = [];
-    if (shares(e)) people.push({ label: tr('delen.label'), hint: tr('delen.tip'), icon: 'share', run: () => void shareDate(e) });
+    if (shares(e)) people.push({ label: tr('delen.askWho'), hint: tr('delen.tip'), icon: 'share', run: () => void shareDate(e) });
     // Herinner of the bar's appointment is in the bar itself, not twice.
     const remind = komRemind(e) && komEvent(d)?.id === e.id ? null : document.querySelector<HTMLElement>(`#inspB .plday [data-remind="${e.id}"]`);
     if (remind && !remind.hasAttribute('disabled')) people.push({ label: tr('firstday.remind'), hint: tr('firstday.remindTip'), icon: 'bell', run: () => void sendReminder(remind, { event: e.id, day: d, part: e.part }) });
@@ -1534,8 +1535,39 @@ async function loadLearn() {
   if (r.ok) learn = r.j;
 }
 
+/** One way to propose a date (M26; band leader, 25 Dec 2026: "Voorstel wordt prikken"): a lid
+ *  who is not sure yet asks the band with Datum prikken holding this one date. Invallers and
+ *  coaches keep Voorstel: a round is the band's own. */
+const askFirst = () => tier() === 'lid';
+/** A lid's voorstel of a rehearsal or gig offers Datum prikken with its one date. */
+const toRound = (e: Ev) => e.state === 'voorstel' && askFirst() && e.kind !== 'studio' && e.day >= today();
+/** Prikken in the new-date form: a one-date round, then its share step (the group link first). */
+async function askDate(f: HTMLFormElement, e: Partial<Ev>) {
+  const fd = new FormData(f), submit = f.querySelector<HTMLButtonElement>('[type=submit]')!;
+  if (submit.disabled) return;
+  submit.disabled = true;
+  const kind = e.kind === 'optreden' ? 'optreden' : 'repetitie';
+  const r = await api<any>('POST', '/api/planner/rounds', { kind, title: roundTitle(eventName(kind), [openDay!], locale()), start: String(fd.get('start') || ''), place: String(fd.get('place') ?? '').trim(), options: [{ day: openDay, part: fd.get('part') }] });
+  submit.disabled = false;
+  if (!r.ok) { toast(tr('prik.saveFail'), 5000, 'shake'); return }
+  if (editing?.ev === e) editing = null;
+  await loadRounds(); await load(); drawAll();
+  openShare(r.j);
+}
+/** A lid's voorstel from before (or through the API) becomes Datum prikken with its one date. */
+async function proposalToRound(ev: Ev) {
+  const r = await api<any>('POST', `/api/planner/events/${ev.id}/prik`, { rev: ev.rev, title: roundTitle(eventName(ev.kind), [ev.day], locale()) });
+  if (!r.ok) { toast(r.status === 409 ? tr('firstday.lost') : tr('prik.notBare'), 6000, 'shake'); await load(); drawAll(); return }
+  await loadRounds(); await load(); drawAll();
+  openShare(r.j);
+}
+
 async function saveEvent(f: HTMLFormElement) {
   const e = editing!.ev, fd = new FormData(f);
+  if (!e.id && (e.state as string) === 'prik') {
+    if (e.kind !== 'studio') { await askDate(f, e); return }
+    e.state = 'voorstel'; // a studio day is no rehearsal or gig round: it stays a voorstel
+  }
   const repeat = !e.id && e.kind === 'repetitie' && fd.has('repeat');
   const scope = e.id && e.weekly_series && fd.get('scope') === 'following' ? 'following' : undefined;
   const body = { day: (e.id && e.weekly_series && fd.get('day')) || openDay, weekly: repeat || undefined, scope, part: fd.get('part'), kind: e.kind, start: fd.get('start') || '', place: fd.get('place'), note: fd.get('note'), setlist: +(fd.get('setlist') || 0), rev: e.rev, state: e.id ? undefined : e.state ?? 'bevestigd',
@@ -1886,6 +1918,7 @@ function dayClick(e: MouseEvent) {
     } break;
     case 'del': if (ev) arm(b, ev.kind==='optreden' && ev.state==='bevestigd'?tr('firstday.dropTasks'):tr('firstday.dropAgenda'), () => startDelete(ev)); break;
     case 'stopRule': if (ev) arm(b, tr('rule.stopAsk'), () => void endRule(ev)); break;
+    case 'toRound': if (ev) void proposalToRound(ev); break;
     case 'manage': { const items = manageItems(d), at = document.querySelector<HTMLElement>('#inspB .plkom [data-a=manage]'); if (items.length && at) menu(at, items, tr('firstday.dayMore'), 'end', { sheet: true }) } break;
   }
 }

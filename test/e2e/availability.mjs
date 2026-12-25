@@ -99,12 +99,13 @@ try {
   await openDay(L, DAY);
   await L.click('#inspB .plpart[data-part=avond] [data-a=plan]');
   await L.until(`return !!document.getElementById('plForm')`);
-  check(await L.ev(`return [...document.querySelectorAll('#plForm .plstate [data-state]')].map(b=>b.textContent.trim()).join('|')`) === 'Voorstel|Optie|Bevestigd', 'plan form: a state to choose (voorstel, optie, bevestigd)');
-  await L.click('#plForm [data-kind=optreden]');
-  await L.click('#plForm [data-state=voorstel]');
-  await L.type('#plForm [name=place]', 'Paradiso');
-  await L.type('#plForm [name=start]', '21:00');
-  await L.ev(`document.getElementById('plForm').requestSubmit()`);
+  // M26 (leader 25 Dec 2026: "Voorstel wordt prikken"): a lid asks with Prikken; a voorstel still comes
+  // from an invaller or the API, and works as before.
+  check(await L.ev(`return [...document.querySelectorAll('#plForm .plstate [data-state]')].map(b=>b.textContent.trim()).join('|')`) === 'Prikken|Optie|Bevestigd', 'plan form: a state to choose (prikken, optie, bevestigd)');
+  await L.click('#plForm [data-a=cancel]');
+  check((await call(L, 'POST', `/api/b/${W}/planner/events`, { day: DAY, part: 'avond', kind: 'optreden', state: 'voorstel', place: 'Paradiso', start: '21:00' })).status === 201, 'a voorstel through the API');
+  await L.go(`/b/${W}/planner/${MONTH}`);
+  await openDay(L, DAY);
   check(await L.until(`return document.querySelector('.pday[data-day="${DAY}"] .pp[data-part=avond]')?.classList.contains('st-voorstel')`), 'proposal: the grid shows it as a voorstel (dashed)');
   check(await L.until(`return document.querySelector('#inspB .plev .plst')?.textContent.includes('Voorstel')&&!!document.querySelector('#inspB [data-a=state][data-to=optie]')`), 'proposal: state chip and "Optie nemen"');
   check(await L.ev(`return getComputedStyle(document.querySelector('.pday[data-day="${DAY}"] .pp[data-part=avond] .evb')).outlineStyle`) === 'dashed', 'proposal: visual is dashed');
