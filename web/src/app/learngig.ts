@@ -68,4 +68,4 @@ export async function learnFromGig(host: HTMLElement, e: GigEv) {
 export const LEARN_GIG_CSS = `.aflearn{list-style:none;padding:0;margin:6px 0;display:grid;gap:6px}
 .aflearn li{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:space-between;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 10px;min-width:0}
 .aflearn li>span{min-width:0;overflow-wrap:anywhere}.afchanged{color:var(--accent-text);display:inline-flex;align-items:center;gap:4px}
-.aflearnf{flex-wrap:wrap;align-items:center;gap:6px}.aflearnf select{flex:1 1 160px;min-width:0;max-width:100%}.aflpred{display:flex;align-items:center;gap:6px;flex:1 1 220px;min-width:0}`;
+.aflearnf{flex-wrap:wrap;align-items:center;gap:6px}.aflearnf select{flex:1 1 160px;min-width:0;max-width:100%}.aflpred{display:flex;align-items:center;gap:6px;flex:1 1 260px;min-width:0}.aflpred select{min-width:min(100%,200px)}`;
