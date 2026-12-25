@@ -641,6 +641,31 @@ try {
   await tiling(J, 'aanhang');
   check(await J.ev(`return ![...document.querySelectorAll('#jdRibbon .rd')].some(d=>/repetitie/i.test(d.textContent))&&!!document.querySelector('#jdRibbon .mk-gig')`), 'aanhang: the ribbon has the gig, never a rehearsal');
   check(await J.until(`return !!document.querySelector('#jdTodo .trow[data-rsvp="${gig.id}"]')`), 'aanhang: Kom je? in Te doen');
+  // A1 #11: Optredens opens the gig by the rule Straks uses; for aanhang that is the gig on their Agenda (no date page).
+  const gigHref = await J.ev(`return document.querySelector('#tGigs a.tmain')?.getAttribute('href')`);
+  check(gigHref === `/b/de-wolven/agenda?event=${gig.id}&dag=${DAY(2)}`, 'aanhang: Optredens opens the gig on their Agenda (bandDatePath)', gigHref);
+  // A2 BC-27: worded for the audience; Nee is kept on the server, so another device does not ask again.
+  const komQ = await J.ev(`return document.querySelector('#jdTodo .trow[data-rsvp="${gig.id}"] b')?.textContent`);
+  check(/^Kom je kijken .+\?$/.test(komQ ?? ''), 'aanhang: the question is Kom je kijken {dag}?, not the members\' Kom je?', komQ);
+  await J.ev(`document.querySelector('#jdTodo .trow[data-rsvp="${gig.id}"] [data-r=nee]').click()`);
+  check(await toast(J, /komt niet/), 'aanhang: Nee answered in place');
+  check(await J.until(`return !document.querySelector('#jdTodo .trow[data-rsvp="${gig.id}"]')`), 'aanhang: after Nee the Kom je kijken? row is gone');
+  check(sql(`SELECT count(*) FROM event_rsvp_declines WHERE event_id=${gig.id}`) === '1' && sql(`SELECT count(*) FROM event_rsvps WHERE event_id=${gig.id}`) === '0', 'aanhang: Nee is stored on the server and takes no seat');
+  await J.ev(`localStorage.clear()`); await J.go('/');
+  check(await ready(J) && await J.until(`return !!document.querySelector('#tGigs')`) && await J.ev(`return !document.querySelector('#jdTodo .trow[data-rsvp="${gig.id}"]')`), 'aanhang: on a fresh device (storage cleared) Kom je kijken? stays answered');
+  if (SHOTS) for (const [w, h] of [[390, 844], [1440, 900]]) for (const dark of [false, true]) {
+    await J.size(w, h); await J.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] });
+    await sleep(300); await J.shot(`${SHOTS}/m41-aanhang-nee-${w}-${dark ? 'dark' : 'light'}.png`);
+  }
+  await J.size(1280, 900); await J.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+  sql(`DELETE FROM event_rsvp_declines WHERE event_id=${gig.id}`);
+  await J.go('/');
+  check(await ready(J) && await J.until(`return !!document.querySelector('#jdTodo .trow[data-rsvp="${gig.id}"]')`), 'setup: the question is back once the decline is gone');
+  if (SHOTS) for (const [w, h] of [[390, 844], [1440, 900]]) for (const dark of [false, true]) {
+    await J.size(w, h); await J.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] });
+    await sleep(300); await J.ev(`document.querySelector('#jdTodo .trow[data-rsvp="${gig.id}"]')?.scrollIntoView({block:'center'})`); await J.shot(`${SHOTS}/m41-aanhang-kom-${w}-${dark ? 'dark' : 'light'}.png`);
+  }
+  await J.size(1280, 900); await J.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   await J.ev(`document.querySelector('#jdTodo .trow[data-rsvp="${gig.id}"] [data-r=ja]').click()`);
   check(await toast(J, /op de lijst/), 'aanhang: Ja answered in place');
   check(sql(`SELECT status FROM event_rsvps WHERE event_id=${gig.id}`) === 'going', 'aanhang: the RSVP is stored');

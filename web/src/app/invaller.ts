@@ -435,7 +435,7 @@ function answerRow(q: Req, a: Answer, res: BandRes) {
     // One next step after Kiezen (A2 BC-19): the person's own brief for this date; an account only when they come back.
     const brief = res.lid && !!q.event && personalBriefs({ id: q.event, day: q.day, kind: res.event_kind, state: res.event_state });
     const invite = (cls: string) => `<button class="sm${cls}" data-iv="invite" data-name="${esc(a.name)}" data-conv="${a.conv || 0}" data-ev="${q.event || 0}" data-role="${esc(q.instrument)}" data-day="${esc(q.day)}" data-tip="${esc(tx('firstsub.inviteHint'))}">${icon('link')} ${tx('firstsub.invite')}</button>`;
-    acts = `${brief ? `<button class="sm pri" data-iv="brief" data-id="${q.event}" data-member="0" data-role="${esc(q.instrument)}" data-name="${esc(a.name)}" data-tip="${esc(tx(res.event_kind === 'repetitie' ? 'pbrief.tipReh' : 'pbrief.tip'))}">${icon('link')} <span>${tx('pbrief.button')}</span></button>` : ''}
+    acts = `${brief ? `<button class="sm pri" data-iv="brief" data-id="${q.event}" data-member="0" data-role="${esc(q.instrument)}" data-name="${esc(a.name)}" data-fee="${q.fee ?? 0}" data-tip="${esc(tx(res.event_kind === 'repetitie' ? 'pbrief.tipReh' : 'pbrief.tip'))}">${icon('link')} <span>${tx('pbrief.button')}</span></button>` : ''}
       ${a.conv ? `<button class="sm${brief ? '' : ' pri'}" data-iv="conv" data-conv="${a.conv}">${icon('chat')} ${tx('firstsub.chat')}</button>` : a.space ? `<button class="sm" data-iv="space" data-space="${a.space}">${icon('space')} ${tx('firstsub.space')}</button>` : ''}
       ${res.lid && !brief ? invite('') : ''}`;
     if (res.lid && brief) later = `<details class="ivlater"><summary>${tx('firstsub.later', { name: esc(a.name) })}</summary><p class="small">${tx('firstsub.inviteHint')}</p>${invite('')}</details>`;
@@ -572,7 +572,10 @@ async function slotSubmit(e: SubmitEvent, el: HTMLElement, id: number) {
 function pick(el: HTMLElement, id: number, req: number, ask: number, name: string) {
   const res = state.get(id)?.res, member=owner();
   const q = res?.requests.find(x => x.id === req);
-  const gig = res?.event_kind==='optreden' && q?.kind==='invaller' ? q : undefined;
+  // One next step after Kiezen (A2 BC-19): where the date may get a personal brief, that is it, with the name
+  // and the offered fee filled in; the date invitation (an account) waits until they come back.
+  const brief = res && q?.kind === 'invaller' && q.event && personalBriefs({ id: q.event, day: q.day, kind: res.event_kind, state: res.event_state }) ? q : undefined;
+  const gig = !brief && res?.event_kind==='optreden' && q?.kind==='invaller' ? q : undefined;
   const { dialog: d, show: showForm } = formDialog('ask');
   const hid = 'ivd' + uid();
   d.className = 'dlg pairdlg'; d.setAttribute('aria-labelledby', hid);
@@ -605,6 +608,11 @@ function pick(el: HTMLElement, id: number, req: number, ask: number, name: strin
     // The chooser explicitly requested a reviewed date invite. Its bearer
     // link stays in the leader's dialog, never in the first message.
     if (gig) offerTrial(el,name,undefined,{event:gig.event,role:gig.instrument,day:gig.day,after,prepare:true});
+    if (brief && res) {
+      const b = document.createElement('button');
+      Object.assign(b.dataset, { member: '0', role: brief.instrument, name, fee: String(brief.fee ?? 0) });
+      void openPersonBrief(b, { id: brief.event, day: brief.day, kind: res.event_kind, state: res.event_state });
+    }
   };
   showForm();
   f.querySelector<HTMLInputElement>('.pairpick input:checked')?.focus();

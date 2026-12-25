@@ -150,10 +150,14 @@ try {
   await shots(L, 'chooser');
   await L.ev(`const f=document.getElementById('ivPick');f.elements.text.value='Top Kees, je speelt mee! Setlijst volgt.';f.requestSubmit()`);
   check(await L.until(`return /\\/overleg\\/\\d+$/.test(location.pathname)&&document.body.textContent.includes('Top Kees, je speelt mee!')`, 10000), 'Lars lands in the 1-on-1 with his message', await L.ev(`return location.pathname`));
-  const link = await L.until(`return document.querySelector('#trialInvite[open] #trialResult input')?.value`);
-  check(link && link.includes('/i/'), 'picking also prepared the date invitation for private delivery');
-  check(await L.ev(`return document.querySelector('#trialInvite[open] #trialCare')?.textContent.includes('alleen voor Kees')`), 'the date invitation is personal: only for Kees, works once (DESIGN §6.1)');
-  await L.ev(`document.querySelector('#trialInvite')?.close()`);
+  // A2 BC-19: one next step after Kiezen, Kees's own brief for the date, with his name and the offered fee filled in; no account invitation yet.
+  check(await L.until(`const d=document.querySelector('#pbDlg[open]');return !!d&&d.querySelector('#pbName')?.value==='Kees'&&d.querySelector('#pbFee')?.value==='125,50'`, 8000), 'BC-19: Kiezen opens Kees\'s brief with his name and the offered fee',
+    await L.ev(`const d=document.querySelector('#pbDlg');return d&&[d.querySelector('#pbName')?.value,d.querySelector('#pbFee')?.value]`));
+  check(await L.ev(`return !document.querySelector('#trialInvite')`), 'BC-19: no date invitation pops up next to it (an account only when he comes back)');
+  await shots(L, 'm41-brief', '#pbDlg');
+  await L.ev(`document.querySelector('#pbDlg [data-b=share]').click()`);
+  check(await L.until(`return !!document.querySelector('#pbDlg #pbResult:not([hidden])')`), 'BC-19: the brief is made from that sheet');
+  await L.ev(`document.querySelector('#pbDlg')?.close()`);
   check(sql(`SELECT state FROM invaller_requests WHERE kind='invaller'`) === 'found', 'the request closed (found)');
   check(JSON.stringify((await call(K, 'GET', '/api/gesprekken')).j ?? '').includes('Lars · De Wolven'), 'Kees: the 1-on-1 is under his Gesprekken');
   await K.go('/scene');
@@ -162,6 +166,19 @@ try {
   check(kn[0]?.what === 'picked', 'Kees: the bell says he was picked', kn);
   await openDay(L, DAY);
   check(await L.until(`const r=document.querySelector('[data-inval="${ev.id}"] .ivreq');return r&&r.querySelector('.ivpill.found')&&r.textContent.includes('Gekozen door Lars')&&!!r.querySelector('[data-iv=conv]')`), 'the slot: Gevonden, "Gekozen door Lars", Naar het gesprek');
+  // A2 BC-19: the part stands by name on the date, and the picked row offers one next step; the account invitation waits under "Speelt Kees vaker mee?".
+  check(await L.until(`const r=[...document.querySelectorAll('.plslot[data-state=invaller]')].find(x=>x.querySelector('.plsn')?.textContent.trim()==='Kees');return !!r`), 'BC-19: the Bezetting names Kees on the bas part',
+    await L.ev(`return [...document.querySelectorAll('.plslot')].map(x=>x.dataset.state+':'+x.querySelector('.plsn')?.textContent.trim())`));
+  check(await L.ev(`const r=document.querySelector('[data-inval="${ev.id}"] .ivp');return !!r.querySelector('.acts [data-iv=brief].pri')&&!r.querySelector('.acts [data-iv=invite]')&&!!r.querySelector('details.ivlater [data-iv=invite]')&&r.querySelector('details.ivlater summary').textContent.includes('Speelt Kees vaker mee?')`),
+    'BC-19: the picked row: Brief first, the invitation only under Speelt Kees vaker mee?');
+  await shots(L, 'm41-picked', '[data-inval]');
+  await L.ev(`const d=document.querySelector('[data-inval="${ev.id}"] details.ivlater');d.open=true;d.querySelector('[data-iv=invite]').click()`);
+  check(await L.until(`return !!document.querySelector('#trialInvite[open] [data-create]')`), 'BC-19: when Kees comes back, the date invitation is one tap away');
+  await L.click('#trialInvite [data-create]');
+  const link = await L.until(`return document.querySelector('#trialInvite[open] #trialResult input')?.value`);
+  check(link && link.includes('/i/'), 'the date invitation is made for private delivery');
+  check(await L.ev(`return document.querySelector('#trialInvite[open] #trialCare')?.textContent.includes('alleen voor Kees')`), 'the date invitation is personal: only for Kees, works once (DESIGN §6.1)');
+  await L.ev(`document.querySelector('#trialInvite')?.close()`);
 
   // ---------- the jam-oproep ----------
   const jam = (await call(L, 'POST', '/api/planner/events', { day: JAM, part: 'avond', kind: 'optreden', start: '20:00', state: 'bevestigd' })).j;

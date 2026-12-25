@@ -5132,7 +5132,7 @@ line or a link to the home, never a second copy.
 | invaller | Until when am I in this band? | **Band → Leden** (my row) | Ik's *Mijn bands* tile line |
 | invaller | What is the set and when do I arrive? | **the event** (gig pack) | Vandaag → *Straks* links there, and to the next event's setlist (*Setlijst · {name}*) |
 | aanhang | When do they play next? | **Vandaag** (aanhang start page) → *Optredens* | Agenda (`/agenda`, the full list) |
-| aanhang | Where exactly, what time? Put it in my calendar; say I come; watch it | **Agenda** → the gig: the address and *Deuren*, *Kom je?*, *In je agenda*, *Kijken* (W32) | Vandaag → *Te doen* (Kom je?) |
+| aanhang | Where exactly, what time? Put it in my calendar; say I come; watch it | **Agenda** → the gig: the address and *Deuren*, *Kom je?*, *In je agenda*, *Kijken* (W32) | Vandaag → *Te doen* (*Kom je kijken {dag}?*, worded for the audience, not the members' availability question; *Nee* and the Agenda's *Toch niet* are kept on the server, so the question does not return on another device; A2 BC-27). Vandaag → *Optredens* opens the gig on that Agenda, by the same rule as *Straks* (`bandDatePath`, A1 #11): aanhang do not open a date's own page |
 | aanhang, lid, invaller | Is there anything new to hear? Where is the recording of Thursday? | **the evening** (the appointment on *Erna*: its takes, photos and videos; I09). **Opnames** stays the library for "that song" and search, with one line *Laatste avond: do 18 dec ›* on top and a *Video's* view (Band → Video's folded) | Vandaag → *Net geweest* (three days after an evening with recordings) and *Sinds je laatste keer* for players, *Nieuw om te horen* for aanhang (to the evening); a song's recordings show "do 18 dec ›" to the evening; old session links land on the evening |
 | aanhang | Did I say I'm coming? A task I took? | **Vandaag** → *Te doen* | — |
 | musician without a band | How do I get into a band? | **Vandaag** (no-band start page: code, *Band aanvragen*, prikbord) | band chip *Bij een band komen* |
@@ -6665,7 +6665,7 @@ row family that today hides inside *Te doen*. *Pri* is `base`.
 | `takes` | Nieuw om te horen | aanhang | Is there anything new to hear? | Rustig | card, wide | hide | **1 play inline** (mini player); 1 → the take | 4 | built (text only) |
 | `mytake` | Jouw opname | uploader | Did the band hear my take? | Rustig | row | hide | 1 → the take | 6 | new |
 | `wrapup` | Afronden | lid, invaller after a session | We just played: what came out? | Binnenkort for three days after a session | card, row | hide | 1 → each line | 3 | built (C16: a summary, no open count) |
-| `coach` | Coaching | a coach (DESIGN §10.2 *Coach*), in one or more bands | What did my bands do since I last looked, and when do I see them next? | Wacht op je while a band has news; Nu/Binnenkort by the nearest date | wide, card | hide without a coached band | **1** per band: its newest new take, else its catch-up, else its Vandaag | 2 | built (E97) |
+| `coach` | Coaching | a coach (DESIGN §10.2 *Coach*), in one or more bands | What did my bands do since I last looked, and when do I see them next? | Wacht op je while a band has news; Nu/Binnenkort by the nearest date | wide, card | hide without a coached band | **1** per band: its next date's page (plan and set first; the newest new take on its own line under it), else its newest new take, else its catch-up, else its Vandaag | 2 | built (E97) |
 | `missed` | Gemist | lid, invaller (coached bands are in *Coaching*, not here) | What changed since I was here? | Wacht op je (it only shows with news, J44) | card, list | **hide at zero** | 1 → the list in place | 5 | built |
 | `money` | Geld | anyone with Wie betaalde wat | Do I owe anyone? | Wacht: a *Klopt dit?* check; Rustig: a balance | card, row | hide at zero balance and no checks | 1 → Ik → Wie betaalde wat | 5 | from Te doen + Ik tile |
 | `storage` | Opslag | lid | Are we running out of space? | Wacht ≥ 85 %; Nu ≥ 98 % | row, card | hide below 85 % | 1 → Band → Instellingen → Plan en gebruik | 4 | new |
@@ -7506,12 +7506,16 @@ and the relevant group.
   *Niet meer nodig* (armed). With no takers a lid can post a *Gezocht*
   on Prikbord in one tap after reading what will appear. *Kiezen* opens the
   conversation chooser with a first message and lands in the conversation.
-  For a gig, pick *aanhang* or *oud-lid* to take effect when access
-  ends after the following day. A private link for this one date is ready to copy.
+  Then one next step (A2 BC-19): on a date that may get a personal brief,
+  the person's brief opens with their name and the offered fee filled in,
+  and the Bezetting names them on the part. Otherwise, for a gig, pick
+  *aanhang* or *oud-lid* to take effect when access ends after the
+  following day, and a private link for this one date is ready to copy.
   When the picked player joins, the Pot proposes their agreed fixed share
-  on a new Gage for the gig. Picked: "Gekozen door Lars",
-  *Naar het gesprek*, lid: *Uitnodigen als invaller* (copies an invite
-  link). *Nog een instrument* asks for another.
+  on a new Gage for the gig. Picked: "Gekozen door Lars", *Brief* (first,
+  when the date may get one), *Naar het gesprek*; lid: *Uitnodigen als
+  invaller* (copies an invite link), folded under *Speelt Kees vaker mee?*
+  when the brief is offered. *Nog een instrument* asks for another.
 - **Jam.** For the acting host of an open jam, a section *Oproep per
   instrument* above Organiseren: one button per jam instrument the list
   knows, "Oproep: drums (0/1)", primary while that instrument has room;

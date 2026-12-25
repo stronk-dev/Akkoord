@@ -392,6 +392,14 @@ func (s *Store) MyRSVP(ctx context.Context, ev, acct int64) (RSVP, bool) {
 	return RSVP{}, false
 }
 
+// DeclinedRSVP: acct said they are not coming to event ev (CancelRSVP)
+// and has not answered Ja since.
+func (s *Store) DeclinedRSVP(ctx context.Context, ev, acct int64) bool {
+	var no bool
+	s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM event_rsvp_declines WHERE event_id = ? AND account_id = ?)`, ev, acct).Scan(&no)
+	return no
+}
+
 // RSVPIn is an answer as asked.
 type RSVPIn struct {
 	Category   string `json:"category"`
@@ -537,6 +545,7 @@ func (s *Store) SetRSVP(ctx context.Context, e SceneEvent, m Member, in RSVPIn, 
 		VALUES (?,?,?,?,?,?,?,?,?,?)`, e.ID, m.Account, nullable(m.ID), in.Category, inst, status, in.ShowName, in.Note, now, now); err != nil {
 		return RSVP{}, nil, err
 	}
+	s.DB.ExecContext(ctx, `DELETE FROM event_rsvp_declines WHERE event_id = ? AND account_id = ?`, e.ID, m.Account) // Ja after a Nee
 	var moved []Moved
 	if had && cur.Status == "going" {
 		moved = s.promote(ctx, e, cur.Category, cur.Instrument)
@@ -545,14 +554,21 @@ func (s *Store) SetRSVP(ctx context.Context, e SceneEvent, m Member, in RSVPIn, 
 	return r, moved, nil
 }
 
-// CancelRSVP drops the account's answer (a removal by the host stays).
+// CancelRSVP drops the account's answer (a removal by the host stays) and
+// remembers that they are not coming.
 func (s *Store) CancelRSVP(ctx context.Context, e SceneEvent, acct int64) ([]Moved, error) {
 	cur, had := s.MyRSVP(ctx, e.ID, acct)
+	if had && cur.Status == "removed" {
+		return nil, ErrRemoved
+	}
+	// Not coming is remembered for this account (A2 BC-27), so Vandaag does
+	// not ask Kom je kijken? again on another device.
+	if _, err := s.DB.ExecContext(ctx, `INSERT INTO event_rsvp_declines(event_id, account_id, at) VALUES (?,?,?)
+		ON CONFLICT(event_id, account_id) DO UPDATE SET at = excluded.at`, e.ID, acct, nowMS()); err != nil {
+		return nil, err
+	}
 	if !had {
 		return nil, nil
-	}
-	if cur.Status == "removed" {
-		return nil, ErrRemoved
 	}
 	if _, err := s.DB.ExecContext(ctx, `DELETE FROM event_rsvps WHERE id = ?`, cur.ID); err != nil {
 		return nil, err

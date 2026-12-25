@@ -954,6 +954,10 @@ and queries), `store/lineup.go` (pure), `server/social.go` (routes, listed at it
   The host can remove someone; a removed row stays, so they cannot sign up again (until T's
   person blocks). Every RSVP and jam suggestion calls `mayReach(from, host, "rsvp" |
   "jam-signup")`; `errProbation` turns a signup into one the host approves.
+  Not coming (`DELETE …/rsvp`: Vandaag's *Nee* to *Kom je kijken?*, the Agenda's *Toch niet*)
+  drops the answer and keeps one private row (`event_rsvp_declines`, migration 0276; A2 BC-27)
+  so Vandaag does not ask again on another device; it holds no seat, nobody else sees it, and a
+  later *Ja* deletes it.
 - **Wie komt er.** Only a musician attending under their name or the host can see the names
   of other confirmed musicians who share theirs. A fan profile sees no names, even on a
   multi-profile account. Fans appear only as *Ook publiek*. The host has the full list and
@@ -2653,7 +2657,7 @@ and walks the invaller through the room booking and the refusals.
 | `bezetting` | yes | yes | no | usual roles, a song's Bezetting, a date's line-up and *Ik neem over*; a coach is never asked to pick roles |
 | `oefenruimte` | yes | yes | no | (unchanged) booking the shared rehearsal room |
 
-A coach may make a Lesbrief of the band's set for their pupils, with only their own recordings, and changes or withdraws only the links they made (band leader's decision, 23 Dec 2026; rule `lesbrief`, a lid's and a coach's, not a plain invaller's). `coachGate` (`internal/server/tierrules.go`) refuses those routes to a coach with 403 `{coach: true}`; `/api/me` sends `coach: true` and a `may` list of `muziek` and `lesbrief`, so every control that asks `may()` hides itself. Vandaag never shows a coach a vote or *Kies je rollen*; instead one tile, **Coaching**, lists every band the person coaches with what is new since they last looked (that band's Gemist, the newest new take) and its next date, nearest first; Gemist leaves those bands out.
+A coach may make a Lesbrief of the band's set for their pupils, with only their own recordings, and changes or withdraws only the links they made (band leader's decision, 23 Dec 2026; rule `lesbrief`, a lid's and a coach's, not a plain invaller's). `coachGate` (`internal/server/tierrules.go`) refuses those routes to a coach with 403 `{coach: true}`; `/api/me` sends `coach: true` and a `may` list of `muziek` and `lesbrief`, so every control that asks `may()` hides itself. Vandaag never shows a coach a vote or *Kies je rollen*; instead one tile, **Coaching**, lists every band the person coaches with what is new since they last looked (that band's Gemist, the newest new take) and its next date, nearest first; a band's row opens that date's page, where the plan and the set come first, and the newest new take has its own line under it; Gemist leaves those bands out.
 
 *Dates* (band leader's decision G26 Q4, 23 Dec 2026). A coach is never asked about a date and never counts (`askedRule`, `internal/store/askedrule.go`): no badge, *Nog jouw antwoord*, Begin hier ask or reminder; not among the planner's members or answers, so never in *Compleet* or a count; no clash in Ik → Mijn agenda (`/ik/agenda`); and a coached band's dates never hold them in their own band. A plain invaller is asked only for a date in their line-up (or otherwise asked for it) or up to their last day.
 
@@ -4023,9 +4027,15 @@ Gesprekken chooser (default *Alleen wij tweeën*, `openPair` between the
 picking member and the invaller's hat) with a first message; the request
 becomes `found`, the picked person gets a `picked` notice (push), everyone
 else who did not say *Kan niet* gets "Er is al iemand gevonden, dank je"
-(`found`, bell only) and their asks are deleted. For a gig the chooser
-also prepares a private date invitation. The lid shares the link separately.
-The conversation never receives it automatically. After the usual number
+(`found`, bell only) and their asks are deleted. The picked person fills
+the part **by name** on the date (the planner's `sub_names`, next to `subs`;
+A2 BC-19), and Kiezen has **one next step**: where the date may get a
+personal brief (a lid, a confirmed gig or rehearsal, today or later, §13),
+that brief opens at once with their name and the offered fee filled in, and
+the date invitation (an account) waits on the picked row under *Speelt
+{naam} vaker mee?*, for when they come back. Otherwise, for a gig, the
+chooser prepares a private date invitation as before. The lid shares the
+link separately. The conversation never receives it automatically. After the usual number
 check and approvals, the player gets the role for that date and its set as
 a leerlijst, with access through the day after the gig and then the selected
 *aanhang* or *oud-lid* status. A lid can reopen the invitation action on
