@@ -1,4 +1,5 @@
 import { WIDE } from './widths.ts';
+import { failGate } from './failgate.ts';
 import { t as msg, tn, locale } from './i18n.ts';
 import { bandReadonly, bandWritable, gated } from './bandgate.ts';
 import { openSpotifyPlaylist, sharedPlaylistsHtml, fillShared, spotifyStatus, playGranted } from './spotify.ts';
@@ -645,9 +646,10 @@ function nextPreview() {
    link of this set still works the chip sits beside Podium and Luisteren; a set without one keeps
    Lesbrief under ⋯ only. Read from the set's own GET (only for who may make lesbrieven). */
 const briefs = new Map<number, { n: number; until: number } | null>();
+const briefFailed = failGate();
 function briefChip(c: SetDoc): string {
   if (!app.me || !may('lesbrief') || !c.id) return '';
-  if (!briefs.has(c.id)) { void loadBrief(c.id); return '' }
+  if (!briefs.has(c.id)) { if (briefFailed.mayTry(String(c.id))) void loadBrief(c.id); return '' }
   const b = briefs.get(c.id);
   if (!b) return '';
   const until = new Date(b.until * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
@@ -656,7 +658,9 @@ function briefChip(c: SetDoc): string {
 async function loadBrief(id: number) {
   briefs.set(id, null);
   const r = await api<{ lesbrief?: { n: number; until: number } }>('GET', `/api/setlists/${id}`, undefined, true);
-  if (!r.ok) { briefs.delete(id); return }
+  // ROB-0: a failed read waits a while; drawMain asks again only after the backoff.
+  if (!r.ok) { briefs.delete(id); briefFailed.fail(String(id)); return }
+  briefFailed.ok(String(id));
   briefs.set(id, r.j.lesbrief ?? null);
   const slot = document.getElementById('lBrief');
   if (slot && cur?.id === id) slot.innerHTML = briefChip(cur);

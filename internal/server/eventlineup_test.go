@@ -196,8 +196,20 @@ func TestInvallerForOneDate(t *testing.T) {
 	want(t, bram.do("POST", take, map[string]string{"role": "bas"}, nil), 409)
 	want(t, vera.do("PUT", "/api/planner/availability", map[string]any{"day": ev.Day, "part": "avond", "answer": "niet"}, nil), 204)
 	want(t, noor.do("POST", take, map[string]string{"role": "bas"}, nil), 400)
+	// ROB-3: the answer fails after the line-up was written (a dropped connection, a busy
+	// writer): neither lands, so the line-up never names Bram while his answer disagrees.
+	if _, err := st.DB.Exec(`CREATE TRIGGER rob3_take BEFORE INSERT ON availability WHEN NEW.answer = 'kan' BEGIN SELECT RAISE(ABORT, 'dropped'); END`); err != nil {
+		t.Fatal(err)
+	}
+	want(t, bram.do("POST", take, map[string]string{"role": "bas"}, nil), 500)
+	if slots, _, _ = st.EventLineup(ctx, ws, ev.ID); slots[1].Member == bid {
+		t.Fatalf("half a take-over: the line-up names Bram without his answer: %+v", slots)
+	}
+	st.DB.Exec(`DROP TRIGGER rob3_take`)
 	want(t, bram.do("POST", take, map[string]string{"role": "bas"}, nil), 200)
-	if slots, _, _ = st.EventLineup(ctx, ws, ev.ID); slots[1].Member != bid {
+	// The same tap again (its answer lost on the way): the same result, one slot.
+	want(t, bram.do("POST", take, map[string]string{"role": "bas"}, nil), 200)
+	if slots, _, _ = st.EventLineup(ctx, ws, ev.ID); slots[1].Member != bid || countMember(slots, bid) != 1 {
 		t.Fatalf("after take-over = %+v", slots)
 	}
 	var ans string
@@ -251,4 +263,13 @@ func TestPersonRoles(t *testing.T) {
 	if err != nil || !own || len(date) != 3 || date[2].Role != "tweede stem" || date[2].OwnPart {
 		t.Fatalf("date copy changed: %+v %v", date, err)
 	}
+}
+
+func countMember(slots []store.LineupSlot, id int64) (n int) {
+	for _, x := range slots {
+		if x.Member == id {
+			n++
+		}
+	}
+	return
 }

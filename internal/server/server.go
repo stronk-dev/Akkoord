@@ -856,7 +856,7 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 			if (t == "recordings" || t == "margin") && !rec.audSet {
 				allow = func(id int64) bool { return id == m.ID } // default deny: a private round, an own note stays private
 			}
-			ev := liveEvent{Type: "changed", Topic: t, Path: r.URL.Path, By: m.DisplayName, Member: m.ID, Client: clientID(r), aanhang: rec.aanhang}
+			ev := liveEvent{Type: "changed", Topic: t, Path: r.URL.Path, By: m.DisplayName, Member: m.ID, Client: clientID(r), Deleted: r.Method == http.MethodDelete, aanhang: rec.aanhang}
 			if t == "settings" { // the person's own settings: their pages in every band
 				s.hub.publishAccount(m.Account, ev)
 			} else {

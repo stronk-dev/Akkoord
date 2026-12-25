@@ -3,6 +3,7 @@
 // fetched in blocks as the view needs them and kept for the session. Without
 // server peaks the waveform uses the stored overview (4000 pairs).
 
+import { failGate } from './failgate.ts';
 import { api } from './core.ts';
 import type { WaveSource } from './recplayer.ts';
 import { pickLevel, envelopeOf, type Envelope, type PeakLevel } from '../music/recedit.ts';
@@ -63,19 +64,21 @@ export async function loadOverview(source: WaveSource, current: () => boolean): 
 
 /** Forget a recording's peaks (they were made or changed). */
 export function forgetPeaks(id: number) {
-  infos.delete(id); known.delete(id);
+  infos.delete(id); known.delete(id); blockFailed.clear();
   for (const k of [...blocks.keys()]) if (k.startsWith(id + ':')) blocks.delete(k);
 }
 
+// A block can be missing while its peaks are still being made: wait briefly, never per repaint.
+const blockFailed = failGate(2000);
 function block(id: number, spp: number, b: number): Int8Array | null {
   const key = `${id}:${spp}:${b}`, have = blocks.get(key);
   if (have instanceof Int8Array) return have;
-  if (!have) {
+  if (!have && blockFailed.mayTry(key)) {
     blocks.set(key, 'loading');
     fetch(`/api/recordings/${id}/peaks?spp=${spp}&start=${b * BLOCK}&count=${BLOCK}`, { credentials: 'same-origin' })
       .then(r => r.ok ? r.arrayBuffer() : Promise.reject())
-      .then(buf => { blocks.set(key, new Int8Array(buf)); onLoad() })
-      .catch(() => blocks.delete(key));
+      .then(buf => { blocks.set(key, new Int8Array(buf)); blockFailed.ok(key); onLoad() })
+      .catch(() => { blocks.delete(key); blockFailed.fail(key) }); // ROB-0: offline, each repaint does not ask again
   }
   return null;
 }

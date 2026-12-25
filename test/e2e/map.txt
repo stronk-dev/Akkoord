@@ -2971,3 +2971,10 @@ internal/server/brieftext.go       brief buiten
 internal/server/brieftext_test.go  NONE
 internal/server/watchlimit.go      livepublic kijklink livechat premiere buiten publicrelease
 internal/server/watchlimit_test.go NONE
+
+# ROB-0/ROB-6 (W97): loads that fail are not asked again in a loop; a deleted song while editing
+web/src/app/failgate.ts         fetchloop editview offlinenext
+web/src/app/remarkmarks.ts      fetchloop
+web/src/app/songs.ts            fetchloop
+web/src/app/setlists.ts         fetchloop
+web/src/app/recpeaks.ts         fetchloop

@@ -1,5 +1,17 @@
 [
   {
+    "id": "2026-12-25-verwijderd-terwijl-je-bewerkt",
+    "date": "2026-12-25",
+    "title": "Een liedje dat verdwijnt terwijl je het bewerkt",
+    "items": [
+      "Verwijdert een bandgenoot het liedje dat jij aan het bewerken bent, dan zegt Akkoord dat het liedje weg is en wie het verwijderde. Je tekst blijft staan: sla hem op als nieuw liedje, bewaar hem op dit apparaat of kopieer hem.",
+      "Een wijziging die je offline maakte aan een liedje dat intussen verwijderd is, gaat niet verloren: je vindt hem terug onder Op dit apparaat.",
+      "Zonder bereik blijft de app rustig: wat even niet te laden is, wordt pas na een tijdje opnieuw gevraagd, zodat je telefoon niet vastloopt.",
+      "Ik neem over, een gedeelde kostenpost accepteren en een gage accepteren gebeuren nu in één keer. Valt de verbinding weg, dan staat er niets half, en nog eens tikken boekt niets dubbel.",
+      "Een account verwijderen laat de rest van de server niet meer wachten."
+    ]
+  },
+  {
     "id": "2026-12-25-eerste-keer",
     "date": "2026-12-25",
     "title": "Uitnodigen en meedoen zonder stille wachttijd",

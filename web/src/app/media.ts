@@ -65,13 +65,19 @@ async function loadAlbum(key: string, quiet = true) {
   drawAlbums(key);
   if (r.ok && r.j.items.some(it => it.kind === 'photo')) void loadPub(key); // photos of the night on the band page (mediapublic.ts)
 }
+// ROB-0: one read at a time; library rows asking while it runs share it (no burst per row).
+let nightsP: Promise<NightSum[]> | null = null;
 export async function loadNights(force = false) {
   if (nights && !force && nightsFor === owner()) return nights;
+  if (nightsP && !force) return nightsP;
   nightsFor = owner();
-  const r = await api<NightSum[]>('GET', '/api/media/nights', undefined, true);
-  nights = r.ok ? r.j : [];
-  fillChips();
-  return nights;
+  const p = nightsP = api<NightSum[]>('GET', '/api/media/nights', undefined, true).then(r => {
+    if (nightsP === p) nightsP = null;
+    nights = r.ok ? r.j : [];
+    fillChips();
+    return nights;
+  });
+  return p;
 }
 let videoRefresh: () => void = () => {};
 let videoAction: (it:MItem, action:string) => void = () => {};
