@@ -14400,7 +14400,7 @@ ${n("account.fileText",{url:location.origin+"/ik/account"})}`;S("copyWords").onc
         <label class="check"><input type="checkbox" name="ask"${g(d.ask)}>${n("cardask.toggle")}</label>
         ${l.mail_follow?`<label class="check"><input type="checkbox" name="follow"${g(d.follow)}>${n("cardfollow.toggle")}</label>`:""}
         <button>${n("firstchannel.save")}</button></form>
-        ${l.mail_follow&&l.public_url?`<p class="small" id="mkFollowers" data-follow-count="${l.mail_followers??0}">${p(ae("cardfollow.count",l.mail_followers??0,{n:l.mail_followers??0}))} ${n(d.follow?"cardfollow.note":"cardfollow.off")}</p>`:""}
+        ${l.mail_follow&&l.public_url?`<p class="small" id="mkFollowers" data-follow-count="${l.mail_followers??0}"><b>${p(ae("cardfollow.count",l.mail_followers??0,{n:l.mail_followers??0}))}</b> ${n(d.follow?"cardfollow.note":"cardfollow.off")}</p>`:""}
       </details></section>`:""}
     ${l.public_url||u.length?etn(u,d.ask):""}
     ${c0t(l.channel_posts)}

@@ -90,7 +90,7 @@ export async function publishPanel(el: HTMLElement, on: boolean) {
         <label class="check"><input type="checkbox" name="ask"${checked(p.ask)}>${tx('cardask.toggle')}</label>
         ${c.mail_follow ? `<label class="check"><input type="checkbox" name="follow"${checked(p.follow)}>${tx('cardfollow.toggle')}</label>` : ''}
         <button>${tx('firstchannel.save')}</button></form>
-        ${c.mail_follow && c.public_url ? `<p class="small" id="mkFollowers" data-follow-count="${c.mail_followers ?? 0}">${esc(tn('cardfollow.count', c.mail_followers ?? 0, { n: c.mail_followers ?? 0 }))} ${tx(p.follow ? 'cardfollow.note' : 'cardfollow.off')}</p>` : ''}
+        ${c.mail_follow && c.public_url ? `<p class="small" id="mkFollowers" data-follow-count="${c.mail_followers ?? 0}"><b>${esc(tn('cardfollow.count', c.mail_followers ?? 0, { n: c.mail_followers ?? 0 }))}</b> ${tx(p.follow ? 'cardfollow.note' : 'cardfollow.off')}</p>` : ''}
       </details></section>` : ''}
     ${c.public_url || questions.length ? asked(questions, p.ask) : ''}
     ${posts(c.channel_posts)}
