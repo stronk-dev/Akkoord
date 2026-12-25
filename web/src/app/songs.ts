@@ -29,6 +29,8 @@ import { withoutSolo } from '../song/solo.ts';
 import { renderPages, headInfo, notesSection, PAGE_CSS, type RenderOpts, type CueView } from '../song/render.ts';
 import { myVoices, playsKeys } from '../song/cues.ts';
 import { ownSounds, setOwnSound, onOwnSounds } from './ownsounds.ts';
+import { midiSends, midiSound, midiFresh } from './midi.ts';
+import { soundAt } from './midimap.ts';
 import { paperFrame, holes, setSheets, pageRule, bindingGutter } from '../song/paper.ts';
 import { strokeFloor } from '../song/staff.ts';
 import { transposeSource, NEW_SONG, STATUSES, statusLabel, statusFromText } from '../song/edit.ts';
@@ -4627,7 +4629,7 @@ function stageRender() {
   if (scrolling) st.scrollTop = top;
   stagePages = f.pages;
   if (!scrolling) showStagePage();
-  else { $('stageP').textContent = tr('set.scroll'); drawDots() }
+  else { $('stageP').textContent = tr('set.scroll'); drawDots(); midiHere() }
   fitStageHead(st);
   stageQueueInfo(); stageSource();
   if (!remoteTurn) stageReflow();
@@ -4791,6 +4793,19 @@ function showLabel() {
   $('stagePlay').hidden = away;
   drawDots();
   nextShow();
+  midiHere();
+}
+/**
+ * MIDI out (M61): my own sound (W80) in effect at the section I read, as a
+ * program change on my keyboard. Called after every turn and render, mine or
+ * the Samen leader's; costs nothing unless this device sends MIDI.
+ */
+function midiHere(seq?: number) {
+  const st = $('stage');
+  if (!midiSends() || st.hidden || curEntry()?.kind === 'break') return;
+  const items = [...st.querySelectorAll<HTMLElement>('[data-seq],.ak-cue[data-cue="keys"]')].map(el => el.classList.contains('ak-cue')
+    ? { patch: el.querySelector('.ak-patch:not(.ak-patchadd)')?.textContent ?? '' } : { seq: Number(el.dataset.seq) });
+  midiSound(qi + ':' + songKey(), soundAt(items, seq ?? stagePosition().section));
 }
 /** Page indicator: one dot per page, the current one filled; tap a dot to go there. */
 function drawDots() {
@@ -4961,7 +4976,7 @@ function markNow(seq: number | null) {
   const st = $('stage'), was = st.querySelector<HTMLElement>('.ak-now');
   if (was && seq !== null && was.dataset.seq === String(seq)) return;
   st.querySelectorAll('.ak-now').forEach(el => el.classList.remove('ak-now'));
-  if (seq !== null) st.querySelectorAll(`[data-seq="${seq}"]`).forEach(el => el.classList.add('ak-now'));
+  if (seq !== null) { st.querySelectorAll(`[data-seq="${seq}"]`).forEach(el => el.classList.add('ak-now')); midiHere(seq) }
 }
 /** Bring the section at song time t into view: its page, the band's chunk, or the scroll position. */
 function autoShow(t: number, dt: number) {
@@ -5082,7 +5097,7 @@ function sectionStep(d: number) {
     const to = Math.max(0, seq) + d;
     if (to > last || to < 0) { stageGo(d); return }
     if (!$('stage').querySelector(`[data-seq="${to}"]`)) { stageGo(d); return }
-    stageFollow(to); stageMoved();
+    stageFollow(to); stageMoved(); midiHere(to);
     return;
   }
   const now = nowS();
@@ -5158,7 +5173,7 @@ async function stageOpen(source?:{id:number;rev:number}, remote=false) {
   const replacing=!$('stage').hidden;
   if(replacing){autoStop();inkStop();viewSemis=0}
   $('stage').scrollTop=0;
-  stagePage = 0; autoP = 0; drawAuto(); $('stage').hidden = false; $('stageNav').hidden = false; stageRender();
+  stagePage = 0; autoP = 0; drawAuto(); midiFresh(); $('stage').hidden = false; $('stageNav').hidden = false; stageRender();
   const e=curEntry();
   const solo=queue ? undefined : e?.kind==='song' && e.id ? {id:e.id,version:e.version} : sheetSelection();
   stageView(stageReader(source,solo));

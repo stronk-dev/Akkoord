@@ -12,6 +12,8 @@ import { onBeat } from './metronome.ts';
 import { accentGroups } from '../music/beat.ts';
 import { icon } from './icons.ts';
 import { plan as mkPlan, clock, clockText, type Plan, type PlanIn } from './settimes.ts';
+import { midiSupported, midiState, midiPrefs, midiRoute, midiLearn, onMidi, midiInputs, midiOutputs, setMidiPrefs, midiStart, midiStop, midiResume } from './midi.ts';
+import { parseMidiKey, noteName } from './midimap.ts';
 
 export type PedalAction = 'page+' | 'page-' | 'section+' | 'section-' | 'song+' | 'song-' | 'auto' | 'loop' | 'slower';
 const pedalActions = (): [PedalAction, string][] => [
@@ -30,14 +32,50 @@ let pedal: Record<string, PedalAction> = load(LS_PEDAL, {});
 
 /** A key as the pedal sends it: the physical code, else the key value. */
 export const keyName = (e: KeyboardEvent) => e.code || e.key;
-const keyLabel = (k: string) => ({ ArrowRight: '→', ArrowLeft: '←', ArrowUp: '↑', ArrowDown: '↓', Space: msg('chart.space'), ' ': msg('chart.space') } as Record<string, string>)[k] ?? k.replace(/^Key/, '').replace(/^Digit/, '');
+const keyLabel = (k: string) => midiLabel(k) ?? ({ ArrowRight: '→', ArrowLeft: '←', ArrowUp: '↑', ArrowDown: '↓', Space: msg('chart.space'), ' ': msg('chart.space') } as Record<string, string>)[k] ?? k.replace(/^Key/, '').replace(/^Digit/, '');
+
+/** A MIDI pedal key in words: "C2 · kanaal 10", "CC 64 · kanaal 1", "PC 5 · kanaal 4". */
+function midiLabel(k: string) {
+  const m = parseMidiKey(k);
+  if (!m) return null;
+  const v = { n: m.kind === 'n' ? noteName(m.num) : String(m.num), ch: String(m.ch) };
+  return m.kind === 'n' ? msg('midi.n', v) : m.kind === 'cc' ? msg('midi.cc', v) : msg('midi.pc', v);
+}
 
 interface Hooks { page: (d: number) => void; section: (d: number) => void; song: (d: number) => void; auto: () => void; open: () => boolean }
 let hooks: Hooks | null = null;
 let locked = false;
 
+let practice: ((a: 'loop' | 'slower') => boolean) | null = null;
+/** The player runs the practice actions (nowplaying.ts), wherever something plays. */
+export const onPedalPractice = (f: typeof practice) => { practice = f };
+
+/**
+ * A pedal key that is not a keyboard event (a MIDI note, controller or program
+ * change, midi.ts): the same map and actions as a key pedal, so a leader's pad
+ * turns for everyone following in Samen. Like keys, not while a dialog is open.
+ */
+export function pedalInput(k: string): boolean {
+  const a = pedal[k];
+  if (!a || document.querySelector('dialog[open]')) return false;
+  if (a === 'loop' || a === 'slower') return practice?.(a) ?? false;
+  if (!hooks?.open()) return false;
+  act(a);
+  return true;
+}
+function act(a: PedalAction) {
+  if (!hooks) return;
+  showStageBar(true);
+  if (a === 'page+') hooks.page(1); else if (a === 'page-') hooks.page(-1);
+  else if (a === 'section+') hooks.section(1); else if (a === 'section-') hooks.section(-1);
+  else if (a === 'song+') hooks.song(1); else if (a === 'song-') hooks.song(-1);
+  else hooks.auto();
+}
+
 export function initStagePack(h: Hooks) {
   hooks = h;
+  midiRoute(k => { pedalInput(k) });
+  midiResume();
   const lock = document.createElement('div');
   lock.id = 'stageLock'; lock.hidden = true;
   lock.innerHTML = `<button id="stageUnlock" data-i18n-label="chart.unlock" type="button" aria-label="${esc(msg('chart.unlock'))}"><span class="ul-ring"></span>${icon('lock')} <span data-i18n="chart.locked">${msg('chart.locked')}</span></button>`;
@@ -96,11 +134,7 @@ export function stageKey(e: KeyboardEvent): boolean {
   const a = pedal[keyName(e)];
   if (!a || !hooks || PRACTICE[a]) return false;
   e.preventDefault();
-  showStageBar(true);
-  if (a === 'page+') hooks.page(1); else if (a === 'page-') hooks.page(-1);
-  else if (a === 'section+') hooks.section(1); else if (a === 'section-') hooks.section(-1);
-  else if (a === 'song+') hooks.song(1); else if (a === 'song-') hooks.song(-1);
-  else hooks.auto();
+  act(a);
   return true;
 }
 
@@ -326,22 +360,21 @@ export function openPedal() {
   d.innerHTML = `<h2 id="pdT">${icon('key')} ${msg('chart.pedal')}</h2><div class="ovBody"></div>
     <div class="ovFoot row"><button data-p="reset">${msg('chart.reset')}</button><span class="sp"></span><button class="pri" data-p="x">${msg('setlist.done')}</button></div>`;
   const draw = () => {
+    const focus = (document.activeElement as HTMLElement | null)?.dataset?.p;
     d.querySelector('.ovBody')!.innerHTML = `<p class="small">${msg('chart.pedalHint')}</p>
-      <div class="pd-test" id="pdTest" aria-live="polite">${last ? `${msg('chart.received')}: <b id="pdLast">${esc(keyLabel(last))}</b> <span class="small">(${esc(last)})</span>${pedal[last] ? ` · ${msg('chart.action')}: <b>${esc(pedalActions().find(a => a[0] === pedal[last])![1])}</b>` : ''}` : msg('chart.press')}</div>
+      <div class="pd-test" id="pdTest" aria-live="polite">${last ? `${msg('chart.received')}: <b id="pdLast">${esc(keyLabel(last))}</b>${parseMidiKey(last) ? '' : ` <span class="small">(${esc(last)})</span>`}${pedal[last] ? ` · ${msg('chart.action')}: <b>${esc(pedalActions().find(a => a[0] === pedal[last])![1])}</b>` : ''}` : msg(midiState() === 'on' ? 'midi.press' : 'chart.press')}</div>
       <table class="pd-map"><tbody>${pedalActions().map(([a, l]) => {
         const keys = Object.entries(pedal).filter(([, v]) => v === a).map(([k]) => k);
         return `<tr data-act="${a}"><th>${l}</th><td>${keys.map(k => `<span class="pd-key">${esc(keyLabel(k))}<button class="sm" data-p="rm" data-k="${esc(k)}" aria-label="${esc(msg('chart.unbind',{key:keyLabel(k)}))}">${icon('x')}</button></span>`).join(' ') || `<span class="small">${PRACTICE[a] ? msg('chart.keyName',{key:PRACTICE[a]!}) : msg('chart.default')}</span>`}</td>
           <td><button class="sm${assigning === a ? ' pri' : ''}" data-p="set" data-a="${a}">${assigning === a ? msg('chart.pressNow') : msg('chart.assign')}</button></td></tr>`;
       }).join('')}</tbody></table>
       <p class="small">${msg('chart.keysNote')}</p>
-      <p class="small">${msg('chart.autoNote')}</p>`;
+      <p class="small">${msg('chart.autoNote')}</p>
+      ${midiPart()}`;
+    if (focus) d.querySelector<HTMLElement>(`[data-p="${focus}"]`)?.focus({ preventScroll: true });
   };
-  draw();
-  d.addEventListener('keydown', e => {
-    const k = keyName(e);
-    if (e.key === 'Escape') return; // closes the dialog
-    if (e.key === 'Tab' || ((e.key === 'Enter' || e.key === ' ') && !assigning && (e.target as HTMLElement).closest('button'))) return;
-    e.preventDefault();
+  /** A key arrived (a keyboard key, or a MIDI note, controller or program change): show it, or assign it. */
+  const got = (k: string) => {
     last = k;
     if (assigning) {
       for (const [kk, v] of Object.entries(pedal)) if (kk === k || v === undefined) delete pedal[kk];
@@ -349,16 +382,56 @@ export function openPedal() {
       toast(msg('chart.assigned',{key:keyLabel(k),action:pedalActions().find(a => a[0] === pedal[k])![1]}), 2500, 'nod');
     }
     draw();
+  };
+  draw();
+  const unlearn = midiLearn(got), unwatch = onMidi(draw);
+  d.addEventListener('keydown', e => {
+    const k = keyName(e);
+    if (e.key === 'Escape') return; // closes the dialog
+    if (e.key === 'Tab' || (e.target as HTMLElement).closest('select') || ((e.key === 'Enter' || e.key === ' ') && !assigning && (e.target as HTMLElement).closest('button'))) return;
+    e.preventDefault();
+    got(k);
   });
   d.addEventListener('click', e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-p]');
-    if (!b) return;
+    if (!b || b.tagName === 'SELECT') return;
     if (b.dataset.p === 'x') d.close();
     if (b.dataset.p === 'set') { assigning = b.dataset.a as PedalAction; draw(); d.querySelector<HTMLElement>(`[data-p=set][data-a="${assigning}"]`)?.focus() }
     if (b.dataset.p === 'rm') { delete pedal[b.dataset.k!]; store(LS_PEDAL, pedal); draw() }
     if (b.dataset.p === 'reset') { pedal = {}; store(LS_PEDAL, pedal); draw() }
+    if (b.dataset.p === 'midi') void midiStart();
+    if (b.dataset.p === 'midiOff') midiStop();
   });
-  d.addEventListener('close', () => d.remove());
+  d.addEventListener('change', e => {
+    const el = e.target as HTMLSelectElement;
+    if (el.dataset.p === 'midiOut') setMidiPrefs({ out: el.value });
+    if (el.dataset.p === 'midiCh') setMidiPrefs({ ch: Number(el.value) || 1 });
+    if (el.dataset.p === 'midiFrom') setMidiPrefs({ from1: el.value === '1' });
+  });
+  d.addEventListener('close', () => { unlearn(); unwatch(); d.remove() });
   document.body.append(d);
   overlay({ kind: 'panel', root: d });
+}
+
+/**
+ * MIDI on the Pedaal page (M61): opt-in on this device. Without Web MIDI
+ * (Safari, on iPhone and iPad as on a Mac) one line says so and what works.
+ */
+function midiPart(): string {
+  const head = `<h3 id="pdMidiT">${icon('sliders')} MIDI</h3>`;
+  if (!midiSupported()) return `<section class="pd-midi" id="pdMidi" data-midi="none" aria-labelledby="pdMidiT">${head}<p class="small">${msg('midi.none')}</p></section>`;
+  const st = midiState();
+  if (st !== 'on') return `<section class="pd-midi" id="pdMidi" data-midi="${st}" aria-labelledby="pdMidiT">${head}
+    <p class="small">${msg(st === 'denied' ? 'midi.denied' : 'midi.offHint')}</p>
+    <button class="sm" data-p="midi"${st === 'asking' ? ' disabled' : ''}>${msg(st === 'asking' ? 'midi.asking' : 'midi.start')}</button></section>`;
+  const p = midiPrefs(), ins = midiInputs(), outs = midiOutputs();
+  const opt = (v: string, l: string, on: boolean) => `<option value="${esc(v)}"${on ? ' selected' : ''}>${esc(l)}</option>`;
+  const gone = p.out && !outs.some(o => o.id === p.out);
+  return `<section class="pd-midi" id="pdMidi" data-midi="on" aria-labelledby="pdMidiT">${head}
+    <p class="small" id="pdMidiIn">${ins.length ? msg('midi.inputs', { names: ins.map(i => i.name).join(', ') }) : msg('midi.noInputs')}</p>
+    <label class="pd-row">${msg('midi.out')}<select data-p="midiOut" id="pdMidiOut">${opt('', msg('midi.noOut'), !p.out)}${outs.map(o => opt(o.id, o.name, o.id === p.out)).join('')}${gone ? opt(p.out, msg('midi.gone'), true) : ''}</select></label>
+    ${p.out ? `<div class="pd-row2"><label class="pd-row">${msg('midi.ch')}<select data-p="midiCh" id="pdMidiCh">${Array.from({ length: 16 }, (_, i) => opt(String(i + 1), String(i + 1), p.ch === i + 1)).join('')}</select></label>
+    <label class="pd-row">${msg('midi.from')}<select data-p="midiFrom" id="pdMidiFrom">${opt('1', msg('midi.from1'), p.from1)}${opt('0', msg('midi.from0'), !p.from1)}</select></label></div>` : ''}
+    <p class="small">${msg('midi.outHint')}</p>
+    <button class="sm" data-p="midiOff">${msg('midi.stop')}</button></section>`;
 }

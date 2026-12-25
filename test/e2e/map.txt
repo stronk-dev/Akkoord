@@ -2960,3 +2960,12 @@ internal/db/migrations/0275_brief_lyrics.sql brief invaller
 # W83: the public copy of recordings (every outward audio route)
 internal/server/pubcopy.go       publicrelease signedout buiten profile recordings muzikantpagina release lesbrief
 internal/server/takefiles.go     recordings bestanden jobs backups ownrec
+
+# M61: Web MIDI (pedal page in and program change out)
+test/e2e/midi.mjs                     SELF
+web/src/app/midi.ts                   midi
+web/src/app/midimap.ts                midi
+web/src/app/stagepack.ts              midi gig
+web/src/app/nowplaying.ts             midi
+web/src/app/songs.ts                  midi
+web/src/app/ownsounds.ts              midi

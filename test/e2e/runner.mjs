@@ -120,6 +120,7 @@ const JOBS = {
   // J57: a bassist who sings one song, a sax player and the leader in one band.
   instruments:    { est: 25, setup: c => [c.newBand('Havenband'), c.direct(1), c.direct(1)] },
   partcues:       { est: 8, setup: c => [c.newBand('Samenzangband'), c.direct(1), c.direct(1)] },
+  midi:           { est: 6, setup: c => [c.newBand('Midiband'), c.direct(1)] },
   overleg:        { est: 12,  setup: c => [c.newBand('Overlegband'), c.direct(1)] },
   // S48: Overleg at a glance (Inbox rows, one list at 1440, the composer, Waarover? once).
   overlegblik:    { est: 10,  setup: c => [c.newBand('Blikband'), c.direct(1)] },

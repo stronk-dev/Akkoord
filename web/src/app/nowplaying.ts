@@ -25,7 +25,7 @@ import { partsSlot } from './recparts.ts';
 
 import { followButton } from './volgen.ts';
 import { $, esc, inspectorOpen, tipHide, toast, onTheme, full as playerTier } from './core.ts';
-import { pedalPractice } from './stagepack.ts';
+import { pedalPractice, onPedalPractice } from './stagepack.ts';
 import { slowerRate } from '../music/recmarks.ts';
 import { icon } from './icons.ts';
 import * as P from './recplayer.ts';
@@ -1063,4 +1063,5 @@ export function initNowPlaying() {
   addEventListener('resize', () => { waveKey = ''; drawWave() });
   addEventListener('keydown', globalKey);
   addEventListener('keydown', pedalKey, true);
+  onPedalPractice(a => { if (!P.loaded()) return false; if (a === 'loop') repeatNow(); else slowerNow(); tick(); return true }); // a MIDI pedal (midi.ts)
 }
