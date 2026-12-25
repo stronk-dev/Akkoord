@@ -68,7 +68,7 @@ try {
   await A.click('#sFilter [data-f=reserve]');
   check(await A.until(`const r=[...document.querySelectorAll('#sList button[data-k^="b"] b')].map(b=>b.firstChild.textContent);return r.length===1&&r[0]==='Zoutwater'`), 'Liedjes: the filter lists only the songs on the list');
   await shot(A, 'liedjes-1440');
-  await A.click('#sFilter [data-f=reserve]');
+  await A.click('#sFilter [data-f=""]');
   await A.until(`return document.querySelectorAll('#sList button[data-k^="b"]').length>=6`);
   await A.click(`#sList [data-song-menu="${ids.Avondrood}"]`);
   check(await A.until(`const b=[...document.querySelectorAll('[role=menuitem]')].find(x=>x.offsetWidth&&/Achter de hand/.test(x.textContent));if(b){b.click();return true}`), 'Liedjes: the row menu offers Achter de hand');
