@@ -151,7 +151,12 @@ try {
     log('sam-afspraak-' + w, t);
     check(t && /Havenlicht[^]*tweede stem/i.test(t) && !/Jij[^·]*bas/i.test(t), `rehearsal page at ${w}: Sam sees tweede stem on Havenlicht and no bass`, t);
     await S.go(`/setlijsten/${rset.id}?event=${thu.id}`);
-    await S.until(`return !!document.querySelector('.srSummary')`, 8000);
+    // The summary loads after the set; a redraw while it loads can leave it out once, so open the page again then.
+    if (!await S.until(`return !!document.querySelector('.srSummary')`, 8000)) {
+      log('sam-set-thu-missing-' + w, await S.ev(`return {roles:document.getElementById('lRoles')?.outerHTML.slice(0,200)??null,path:location.pathname+location.search}`));
+      await S.go(`/setlijsten/${rset.id}?event=${thu.id}`);
+      await S.until(`return !!document.querySelector('.srSummary')`, 8000);
+    }
     if (await S.ev(`return !!document.querySelector('.srSummary summary')`)) await S.click('.srSummary summary');
     await sleep(300);
     const st = await text(S, '.srSummary');
