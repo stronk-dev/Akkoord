@@ -1775,8 +1775,6 @@ parallel. A beat or stop requires the same band, member, tab and current
 sequence. A takeover references the observed sequence and creates a new
 identity. A beat without a destination keeps the current view during a
 private detour. The lease and follower heartbeats expire after one minute.
-The former `/api/live/set/{id}` and `/api/live/sets` endpoints are isolated
-compatibility paths for older tabs. Reload all devices to use Samen.
 
 On Podium a follow heartbeat includes the screen dimensions. For a shared
 chunk cue it also carries its sequence and half-open ranges of fully visible
@@ -1858,7 +1856,7 @@ there is a match. This grouping is reversible on the next read. Album
 settings, bookmarks, review progress, archives and recording metadata
 continue to use the original keys.
 
-**Linking a loose night.** `POST /api/sessions/link` creates a planner event
+**Linking a loose night.** `POST /api/nights/link` creates a planner event
 and changes the grouping keys, recording revisions and review references in
 one transaction. It keeps file paths, ownership and audiences. Migration
 0078 stores prior keys in `night_links`. `GET /api/sessions/resolve` prefers

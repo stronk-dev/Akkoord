@@ -26,5 +26,3 @@ const query = (q: string) => typeof matchMedia === 'function' && matchMedia(q).m
 export const isPhone = () => query(PHONE);
 /** Two panes side by side. */
 export const isWide = () => query(WIDE);
-/** The inspector docks beside the page. */
-export const isXl = () => query(XL);

@@ -25,7 +25,6 @@ import (
 //	GET    /api/afscheid                         oud-lid: the afscheidsmap
 //	GET    /api/afscheid/takeaway                oud-lid: what they took along
 //	GET    /api/leerlijst                        my Leerlijst (404: none)
-//	PUT    /api/leerlijst/items/{song} {done}    tick off (private)
 //	PUT    /api/leerlijst/share {on}             let the band see "klaar voor de gig: N van M"
 //	GET    /api/leerlijsten                      the band's lists (counts only when shared)
 //	GET    /api/leerlijsten/liedjes              a lid: {song: [names]} whose list each song is on
@@ -53,7 +52,6 @@ func (s *server) lineupRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/afscheid", s.auth(s.getAfscheid))
 	mux.Handle("GET /api/afscheid/takeaway", s.auth(s.afscheidTakeaway))
 	mux.Handle("GET /api/leerlijst", s.auth(s.getLeerlijst))
-	mux.Handle("PUT /api/leerlijst/items/{song}", s.auth(s.tickLeerlijst))
 	mux.Handle("PUT /api/leerlijst/share", s.auth(s.shareLeerlijst))
 	mux.Handle("GET /api/leerlijsten", s.auth(s.listLeerlijsten))
 	mux.Handle("GET /api/leerlijsten/liedjes", s.auth(s.learnSongOwners))
@@ -322,37 +320,6 @@ func (s *server) getLeerlijst(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		serverErr(w, err)
 		return
-	}
-	writeJSON(w, http.StatusOK, l)
-}
-
-func (s *server) tickLeerlijst(w http.ResponseWriter, r *http.Request) {
-	m := member(r)
-	song, err := strconv.ParseInt(r.PathValue("song"), 10, 64)
-	if err != nil {
-		writeErr(w, http.StatusNotFound, "not found")
-		return
-	}
-	var req struct {
-		Done bool `json:"done"`
-	}
-	if !readJSON(w, r, &req) {
-		return
-	}
-	if err := s.st.TickLearn(r.Context(), m.Workspace.ID, m.ID, song, req.Done); errors.Is(err, store.ErrNotFound) {
-		writeErr(w, http.StatusNotFound, "not found")
-		return
-	} else if err != nil {
-		serverErr(w, err)
-		return
-	}
-	l, err := s.st.LearnListOf(r.Context(), m.Workspace.ID, m.ID)
-	if err != nil {
-		serverErr(w, err)
-		return
-	}
-	if l.Share { // the band sees the count change; a private list tells nobody
-		s.lineupChanged(r)
 	}
 	writeJSON(w, http.StatusOK, l)
 }

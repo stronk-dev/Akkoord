@@ -376,12 +376,27 @@ func TestPlannerChangesSeenAndStale(t *testing.T) {
 	b := joined(t, ts, st, ws1, "Bas")
 	x := joined(t, ts, st, ws2, "X")
 	aid, bid := meID(a), meID(b)
+	// What is new since the last visit, as the Planner marks it: changes by
+	// others after last_seen, nothing before a first visit (a peek, no seen=1).
 	unseen := func(c *client) int {
-		var u struct{ Count int }
-		if code := c.do("GET", "/api/planner/unseen", nil, &u); code != 200 {
-			t.Fatalf("unseen = %d", code)
+		var p struct {
+			LastSeen int64 `json:"last_seen"`
+			First    bool  `json:"first_visit"`
+			Changes  []store.Change
 		}
-		return u.Count
+		if code := c.do("GET", dec, nil, &p); code != 200 {
+			t.Fatalf("planner = %d", code)
+		}
+		if p.First {
+			return 0
+		}
+		n := 0
+		for _, ch := range p.Changes {
+			if ch.At > p.LastSeen {
+				n++
+			}
+		}
+		return n
 	}
 	set := func(c *client, day, part string, ans any) {
 		if code := c.do("PUT", "/api/planner/availability", map[string]any{"day": day, "part": part, "answer": ans}, nil); code != 204 {

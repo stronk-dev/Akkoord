@@ -102,14 +102,6 @@ func (s *server) updateActivity() string {
 		}
 	}
 	s.presenting.Unlock()
-	s.leads.Lock()
-	for _, p := range s.leads.leases {
-		if p.until.After(now) {
-			state = "session"
-			break
-		}
-	}
-	s.leads.Unlock()
 	s.streams.mu.RLock()
 	for c := range s.streams.conns {
 		if c.pres.Doing == "record" {

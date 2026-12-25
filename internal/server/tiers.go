@@ -239,7 +239,7 @@ var homeRoutes = []string{
 	"GET /api/pleinen/{id}/handover", "POST /api/pleinen/{id}/handover", "POST /api/pleinen/{id}/handover/answer",
 	"GET /api/pleinen/{id}/topics", "POST /api/pleinen/{id}/topics", "GET /api/topics/{id}", "PUT /api/topics/{id}/follow",
 	"PUT /api/topics/{id}/moderation", "GET /api/pleinen/{id}/moderation",
-	"GET /api/pleinen", "POST /api/pleinen/{id}/join", "GET /api/pleinen/prefs", "PUT /api/pleinen/prefs", "GET /api/pleinen/digest",
+	"GET /api/pleinen", "POST /api/pleinen/{id}/join", "GET /api/pleinen/digest",
 	"GET /api/pleinen/{id}/messages/{msg}/scat", "GET /api/pleinen/{id}/messages/{msg}/audio",
 	"GET /api/pleinen/{id}/messages/{msg}/avatar",
 }
@@ -253,7 +253,7 @@ var aanhangRoutes = []string{
 	"GET /api/crew", "POST /api/crew", "POST /api/crew/preview",
 	"GET /api/crew/{id}/plot", "GET /api/crew/{id}/media/{asset}",
 	"GET /api/members", "GET /api/members/{id}/avatar", "GET /api/bands/resolve",
-	"GET /api/planner", "GET /api/planner/unseen", "POST /api/planner/seen",
+	"GET /api/planner", "POST /api/planner/seen",
 	// One gig as a calendar entry (W32): a confirmed gig, stripped as in the feed.
 	"GET /api/planner/events/{id}/ics",
 	"GET /api/search", "GET /api/notices", "POST /api/notices/seen",
@@ -291,7 +291,7 @@ var aanhangRoutes = []string{
 	"GET /api/pleinen/{id}/handover", "POST /api/pleinen/{id}/handover", "POST /api/pleinen/{id}/handover/answer",
 	"GET /api/pleinen/{id}/topics", "POST /api/pleinen/{id}/topics", "GET /api/topics/{id}", "PUT /api/topics/{id}/follow",
 	"PUT /api/topics/{id}/moderation", "GET /api/pleinen/{id}/moderation",
-	"GET /api/pleinen", "POST /api/pleinen/{id}/join", "GET /api/pleinen/prefs", "PUT /api/pleinen/prefs", "GET /api/pleinen/digest",
+	"GET /api/pleinen", "POST /api/pleinen/{id}/join", "GET /api/pleinen/digest",
 	"GET /api/pleinen/{id}/messages/{msg}/scat", "GET /api/pleinen/{id}/messages/{msg}/audio",
 	"GET /api/pleinen/{id}/messages/{msg}/avatar",
 	// Wie betaalde wat (wbw.go): aanhang only at an event they went to (an

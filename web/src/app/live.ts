@@ -33,7 +33,7 @@ import { t } from './i18n.ts';
 import { spotOf, presenceLine, stateLine, goTarget, DOING_ORDER, deviceView, streamMode, retryDelay, type Activity, type Spot, type TabState } from './presencepure.ts';
 
 export interface LiveEvent {
-  type: 'changed' | 'presence' | 'relay' | 'job' | 'stage' | 'session' | 'away';
+  type: 'changed' | 'presence' | 'relay' | 'job' | 'session' | 'away';
   topic?: string; path?: string; by?: string; member?: number; client?: string;
   /** state: '' a visible page, 'away' a hidden one, 'left' net nog hier (no client). */
   data?: any; here?: { client: string; member: number; name: string; where?: string; doing?: string; state?: 'away' | 'left' }[];

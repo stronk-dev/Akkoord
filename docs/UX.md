@@ -8505,8 +8505,8 @@ groep*):
   has a spoken summary and the same privacy boundary as the list.
 - **One tick, stored once.** A Leerlijst song is a `work_items` row with
   `learn_list` set (migration 0132 moved every learn item over with its
-  tick and dropped `learn_items`). The Leerlijst API (`PUT
-  /api/leerlijst/items/{song}`) writes the same row. The band's songs keep
+  tick and dropped `learn_items`). A tick anywhere (Oefenen, the gig ring)
+  writes that row through `PATCH /api/practice/work/{id}`. The band's songs keep
   the band's order and cannot be removed by the member (409); they are
   ticked off, and the band takes them away.
 - **The gig ring counts the same rows.** *Afvinken* in the ring ticks the

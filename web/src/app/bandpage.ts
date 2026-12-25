@@ -521,18 +521,6 @@ async function savePage(patch: Partial<Page> & { bio?: string; city?: string }, 
   return true;
 }
 
-/** Switch the band's public page on (a lid, from the release dialog): the
- *  same PUT as the switch in Band → Bandpagina. Resolves the page's slug, or ''
- *  with a toast when it could not. */
-export async function publicPageOn(): Promise<string> {
-  const r = await api<Doc>('GET', '/api/band/page', undefined, true);
-  if (!r.ok) { toast(uiText('uiBand.lukteNietProbeerHetOnder'), 5000, 'shake'); return '' }
-  if (!r.j.public_allowed) { toast(r.j.public_refused === 'plan' ? uiText('uiBand.julliePlanHeeftGeenOpenbare') : uiText('uiBand.openbareBandpaginaSStaanOp'), 5000, 'shake'); return '' }
-  doc = r.j;
-  if (!(await savePage({ public: { ...r.j.page.public, on: true } }))) return '';
-  const again = await api<Doc>('GET', '/api/band/page', undefined, true);
-  return again.ok ? again.j.page.public.slug || 'on' : 'on';
-}
 
 /** A wide picture (the group photo): long edge at most 1600 px, never cropped; WebP where the browser can, else JPEG. Re-encoding drops the file's metadata; the server strips it again. */
 async function shrinkWide(f: Blob): Promise<Blob> {

@@ -347,19 +347,6 @@ func (s *server) putRoles(required bool) http.HandlerFunc {
 	}
 }
 
-// unseen: how many planner changes by others since my last visit (rail badge).
-func (s *server) plannerUnseen(w http.ResponseWriter, r *http.Request) {
-	n, err := s.st.Unseen(r.Context(), member(r))
-	if !store.Full(member(r).Tier) {
-		n, err = s.st.UnseenGigs(r.Context(), member(r))
-	}
-	if err != nil {
-		serverErr(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]int{"count": n})
-}
-
 // myAgendaOpen belongs to /api/me/agenda only. A band's own planner and
 // badge never receive the names or appointments of the other bands.
 func (s *server) myAgendaOpen(w http.ResponseWriter, r *http.Request) {

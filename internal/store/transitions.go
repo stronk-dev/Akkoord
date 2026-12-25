@@ -889,24 +889,6 @@ func (s *Store) LearnListOf(ctx context.Context, ws, member int64) (LearnList, e
 	return l, nil
 }
 
-// TickLearn ticks a song on member's own list off (or back): the same tick
-// as on Oefenen, the song's item in the one list.
-func (s *Store) TickLearn(ctx context.Context, ws, member, song int64, done bool) error {
-	var at any // NULL: back to open
-	if done {
-		at = now()
-	}
-	res, err := s.DB.ExecContext(ctx, `UPDATE work_items SET done_at = CASE WHEN ?1 IS NULL THEN NULL ELSE coalesce(done_at, ?1) END
-		WHERE member_id = ?2 AND song_id = ?3 AND learn_list = (SELECT id FROM learn_lists WHERE workspace_id = ?4 AND member_id = ?2)`, at, member, song, ws)
-	if err != nil {
-		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
-	}
-	return nil
-}
-
 // ShareLearn: does the band see "klaar voor de gig: N van M"?
 func (s *Store) ShareLearn(ctx context.Context, ws, member int64, on bool) error {
 	res, err := s.DB.ExecContext(ctx, `UPDATE learn_lists SET share = ? WHERE workspace_id = ? AND member_id = ?`, on, ws, member)

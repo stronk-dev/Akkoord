@@ -34,10 +34,6 @@ export function rolesOf(song: number): RoleSet | null {
   return e.set;
 }
 
-/** After a Bezetting change: read the song's parts again. */
-export function forgetRoles(song?: number) {
-  for (const k of [...sets.keys()]) if (!song || k.endsWith(`/${song}`)) sets.delete(k);
-}
 
 function roleSetOf(parts: Part[], me: number): RoleSet {
   const names = roleNames(parts);

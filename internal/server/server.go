@@ -59,7 +59,6 @@ type server struct {
 	versionCheck versionChecker
 
 	catRoute   catalogueRoute
-	leads      stageLeads
 	presenting bandSessions
 	st         *store.Store
 	app        []byte
@@ -353,9 +352,6 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("POST /api/live", s.auth(s.livePost))
 	mux.Handle("GET /api/live/sessions", s.auth(s.bandSession))
 	mux.Handle("POST /api/live/sessions", s.auth(s.bandSession))
-	mux.Handle("GET /api/live/sets", s.auth(s.stageLeads))
-	mux.Handle("GET /api/live/set/{id}", s.auth(s.stagePosition))
-	mux.Handle("POST /api/live/set/{id}", s.auth(s.stagePosition))
 	mux.Handle("PATCH /api/me", s.auth(s.patchMe))
 	mux.Handle("GET /api/me/rekening", s.auth(s.getMyIBAN))
 	mux.Handle("PUT /api/me/rekening", s.auth(s.putMyIBAN))
@@ -412,14 +408,12 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("GET /api/planner", s.auth(s.getPlanner))
 	mux.Handle("PUT /api/planner/availability", s.auth(s.putAvailability))
 	mux.Handle("POST /api/planner/confirm", s.auth(s.confirmAvailability))
-	mux.Handle("GET /api/planner/unseen", s.auth(s.plannerUnseen))
 	mux.Handle("GET /api/planner/open", s.auth(s.plannerOpen))
 	mux.Handle("POST /api/planner/seen", s.auth(s.plannerSeen))
 	mux.Handle("PUT /api/planner/roles", s.auth(s.putRoles(false)))
 	mux.Handle("PUT /api/planner/required", s.auth(s.putRoles(true)))
 	// /api/sessions is the alias of /api/nights for one release (S96 B3).
 	mux.Handle("GET /api/sessions", s.auth(s.nightIndex))
-	mux.Handle("POST /api/sessions/link", s.auth(s.linkNight))
 	s.padRoutes(mux)
 	mux.Handle("GET /api/sessions/resolve", s.auth(s.resolveNight))
 	s.nightRoutes(mux)

@@ -403,23 +403,6 @@ func (s *Store) changes(ctx context.Context, m Member, since int64, limit int) (
 	return out, rows.Err()
 }
 
-// Unseen counts changes by others since the member last opened the planner.
-// Before their first visit there is nothing to compare with: a newcomer
-// gets no count of everything changed since joining (U80, U85).
-func (s *Store) Unseen(ctx context.Context, m Member) (int, error) {
-	if first, err := s.firstPlannerVisit(ctx, m.ID); err != nil || first {
-		return 0, err
-	}
-	since, err := s.lastSeen(ctx, m.ID)
-	if err != nil {
-		return 0, err
-	}
-	var n int
-	err = s.DB.QueryRowContext(ctx, `SELECT count(*) FROM planner_changes c JOIN members mb ON mb.id = c.member_id
-		WHERE c.workspace_id = ? AND coalesce(c.by_member, c.member_id) != ? AND c.at > ? AND mb.removed_at IS NULL`, m.Workspace.ID, m.ID, since).Scan(&n)
-	return n, err
-}
-
 // AskDays: how far ahead "needs my answer" looks, from today.
 const AskDays = 30
 
@@ -512,19 +495,6 @@ func (s *Store) OpenAsks(ctx context.Context, m Member, today string) ([]OpenAsk
 		}
 	}
 	return out, rows.Err()
-}
-
-// UnseenGigs: Unseen for aanhang, who see only confirmed gigs change.
-func (s *Store) UnseenGigs(ctx context.Context, m Member) (int, error) {
-	since, err := s.lastSeen(ctx, m.ID)
-	if err != nil {
-		return 0, err
-	}
-	var n int
-	err = s.DB.QueryRowContext(ctx, `SELECT count(*) FROM planner_changes c JOIN members mb ON mb.id = c.member_id
-		WHERE c.workspace_id = ? AND c.member_id != ? AND c.at > ? AND mb.removed_at IS NULL AND c.event_kind = 'optreden'
-		AND EXISTS (SELECT 1 FROM events e WHERE e.workspace_id = c.workspace_id AND e.day = c.day AND e.part = c.part AND e.kind = 'optreden' AND e.state = 'bevestigd')`, m.Workspace.ID, m.ID, since).Scan(&n)
-	return n, err
 }
 
 type execer interface {
