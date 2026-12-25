@@ -2,11 +2,13 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -16,9 +18,29 @@ import (
 
 var followLinkRe = regexp.MustCompile(`https://akkoord\.example(/m/volg(?:-stop)?/[A-Za-z0-9_.-]+)`)
 
-// visitor posts the public follow form as a browser without an account
-// would, and returns the status and where it sends the browser next.
+// followPost posts the public follow form as a browser without an account
+// would, through the gate (it solves the proof of work as the gate's script
+// does), and returns the status and where it sends the browser next.
 func followPost(t *testing.T, base, path, address string, extra url.Values) (int, string) {
+	t.Helper()
+	old := followMinAge
+	followMinAge = 0
+	t.Cleanup(func() { followMinAge = old })
+	code, loc, page := followSend(t, base, path, address, extra)
+	if code != 200 || !strings.Contains(page, `id="gateForm"`) {
+		return code, loc
+	}
+	ch, bits := gateChallenge(t, page)
+	v := url.Values{"challenge": {ch}, "nonce": {solveWork(ch, bits)}}
+	for k, x := range extra {
+		v[k] = x
+	}
+	code, loc, _ = followSend(t, base, path, address, v)
+	return code, loc
+}
+
+// followSend: one POST of the form (or the gate's form).
+func followSend(t *testing.T, base, path, address string, extra url.Values) (int, string, string) {
 	t.Helper()
 	v := url.Values{"address": {address}}
 	for k, x := range extra {
@@ -33,8 +55,31 @@ func followPost(t *testing.T, base, path, address string, extra url.Values) (int
 	if err != nil {
 		t.Fatal(err)
 	}
-	res.Body.Close()
-	return res.StatusCode, res.Header.Get("Location")
+	defer res.Body.Close()
+	b, _ := io.ReadAll(res.Body)
+	return res.StatusCode, res.Header.Get("Location"), string(b)
+}
+
+var gateRe = regexp.MustCompile(`data-challenge="([^"]+)" data-bits="(\d+)"`)
+
+func gateChallenge(t *testing.T, page string) (string, int) {
+	t.Helper()
+	m := gateRe.FindStringSubmatch(page)
+	if m == nil {
+		t.Fatalf("no challenge on the gate page:\n%s", page)
+	}
+	n, _ := strconv.Atoi(m[2])
+	return m[1], n
+}
+
+// solveWork: the gate script's search, in Go.
+func solveWork(ch string, bits int) string {
+	for n := 0; ; n++ {
+		h := sha256.Sum256([]byte(ch + ":" + strconv.Itoa(n)))
+		if LeadingZeroBits(h[:]) >= bits {
+			return strconv.Itoa(n)
+		}
+	}
 }
 
 // Volgen per e-mail (DESIGN §10.15): a visitor without an account follows

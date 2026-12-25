@@ -267,29 +267,40 @@ func (m *mailer) origin(st mailSettings) string {
 var errMailOff = errors.New("mail is off")
 var errMailLimit = errors.New("mail limit reached")
 
-// publicMailHourly: the budget of mail a stranger can cause, apart from the
-// shared hourly cap (M50).
-const publicMailHourly = 20
+// publicMailHourly: the budget of mail a stranger can cause without proof
+// of work, apart from the shared hourly cap (M50); workedMailHourly: the
+// follow confirmations whose gate work was done (followgate.go).
+const (
+	publicMailHourly = 20
+	workedMailHourly = 60
+)
 
-// publicMail: the kinds a stranger can cause from a public page (the
-// follow form's confirmation, a report's receipt and decision). They count
-// against publicMailHourly only, so a wave of them never holds back the
-// bands' notices, and the bands' mail never shuts the public form.
-var publicMail = []string{"follow_confirm", "melden"}
+// publicMail: the kinds a stranger can cause from a public page without
+// proof of work (the follow form without script, a report's receipt and
+// decision). They count against publicMailHourly only, so a wave of them
+// never holds back the bands' notices, and the bands' mail never shuts the
+// public form. A follow confirmation with the work done (follow_confirm)
+// has its own budget; none of these count toward the shared cap.
+var (
+	publicMail = []string{"follow_slow", "melden"}
+	outsideCap = []string{"follow_slow", "melden", "follow_confirm"}
+)
 
 // deliver sends one mail of kind to acct's address (to), within the limits,
 // and logs the outcome class. Security mail and links someone asked for
 // skip the per-person limit; security and recovery skip the hourly cap,
-// and public mail has its own budget apart from it.
+// and public mail has its own budgets apart from it.
 func (m *mailer) deliver(ctx context.Context, st mailSettings, acct int64, kind, to string, msg mail.Message) error {
 	t := m.now().Unix()
 	var over bool
 	switch {
 	case kind == "security" || kind == "recover":
+	case kind == "follow_confirm":
+		over = m.s.st.MailKindCount(ctx, t-3600, []string{kind}, false) >= workedMailHourly
 	case slices.Contains(publicMail, kind):
 		over = m.s.st.MailKindCount(ctx, t-3600, publicMail, false) >= publicMailHourly
 	default:
-		over = m.s.st.MailKindCount(ctx, t-3600, publicMail, true) >= st.Hourly
+		over = m.s.st.MailKindCount(ctx, t-3600, outsideCap, true) >= st.Hourly
 	}
 	if over || (kind == "notices" || kind == "digest") && m.s.st.MailChosenCount(ctx, acct, t-86400) >= st.Daily {
 		m.s.st.MailSent(ctx, acct, kind, "limit")

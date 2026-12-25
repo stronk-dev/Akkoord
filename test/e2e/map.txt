@@ -961,6 +961,8 @@ test/e2e/eml.mjs                mail mailrecover
 web/brand/akkoord-logo-mail.png mail mailrecover
 # Volgen per e-mail (E64): fans follow a band's public page by mail.
 internal/server/mailfollow.go   mail publicrelease signedout buiten profile verhuizenapp
+internal/server/followgate.go   mail publicrelease buiten
+internal/server/followgate.js   mail publicrelease buiten
 internal/store/mailfollow.go    mail publicrelease buiten verhuizenapp
 internal/db/migrations/0213_mail_follows.sql mail publicrelease buiten
 # FrameWorks: only the isolated test transport

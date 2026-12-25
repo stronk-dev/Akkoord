@@ -131,6 +131,7 @@ type server struct {
 	photoGuard  noticeGuard  // Sta jij hierop? and the consent link (publicphotos.go)
 	// Avond aanvragen (mediation.go): the same guard for the organiser form
 	eveGuard    requestGuard
+	followGuard requestGuard // the follow form's gate (followgate.go)
 	organiserMu sync.RWMutex // handover vs. status checks and subsequent actions
 	// public band pages (publicpage.go): -public-pages=false switches them off
 	publicOff    bool

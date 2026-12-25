@@ -4541,11 +4541,11 @@ after a test mail that went through; a changed relay needs a new test.
 Limits: at most N mails per hour for the server (default 120) and N notice
 mails and overviews per person per day (default 12). Security notices and
 recovery links never wait for the hourly cap. Mail a stranger can cause from
-a public page (the follow form's confirmation, a report's receipt and
-decision from `/melden`) has its own budget of 20 an hour and never counts
-toward the cap, so a wave of them never holds back the bands' notices (M50,
-`publicMail`). The follow form has no proof of work: the public pages run no
-script. `akkoord admin set mail
+a public page never counts toward the cap, so a wave of it never holds back
+the bands' notices (M50): a follow confirmation whose gate work was done
+(`follow_confirm`) has 60 an hour; one sent without script (`follow_slow`)
+and a report's receipt and decision from `/melden` (`melden`) share 20 an
+hour (`publicMail`). `akkoord admin set mail
 off` (or the switch in the box) stops everything and keeps addresses and
 choices. *Server inrichten* has an *E-mail* journey.
 
@@ -4620,14 +4620,26 @@ default, after a test mail like the others). While it is on and a band's public
 page shows, `/p/{slug}` (a jump in the header and a box above *Dichter bij de
 band*) and each public release of that band carry a form with one address
 field, no script: `POST /p/{slug}/volgen[?r={release}]` (same origin, a
-honeypot, the public pages' rate limit) answers the same for every valid
-address (`?volgen=verstuurd#volgen`, back on the page it came from) and stores
+honeypot, the public pages' rate limit, and a proof-of-work gate, below)
+answers the same for every valid address (`?volgen=verstuurd#volgen`, back on the page it came from) and stores
 the address with its HMAC lookup and the visitor's language
 (Accept-Language). A confirm mail goes only when the address does not follow
 yet, at most once per 15 minutes per band and five a day per address; it names
 the band, says what comes and that nothing goes without the tap, and has no
 unsubscribe (nothing to stop yet). `/m/volg/{token}` (24 hours, single use)
 shows a button; the POST confirms. An unconfirmed row goes after a day.
+**The gate** (M50, Anubis-style; band leader, 25 Dec 2026: "anubis of iets in
+die richting?"): the public pages stay without script, so the form's POST
+first answers a short page (`followgate.go`), the only public page with a
+script: our own (`followgate.js`, the search of `pow.ts`, no comments because
+`html/template` drops them), allowed by its SHA-256 in the CSP alone
+(`default-src 'none'; script-src 'sha256-…'`). It solves a challenge of the
+*Band aanvragen* kind, its mac bound to the band and the address
+(`challengeFor`, `checkWorkFor`), waits out the minimum age (4 s) and posts
+the form again; a solved challenge counts once (`requestGuard.once`). Without
+script the page shows *Versturen*: after the same 4 s the follow goes, its
+mail through the small public budget (`follow_slow`); a tap before that asks
+to tap again. Operators may still put Anubis itself in front (§6.4).
 **What comes**: only public releases (the page's own list) and upcoming gigs
 marked public, and only what became public after the confirmation. The mail
 loop records each band's public items in the order it first sees them

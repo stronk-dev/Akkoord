@@ -472,7 +472,7 @@ try {
   check(await V.ev(`const m=document.getElementById('followMail'),a=document.getElementById('follow');return !!m&&m.classList.contains('pri')&&m.getAttribute('href')==='#volgen'&&!!a&&!a.classList.contains('pri')&&!!(m.compareDocumentPosition(a)&Node.DOCUMENT_POSITION_FOLLOWING)`), 'signed out with mail: Volg per e-mail comes first, the account door beside it (S84)');
   await shot(V, 'follow-release');
   await V.ev(`document.getElementById('volgAddr').value='luisteraar@voorbeeld.nl';document.getElementById('volgForm').requestSubmit()`);
-  check(await V.until(`return location.pathname===${JSON.stringify(pub)}&&!!document.getElementById('volgSent')`, 8000), 'sent from the release page: back on the release, asked to confirm from the mail');
+  check(await V.until(`return location.pathname===${JSON.stringify(pub)}&&!!document.getElementById('volgSent')`, 30000), 'sent from the release page: back on the release, asked to confirm from the mail');
   let confirmMail = '';
   for (const end = Date.now() + 15000; !confirmMail && Date.now() < end; await sleep(250)) {
     try { for (const n of (await import('node:fs')).readdirSync(MAILDIR)) { const t = (await import('node:fs')).readFileSync(MAILDIR + '/' + n, 'utf8'); if (/luisteraar@voorbeeld\.nl/.test(t) && /\/m\/volg\//.test(t)) confirmMail = t } } catch { }

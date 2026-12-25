@@ -98,7 +98,9 @@ func WithMoves(mk func(*sql.DB, string) MoveRunner, dir string) Option {
 }
 
 // moveFetch: the key check's HTTP client (tests swap it).
-var moveFetch = func(ctx context.Context, origin string) (fed.Document, error) { return fed.FetchDocument(ctx, origin, nil) }
+var moveFetch = func(ctx context.Context, origin string) (fed.Document, error) {
+	return fed.FetchDocument(ctx, origin, nil)
+}
 
 func (s *server) initMoves() {
 	if s.moveMk == nil {

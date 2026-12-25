@@ -517,8 +517,18 @@ try {
   // headers, links that open without an account, never lyrics or band data.
   const mcfg = (await call(A, 'GET', '/api/admin/mail')).j;
   check((await call(A, 'PUT', '/api/admin/mail', { rev: mcfg?.rev, fans: true })).j?.fans === true, 'fans may follow bands by mail');
-  const fol = await fetch(BASE + '/p/' + slug + '/volgen', { method: 'POST', redirect: 'manual', body: 'address=fan%40voorbeeld.nl',
+  // M50: the first POST answers the check page; its proof of work, solved here as its script would, goes on.
+  const folPost = body => fetch(BASE + '/p/' + slug + '/volgen', { method: 'POST', redirect: 'manual', body,
     headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Sec-Fetch-Site': 'same-origin', 'Accept-Language': 'nl' } });
+  const gateRes = await folPost('address=fan%40voorbeeld.nl');
+  const gateHtml = await gateRes.text();
+  const [, gch, gbits] = gateHtml.match(/data-challenge="([^"]+)" data-bits="(\d+)"/) || [];
+  check(gateRes.status === 200 && gch && /script-src 'sha256-/.test(gateRes.headers.get('content-security-policy') || ''), 'M50: the follow form answers a check page whose script runs by its hash only', gateRes.status);
+  const { createHash } = await import('node:crypto');
+  let gnonce = 0;
+  for (; ; gnonce++) { const h = createHash('sha256').update(`${gch}:${gnonce}`).digest(); let z = 0; for (const b of h) { if (b === 0) { z += 8; continue } z += Math.clz32(b) - 24; break } if (z >= +gbits) break }
+  await sleep(4200);
+  const fol = await folPost(`address=fan%40voorbeeld.nl&challenge=${encodeURIComponent(gch)}&nonce=${gnonce}`);
   check(fol.status === 303 && /volgen=verstuurd/.test(fol.headers.get('location') || ''), 'the follow form answers: check your mail', fol.status);
   const fc = await mailTo('fan@', m => mailLinks(m, BASE).some(u => u.includes('/m/volg/')));
   check(!!fc && /Wolvenband/.test(fc.subject) && !fc.hdr('List-Unsubscribe') && !leaks(fc.text + fc.html, [...LYRIC, ...PRIVATE]).length, 'the confirm mail names the band, asks to confirm, no lyrics or member names', fc?.subject);

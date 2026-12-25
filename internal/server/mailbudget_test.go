@@ -36,16 +36,26 @@ func TestMailBudgets(t *testing.T) {
 		}
 	}
 
-	// A wave of follow confirmations fills the public budget only.
-	fill("follow_confirm", publicMailHourly)
-	if err := send("follow_confirm"); !errors.Is(err, errMailLimit) {
-		t.Fatalf("follow confirmations past their own budget: %v", err)
+	// A wave of no-script follow confirmations fills the public budget only.
+	fill("follow_slow", publicMailHourly)
+	if err := send("follow_slow"); !errors.Is(err, errMailLimit) {
+		t.Fatalf("no-script follow confirmations past their own budget: %v", err)
 	}
 	if err := send("melden"); !errors.Is(err, errMailLimit) {
 		t.Fatalf("report receipts share the public budget: %v", err)
 	}
+	if err := send("follow_confirm"); err != nil {
+		t.Fatalf("a follow confirmation with the gate's work done has its own budget: %v", err)
+	}
 	if err := send("notices"); err != nil {
 		t.Fatalf("the bands' notices still go after a wave of public mail: %v", err)
+	}
+	fill("follow_confirm", workedMailHourly)
+	if err := send("follow_confirm"); !errors.Is(err, errMailLimit) {
+		t.Fatalf("worked follow confirmations past their budget: %v", err)
+	}
+	if err := send("notices"); err != nil {
+		t.Fatalf("worked confirmations never use the shared cap: %v", err)
 	}
 
 	// The shared cap is full: public mail and recovery still go.
@@ -53,7 +63,7 @@ func TestMailBudgets(t *testing.T) {
 	if err := send("notices"); !errors.Is(err, errMailLimit) {
 		t.Fatalf("the shared cap holds: %v", err)
 	}
-	if err := send("follow_confirm"); err != nil {
+	if err := send("follow_slow"); err != nil {
 		t.Fatalf("a follow confirmation has its own budget: %v", err)
 	}
 	if err := send("recover"); err != nil {

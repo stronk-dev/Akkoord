@@ -283,7 +283,11 @@ try {
   check(await F.ev(`return document.documentElement.scrollWidth<=390&&/release|optreden/.test(document.getElementById('volgen').textContent)`), 'the follow box fits at 390 px and says what comes by mail');
   if (SHOTS) { await F.ev(`document.getElementById('volgen').scrollIntoView()`); await F.shot(join(SHOTS, 'follow-form-390.png')) }
   await F.ev(`document.getElementById('volgAddr').value='fan@voorbeeld.nl';document.getElementById('volgForm').requestSubmit()`);
-  check(await F.until(`return document.readyState==='complete'&&!!document.getElementById('volgSent')`, 8000), 'sent: the page says to confirm from the mail');
+  // M50: the gate first: a short page whose own script solves a proof of work, then posts on by itself.
+  const gate = await F.until(`return document.readyState==='complete'&&!!document.getElementById('gateForm')&&{work:!document.getElementById('gateWork').hidden,text:document.getElementById('gatePage').textContent,fits:document.documentElement.scrollWidth<=390}`, 8000);
+  check(gate?.work && /puzzel/.test(gate.text) && gate.fits, 'M50: the follow form passes a short check page that works by itself', gate);
+  if (SHOTS) await F.shot(join(SHOTS, 'follow-gate-390.png'));
+  check(await F.until(`return document.readyState==='complete'&&!!document.getElementById('volgSent')`, 30000), 'sent: the page says to confirm from the mail');
   if (SHOTS) await F.shot(join(SHOTS, 'follow-sent-390.png'));
   const fanConfirm = await mailTo('fan@voorbeeld.nl', m => !!linkIn(m, '/m/volg/'));
   check(!!fanConfirm && /De Wolven/.test(fanConfirm.subject) && !fanConfirm.hdr('List-Unsubscribe'), 'a confirm mail names the band and has nothing to unsubscribe from yet', fanConfirm?.subject);
@@ -292,6 +296,44 @@ try {
   await F.ev(`document.querySelector('#mailPage button').click()`);
   check(await F.until(`return document.getElementById('mailPage')?.dataset.state==='volgt'`, 8000), 'one tap: the fan follows the band');
   if (SHOTS) await F.shot(join(SHOTS, 'follow-confirmed-390.png'));
+  // M50: without JavaScript the gate offers Versturen; too early it asks to wait, then the follow goes.
+  {
+    const G = await newPage(BASE);
+    await G.send('Page.navigate', { url: BASE + '/p/' + slug });
+    await G.until(`return document.readyState==='complete'&&!!document.getElementById('volgForm')`);
+    const html = async () => { const d = await G.send('DOM.getDocument', { depth: -1 }); return (await G.send('DOM.getOuterHTML', { nodeId: d.root.nodeId })).outerHTML };
+    const tap = async sel => {
+      const r = await G.ev(`const b=document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2}`);
+      for (const type of ['mousePressed', 'mouseReleased']) await G.send('Input.dispatchMouseEvent', { type, x: r.x, y: r.y, button: 'left', clickCount: 1 });
+    };
+    await G.ev(`document.getElementById('volgAddr').value='zonderjs@voorbeeld.nl';document.getElementById('volgen').scrollIntoView({block:'center'})`);
+    await G.send('Emulation.setScriptExecutionDisabled', { value: true });
+    await tap('#volgForm .volgbtn');
+    let page = '';
+    for (const end = Date.now() + 8000; !/id="gateSlow"/.test(page) && Date.now() < end; await sleep(200)) page = await html().catch(() => '');
+    check(/id="gateSlow"/.test(page) && /JavaScript staat uit/.test(page), 'M50: without JavaScript the check page offers Versturen');
+    if (SHOTS) for (const [w, h, dark] of [[390, 844, false], [1440, 900, false], [390, 844, true], [1440, 900, true]]) {
+      await G.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] });
+      await G.size(w, h); await sleep(250);
+      await G.shot(join(SHOTS, `follow-gate-noscript-${w}-${dark ? 'dark' : 'light'}.png`));
+    }
+    await G.send('Emulation.setEmulatedMedia', { features: [] }); await G.size(1440, 900);
+    // Tapping at once is too early (the short wait); the page asks again.
+    const slowAt = async () => { const d = await G.send('DOM.getDocument', { depth: -1 }); const q = await G.send('DOM.querySelector', { nodeId: d.root.nodeId, selector: '#gateSlow' }); const b = await G.send('DOM.getBoxModel', { nodeId: q.nodeId }); const c = b.model.content; return { x: (c[0] + c[2]) / 2, y: (c[1] + c[5]) / 2 } };
+    const tapSlow = async () => { const r = await slowAt(); for (const type of ['mousePressed', 'mouseReleased']) await G.send('Input.dispatchMouseEvent', { type, x: r.x, y: r.y, button: 'left', clickCount: 1 }) };
+    await tapSlow();
+    page = '';
+    for (const end = Date.now() + 8000; !/id="gateWait"/.test(page) && Date.now() < end; await sleep(200)) page = await html().catch(() => '');
+    check(/id="gateWait"/.test(page), 'M50: a tap before the short wait asks to tap again in a few seconds');
+    if (SHOTS) await G.shot(join(SHOTS, 'follow-gate-wait-1440.png'));
+    await sleep(4500);
+    await tapSlow();
+    page = '';
+    for (const end = Date.now() + 8000; !/id="volgSent"/.test(page) && Date.now() < end; await sleep(200)) page = await html().catch(() => '');
+    check(/id="volgSent"/.test(page), 'M50: Versturen after the wait: the follow goes, the page says to confirm from the mail');
+    check(!!await mailTo('zonderjs@voorbeeld.nl', m => !!linkIn(m, '/m/volg/')), 'M50: the confirm mail comes without JavaScript too');
+    await G.send('Emulation.setScriptExecutionDisabled', { value: false });
+  }
   const countIs = async n => {
     await A.go('/band/bandpagina');
     return A.until(`const b=document.querySelector('#bpFollowBlk [data-follow-count]');return !!b&&b.dataset.followCount==='${n}'&&!document.getElementById('bpFollowBlk').textContent.includes('@')`, 10000);

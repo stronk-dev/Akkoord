@@ -460,6 +460,8 @@ Akkoord sends mail only through one relay you choose; it never looks up or deliv
 1. **Set the relay.** In Beheer → Inrichten → E-mail (`/beheer?tab=inrichten&view=email`): host, port, user, password and the sender address. Or on the server, which keeps the password out of the database and its backups: `AKKOORD_SMTP=smtps://user@mail.example:465?from=akkoord@example.org&name=Akkoord` (or `smtp+starttls://…:587`; plain `smtp://localhost:25` only for a relay on the same machine) and the password in a file named by `AKKOORD_SMTP_PASSWORD_FILE`. A private relay with its own CA: `AKKOORD_SMTP_CA=/path/ca.pem`. TLS is required and the certificate is checked.
 2. **Test.** *Testmail sturen* sends one mail to your own confirmed address. *Domein controleren* looks up the sender domain's SPF and DMARC records, and DKIM for a selector you type, only when you tap it.
 3. **Choose the uses.** Notices by mail, the Monday overview and recovery by mail are separate switches; each person still opts in under Ik → Instellingen → Meldingen (`/ik/instellingen#meldingen`).
+Mail that strangers can trigger from a public page has its own hourly budget, apart from the hourly cap the bands' notices share: follow confirmations whose browser passed the built-in proof of work (60 an hour), and those sent without JavaScript together with report receipts (20 an hour). Security notices and recovery links never wait for the cap.
+
 4. **Switch it off.** `akkoord admin set mail off`, or the switch in the same screen. Addresses, tokens and the password never appear in logs.
 
 ## Song lookup keys, Spotify and the catalogue
@@ -621,7 +623,7 @@ The load test in `test/load` measures what one server holds (`make load-remote` 
 
 ## Anubis (optional)
 
-The *Band aanvragen* form already carries its own proof of work, so [Anubis](https://github.com/TecharoHQ/anubis) isn't needed. If you put it in front anyway, let these paths through unchallenged, or the app, calendars and links break: `/api/*`, `/assets/*`, `/brand/*`, `/cal/*`, `/uitagenda.ics` and `/uitagenda.rss` (calendar apps and feed readers run no JavaScript), share links `/s/*`, invites `/i/*`, device codes `/d/*`, pairing `/koppel/*`, `/sw.js`, `/manifest.webmanifest`, `/favicon.ico`, `/healthz`, `/.well-known/*`, and a separate media origin if you use one. An example policy is in [DESIGN §6.4](docs/DESIGN.md#64-admin-tooling-no-open-sign-up-band-aanvragen-dec-2026).
+The *Band aanvragen* form and the public *Volg per e-mail* form already carry their own proof of work, so [Anubis](https://github.com/TecharoHQ/anubis) isn't needed. You can still put Anubis itself in front of your reverse proxy. If you put it in front anyway, let these paths through unchallenged, or the app, calendars and links break: `/api/*`, `/assets/*`, `/brand/*`, `/cal/*`, `/uitagenda.ics` and `/uitagenda.rss` (calendar apps and feed readers run no JavaScript), share links `/s/*`, invites `/i/*`, device codes `/d/*`, pairing `/koppel/*`, `/sw.js`, `/manifest.webmanifest`, `/favicon.ico`, `/healthz`, `/.well-known/*`, and a separate media origin if you use one. An example policy is in [DESIGN §6.4](docs/DESIGN.md#64-admin-tooling-no-open-sign-up-band-aanvragen-dec-2026).
 
 ## Verified upgrades
 
