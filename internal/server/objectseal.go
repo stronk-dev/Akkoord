@@ -142,7 +142,7 @@ type sealTarget struct {
 // sealTarget: the store of this kind; "" is the machine's when there is
 // one, else the bucket's.
 func (s *server) sealTarget(kind string) *sealTarget {
-	if v := s.vault; v != nil && v.storage != nil && (kind == "" || kind == "machine") {
+	if v := s.vault; v != nil && v.storage != nil && (kind == "machine" || kind == "" && s.vaultInUse()) {
 		return &sealTarget{kind: "machine", dir: v.dir, mu: &v.mu, cfg: &v.cfg, codec: v.storage, count: &s.sealCount}
 	}
 	if c := s.s3seal; c != nil && s.s3Target() != "" && (kind == "" || kind == "s3") {

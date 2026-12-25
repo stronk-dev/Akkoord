@@ -137,23 +137,24 @@ func (s *server) adminStorage(w http.ResponseWriter, r *http.Request) {
 		}
 		// A pre-pairing (or stale) admin page cannot approve a different
 		// destination. Clearing a band override can also enable remote copies.
-		if q.Policy != "local" && (s.vault == nil && q.Session != "" ||
-			s.vault != nil && (q.Session == "" || q.Session != s.vault.session)) {
+		machine := s.vaultInUse()
+		if q.Policy != "local" && (!machine && q.Session != "" && s.vault == nil ||
+			machine && (q.Session == "" || q.Session != s.vault.session)) {
 			writeErr(w, 409, "storage session changed")
 			return
 		}
-		if s.recDir == "" || strings.Contains(q.Policy, "s3") && (s.remote == nil || s.vault != nil && !s.vaultReport().Healthy) {
+		if s.recDir == "" || strings.Contains(q.Policy, "s3") && (s.remote == nil || machine && !s.vaultReport().Healthy) {
 			writeErr(w, 400, "target unavailable")
 			return
 		}
 		// An older page cannot retire local copies by setting a raw policy,
 		// including by removing an override under a machine-only default.
-		if s.vault != nil && (q.Policy == "s3" || q.Policy == "" && s.st.ServerPolicy(r.Context()) == "s3") {
+		if machine && (q.Policy == "s3" || q.Policy == "" && s.st.ServerPolicy(r.Context()) == "s3") {
 			writeErr(w, 400, "review the change on the machine card")
 			return
 		}
 		// Accept old clients without creating new remote-first worker rules.
-		if s.vault != nil && q.Policy == "s3+local" {
+		if machine && q.Policy == "s3+local" {
 			q.Policy = "local+s3"
 		}
 		if err := s.st.SetPlacement(r.Context(), s.actor(r), q.Band, q.Policy); err != nil {
@@ -179,8 +180,10 @@ func (s *server) adminStorage(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	if s.vault != nil {
+	var worker *vaultReport
+	if s.vaultInUse() {
 		report.S3 = false
+		worker = s.vaultReport()
 	}
 	out := struct {
 		store.PlacementReport
@@ -194,7 +197,7 @@ func (s *server) adminStorage(w http.ResponseWriter, r *http.Request) {
 		StoreBands   map[int64]string `json:"store_bands,omitempty"`
 		S3Copies     []s3Band         `json:"s3_copies,omitempty"`
 		SealS3       *sealReport      `json:"encryption_s3,omitempty"`
-	}{PlacementReport: report, Space: space, Worker: s.vaultReport(), Seal: s.sealReport("", storeCopies(report))}
+	}{PlacementReport: report, Space: space, Worker: worker, Seal: s.sealReport("", storeCopies(report))}
 	if s.bothStores() {
 		out.Both = true
 		if out.StoreDefault, out.StoreBands, err = s.st.StoreChoices(r.Context()); err != nil {

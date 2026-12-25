@@ -399,3 +399,40 @@ func TestS3SettingsMoveIntoTheirOwnFolder(t *testing.T) {
 		}
 	}
 }
+
+// A server with S3 and the machine listener but no machine holding
+// recordings (machines for backups or processing) works as with S3 alone:
+// no machine in the storage report, S3's encryption block, an S3-only
+// policy without a machine session, and originals in the bucket.
+func TestS3BesideMachinesWithoutRecordings(t *testing.T) {
+	ctx := t.Context()
+	bucket := &fakeBucket{}
+	remote, stop := bucket.serve(t)
+	t.Cleanup(stop)
+	r := machineSetup(t, WithRecordings(t.TempDir(), 8<<20), WithS3(remote), WithStorageWorker(t.TempDir()))
+	s := r.link.s
+	if s.vault == nil || s.vault.storage == nil || s.bothStores() || s.vaultInUse() || s.st.MirrorOnly() {
+		t.Fatal("the machine's store should be configured but not in use")
+	}
+	var rep struct {
+		Both   bool         `json:"both"`
+		Worker *vaultReport `json:"worker"`
+		Seal   *sealReport  `json:"encryption"`
+	}
+	want(t, r.ad.do("GET", "/api/admin/storage", nil, &rep), 200)
+	if rep.Both || rep.Worker != nil || rep.Seal == nil || rep.Seal.Store != "s3" {
+		t.Fatalf("report: %+v", rep)
+	}
+	want(t, r.ad.do("PUT", "/api/admin/storage", map[string]any{"band": 0, "policy": "s3"}, nil), 200)
+	want(t, r.ad.do("PUT", "/api/admin/storage/store", map[string]any{"band": 0, "store": "s3", "session": s.vault.session}, nil), 400)
+	data := fakeMP3(20000)
+	var rec recDoc
+	want(t, r.ad.do("POST", "/api/recordings", map[string]any{"name": "Alleen S3", "day": "2026-12-12", "size": len(data)}, &rec), 201)
+	chunk(r.ad, rec.ID, 0, data)
+	want(t, r.ad.do("POST", "/api/recordings/"+itoa(rec.ID)+"/complete", nil, &rec), 200)
+	r.until("only in S3", func() bool {
+		p, err := s.st.Placement(ctx, rec.ID)
+		return err == nil && p.Remote && !p.Local && p.Target == remote.ID
+	})
+	rangeRead(t, r.ad, rec.ID, data)
+}

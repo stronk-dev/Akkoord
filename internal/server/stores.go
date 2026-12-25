@@ -61,6 +61,16 @@ func (s *server) storeAt(target string) recstore.Storage {
 	return nil
 }
 
+// vaultInUse: the machine's store is the one Beheer speaks of: there is
+// one, and either no S3 beside it or a machine holds recordings. A server
+// with S3 and machines only for backups or processing shows S3 alone.
+func (s *server) vaultInUse() bool {
+	if s.vault == nil {
+		return false
+	}
+	return s.s3store == nil || s.machineTarget() != ""
+}
+
 // storeTargets lists the open stores' targets, the machine first.
 func (s *server) storeTargets() []string {
 	var out []string
