@@ -163,7 +163,8 @@ func (s *server) joinOpen(w http.ResponseWriter, r *http.Request, token string) 
 	// A personal invite (DESIGN §6.1) admits at once, so it is held back
 	// like an approval invite; only setup links skip this.
 	// A seat claim (seatclaim.go) takes over a member the band has: no growth.
-	if err != nil || in.Device || in.Seat != "" || (!in.Approval && in.For == "") {
+	// A founding group link (M20) admits at once too.
+	if err != nil || in.Device || in.Seat != "" || (!in.Approval && in.For == "" && !in.Founding) {
 		return true // unknown codes fail in Join as before
 	}
 	return s.growthOpen(w, r, in.Workspace.ID, true)
@@ -271,6 +272,9 @@ func (s *server) meOut(r *http.Request, m store.Member) map[string]any {
 		"instrument": s.st.Instrument(r.Context(), m.ID), "tier": tier,
 		"may": memberMayList(tm)} // the rules of tierrules.go this member has: the client's may()
 	s.addCardInstruments(r, m.Account, out)
+	if rf := s.st.RecentRefusal(r.Context(), m.Account); rf != nil {
+		out["refused"] = rf // M20: another band refused them after all; the app says so in one line
+	}
 	// live_off: no Frameworks tenant on this server, so the app asks no live
 	// endpoint (they answer 404 then) and shows no live controls.
 	if c, err := s.st.Frameworks(r.Context()); err != nil || !c.On || c.Disconnecting {
@@ -290,6 +294,9 @@ func (s *server) meOut(r *http.Request, m store.Member) map[string]any {
 	}
 	if s.st.IsMediator(r.Context(), m.Account) {
 		out["mediator"] = true // the Bemiddeling rail item (mediation.go)
+	}
+	if at := s.st.LiveAt(r.Context(), m.Workspace.ID); at > 0 && s.now().Unix()-at < 7*86400 {
+		out["band_live"] = at // M36: approved after waiting as a draft; the app says so once
 	}
 	if bs := s.st.BandStatusOf(r.Context(), m.Workspace.ID); bs.State != store.BandActive {
 		out["band_status"] = bs // grace or read-only: the app shows a bar
@@ -340,6 +347,9 @@ func (s *server) addCardInstruments(r *http.Request, acct int64, out map[string]
 // and keeps the whole home (tiers.go homeRoutes, ownership step 4).
 func (s *server) bandlessMe(r *http.Request, m store.Member) map[string]any {
 	out := map[string]any{"id": 0, "name": m.DisplayName, "workspace": store.Workspace{}, "account": m.Account, "bands": []store.Band{}, "tier": store.TierNone, "band_start": bandStartRoute(nil)}
+	if rf := s.st.RecentRefusal(r.Context(), m.Account); rf != nil {
+		out["refused"] = rf // M20: Toch weigeren after a personal or founding link; the app says so in one line
+	}
 	if s.st.HasHome(r.Context(), m.Account) {
 		out["home"] = true
 		s.addCardInstruments(r, m.Account, out)
@@ -574,8 +584,13 @@ func (s *server) createInvite(w http.ResponseWriter, r *http.Request) {
 		}
 		s.adminChanged()
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"token": link.Token, "ref": link.Ref, "path": "/i/" + link.Token, "expires_in_days": int(ttl.Hours() / 24), "expires": time.Now().Add(ttl).Unix(), "tier": req.Tier, "held": held,
-		"until": end.Until, "after": map[bool]string{true: end.After}[end.Until != ""], "for": req.For})
+	out := map[string]any{"token": link.Token, "ref": link.Ref, "path": "/i/" + link.Token, "expires_in_days": int(ttl.Hours() / 24), "expires": time.Now().Add(ttl).Unix(), "tier": req.Tier, "held": held,
+		"until": end.Until, "after": map[bool]string{true: end.After}[end.Until != ""], "for": req.For}
+	// M20: a group link in the founding week admits at once until then.
+	if in, err := s.st.Invite(r.Context(), link.Token); err == nil && in.Founding {
+		out["founding_until"] = s.st.FoundingUntil(r.Context(), m.Workspace.ID)
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 const deviceLinkTTL = 5 * time.Minute

@@ -90,6 +90,10 @@ type ReadyAvail struct {
 	Misschien int `json:"misschien"`
 	Niet      int `json:"niet"`
 	Open      int `json:"open"`
+	// NotIn: seats without an account and without an answer (A2 M39): "nog
+	// niet binnen". They count once someone answers for them, never as an
+	// open answer the band waits for.
+	NotIn int `json:"not_in"`
 }
 
 // readyOpenMax: how many open titles the tile names.
@@ -207,6 +211,12 @@ func (s *Store) readinessOf(ctx context.Context, m Member, ev *Event) (*Readines
 		out.Avail.Kan++
 	}
 	for _, x := range ms {
+		if player[x.ID] && !answered[x.ID] && x.Seat {
+			if expected[x.ID] {
+				out.Avail.NotIn++
+			}
+			continue
+		}
 		if player[x.ID] && !answered[x.ID] && expected[x.ID] {
 			out.Avail.Open++
 			out.open = append(out.open, x)

@@ -193,7 +193,11 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 			case store.TierAanhang:
 				tier = l.line("entourage")
 			}
-			a.Body = l.line("personal", n.Subject, tier, n.For)
+			if n.Group { // the founding group link (M20)
+				a.Body = l.line("group", n.Subject, tier)
+			} else {
+				a.Body = l.line("personal", n.Subject, tier, n.For)
+			}
 			a.Kind = "requests"
 			break
 		}

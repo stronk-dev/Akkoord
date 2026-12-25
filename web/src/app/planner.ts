@@ -1128,8 +1128,10 @@ function whoHtml(day: string, part: Part, forOn = false) {
   const face = (m: QMember) => forOn && mayAnswerFor(m.id, day, part)
     ? `<button type="button" class="pname plfor" data-for="${m.id}" aria-label="${esc(tr('avfor.fillFor', { name: m.name }))}" data-tip="${esc(tr('avfor.fillFor', { name: m.name }))}">${avatar(m, 26)}<span class="plfn">${esc(m.name)}</span></button>`
     : `<span class="pname" data-tip="${esc(m.name)}">${avatar(m, 26)}<span class="plfn">${esc(m.name)}${m.id === me() ? ` (${tr('firstday.youName')})` : ''}</span></span>`;
-  const hint = forOn && c.by.geen.some(m => mayAnswerFor(m.id, day, part)) ? `<p class="small plforhint">${esc(tr('avfor.hint'))}</p>` : '';
-  return `<dl class="plwho">${(['kan', 'misschien', 'niet', 'geen'] as const).filter(a => c.by[a].length).map(a => `<dt class="a-${a}">${icon(ANSWER_IC[a])} ${a === 'geen' ? tr('firstday.noAnswer') : answerLabels()[a]}</dt><dd>${a === 'geen' ? `<span class="plfaces">${c.by.geen.map(face).join('')}</span>` : names(c.by[a], day, part, forOn)}</dd>`).join('')}</dl>${hint}`;
+  const hint = forOn && [...c.by.geen, ...c.notInList].some(m => mayAnswerFor(m.id, day, part)) ? `<p class="small plforhint">${esc(tr('avfor.hint'))}</p>` : '';
+  // Seats without an account (A2 M39): outside the counts until a lid fills in what they said.
+  const notIn = c.notInList.length ? `<dt class="a-notin">${icon('user')} ${tr('agenda.notInHead')}</dt><dd class="plnotin"><span class="plfaces">${c.notInList.map(face).join('')}</span></dd>` : '';
+  return `<dl class="plwho">${(['kan', 'misschien', 'niet', 'geen'] as const).filter(a => c.by[a].length).map(a => `<dt class="a-${a}">${icon(ANSWER_IC[a])} ${a === 'geen' ? tr('firstday.noAnswer') : answerLabels()[a]}</dt><dd>${a === 'geen' ? `<span class="plfaces">${c.by.geen.map(face).join('')}</span>` : names(c.by[a], day, part, forOn)}</dd>`).join('')}${notIn}</dl>${hint}`;
 }
 function weeklyHtml(day: string, part: Part) {
   if (day < today() || editing) return '';
@@ -1188,7 +1190,7 @@ function partHtml(day: string, part: Part) {
       <div>${e.created_by ? `<span class="small">${tr('firstday.by')} ${esc(e.created_by)}</span>` : ''}</div>
     </div>`).join('');
   return `<section class="plpart" data-part="${part}">
-    <h3>${parts()[part]} <span class="small">${countLabel(c)}</span></h3>
+    <h3>${parts()[part]} <span class="small">${countLabel(c)}${c.notIn ? ` · <span class="plnotin">${esc(tn('agenda.notIn', c.notIn))}</span>` : ''}</span></h3>
     <div class="seg plmine" role="group" aria-label="${esc(tr('firstday.yourReply', { part:partName(part) }))}">${(['kan', 'misschien', 'niet'] as Answer[]).map(a => `<button class="${mine === a ? 'on' : ''}${mine === a && autos.get(key(me(), day, part))?.auto ? ' auto' : ''}" data-ans="${a}" aria-pressed="${mine === a}">${icon(ANSWER_IC[a])} ${answerLabels()[a]}</button>`).join('')}<button data-ans="" aria-label="${esc(tr('firstday.clear'))}" class="${mine ? '' : 'on'}" aria-pressed="${!mine}" data-tip="${esc(tr('firstday.notNow'))}">${icon('open')}</button></div>
     ${mine && stale(me(), day, part) ? `<p class="plold">${icon('warn')} ${esc(tr('firstday.staleReply', { age:ageLabel(nowMs() / 1000 - confirmedAt(me(), day, part)!) }))}${mine === 'kan' ? ' ' + tr('firstday.counts') : ''}. <button class="sm" data-ans="${mine}">${tr('agenda.still')}</button></p>` : ''}
     ${viaMine(day, part, 'plviamine')}

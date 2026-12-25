@@ -135,7 +135,7 @@ try {
     await measure(P, lang, 'invalid-code', '#loginCard');
     // The invitation.
     await P.go(DIRECT[i].replace(BASE, ''));
-    check(await P.until(`return document.getElementById('inbT')?.textContent.includes(${JSON.stringify(plain(c['invite.join']).split('{as}')[1].trim())})&&document.getElementById('inbName').placeholder===${JSON.stringify(c['invite.namePlaceholder'])}`), `${lang}: invitation asks the name`,
+    check(await P.until(`return document.getElementById('inbT')?.textContent.includes(${JSON.stringify(plain(c['invite.nameQ']))})&&document.getElementById('inbName').placeholder===${JSON.stringify(c['invite.namePlaceholder'])}`), `${lang}: invitation asks the name`,
       await P.ev(`return document.getElementById('inbT')?.textContent`));
     check(await P.ev(`return document.querySelector('#inbA .pri').textContent===${JSON.stringify(c['invite.go'])}`), `${lang}: "${c['invite.go']}"`);
     check(await P.ev(`return !document.getElementById('inbAge').hidden&&document.getElementById('inbAgeT').textContent===${JSON.stringify(c['invite.age16'])}`), `${lang}: "${c['invite.age16']}"`);

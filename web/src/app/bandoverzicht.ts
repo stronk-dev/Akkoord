@@ -18,7 +18,7 @@ import type { Loop } from './spoor.ts';
 export interface Readiness {
   event: { id: number; day: string; part: string; kind: string; state: string; start?: string; place?: string; setlist?: number; setlist_name?: string };
   songs?: { total: number; klaar: number; oefenen: number; uitzoeken: number; open: { id: number; title: string; status: string }[] };
-  avail: { kan: number; misschien: number; niet: number; open: number };
+  avail: { kan: number; misschien: number; niet: number; open: number; not_in?: number };
   crew_open: string[];
   /** The date's line-up (K47 step 2): every part played, and the parts still missing. */
   lineup?: { complete: boolean; parts: number; missing: string[] };
@@ -53,7 +53,7 @@ function sayDay(day: string, now: Date): string {
 }
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const answers = (a: Readiness['avail']) => [a.kan ? `${a.kan} ${a.kan === 1 ? 'kan' : 'kunnen'}` : '', a.misschien ? `${a.misschien} misschien` : '',
-  a.niet ? `${a.niet} ${uiText('agenda.fxNo')}` : '', a.open ? `${a.open} open` : ''].filter(Boolean).join(' · ');
+  a.niet ? `${a.niet} ${uiText('agenda.fxNo')}` : '', a.open ? `${a.open} open` : '', a.not_in ? tn('agenda.notIn', a.not_in) : ''].filter(Boolean).join(' · ');
 
 /** The line-up in words: "bezetting compleet" or "mist bas, drums" (nothing without parts). */
 export function lineupWords(r: Readiness): string {

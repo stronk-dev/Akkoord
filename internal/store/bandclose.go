@@ -269,8 +269,12 @@ func (s *Store) CancelClose(ctx context.Context, m Member) (undone bool, err err
 			return ErrForbidden
 		}
 		var wipe sql.NullInt64
-		if err := tx.QueryRowContext(ctx, `SELECT wipe_at FROM band_closures WHERE workspace_id = ?`, ws).Scan(&wipe); err != nil {
+		var draft int
+		if err := tx.QueryRowContext(ctx, `SELECT c.wipe_at, w.draft FROM band_closures c JOIN workspaces w ON w.id = c.workspace_id WHERE c.workspace_id = ?`, ws).Scan(&wipe, &draft); err != nil {
 			return ErrNotFound
+		}
+		if draft == 2 {
+			return ErrForbidden // a refused draft (M36): the admin decided, no lid undoes it
 		}
 		undone = wipe.Valid
 		return s.dropClosure(ctx, tx, ws, undone)

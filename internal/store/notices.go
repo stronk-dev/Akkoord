@@ -59,6 +59,7 @@ type Notice struct {
 	Joining    bool     `json:"joining,omitempty"`    // approval: a new member waiting to get in
 	OneLid     bool     `json:"one_lid,omitempty"`    // approval: Subject asks to switch "Een tweede lid keurt goed" off
 	For        string   `json:"for,omitempty"`        // aanvraag (personal.go): the name on the personal invite
+	Group      bool     `json:"group,omitempty"`      // aanvraag (personal.go): came in through the founding group link (M20)
 	Until      int64    `json:"until,omitempty"`      // aanvraag: Toch weigeren is possible until (unix s)
 	Refuser    string   `json:"refuser,omitempty"`    // aanvraag: the lid who refused (What "geweigerd")
 	Seat       bool     `json:"seat,omitempty"`       // aanvraag: they claimed an existing seat (seatclaim.go)

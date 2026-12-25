@@ -95,6 +95,11 @@ type startDetails struct {
 	Ready int    `json:"ready,omitempty"`
 	// Covers: on Zeg of je komt, the dates of the day part its answer covers (S96 B5).
 	Covers []store.Covered `json:"covers,omitempty"`
+	// Until: on Nodig je band uit, the end of the founding week (unix s, M20):
+	// until then the group link lets people in at once.
+	Until int64 `json:"until,omitempty"`
+	// Draft: on Nodig je band uit, the band waits for the admin (M36).
+	Draft bool `json:"draft,omitempty"`
 }
 
 type startStateLine struct {
@@ -185,8 +190,18 @@ func beginRows(f store.BeginFacts, b store.MyBand, now time.Time) (*startBegin, 
 	roles := beginRow("roles", "user", "Zet je eigen instrumenten", "Voor de agenda en de bezetting", "/ik/profiel#prRoles", 11, "rollen", f.HasRoles)
 	switch role {
 	case "founder":
+		// A2 M47 (FT-10): the people first; songs can come in while they join.
+		// M20: the hint says how the group link admits now (at once in the founding week, else a lid lets people in).
+		invite := beginRow("begin_invite", "users", "Nodig je band uit", "Eén link voor jullie groepsapp. Wie hem opent, vraagt erbij te komen en een lid laat hem binnen", "/band/leden#uitnodigen", 11, "leden", f.Others > 0)
+		if f.Draft { // M36: the band waits for the admin; the link works after approval
+			invite.Hint = "Uitnodigen kan zodra de beheerder jullie band goedkeurt. Zet intussen liedjes en de eerste datum klaar"
+			invite.Details = &startDetails{Draft: true}
+		} else if !f.FoundingUntil.IsZero() {
+			invite.Hint = "Eén link voor jullie groepsapp. Deze eerste week is iedereen met de link meteen binnen; jullie kunnen 24 uur toch weigeren"
+			invite.Details = &startDetails{Until: f.FoundingUntil.Unix()}
+		}
+		add(invite)
 		add(beginRow("begin_songs", "note", "Zet jullie liedjes erin", "Een hele lijst in één keer, of één voor één", "/liedjes", 2, "liedjes", f.OwnSongs >= bandSongsFew))
-		add(beginRow("begin_invite", "users", "Nodig je band uit", "Eén link voor jullie groepsapp", "/band/leden#uitnodigen", 11, "leden", f.Others > 0))
 		add(roles)
 		add(beginRow("begin_plan", "calendar", "Plan de eerste repetitie", "Kies een dag; de band laat weten wie kan", "/planner", 8, "agenda", f.Events > 0))
 		add(beginRow("begin_setlist", "list", "Maak de eerste setlijst", "Voor de repetitie of het eerste optreden", "/setlijsten", 6, "setlijsten", f.Setlists > 0))
@@ -535,14 +550,20 @@ func composeBegin(out *startOut, todo []startTodo) (rest []startTodo) {
 		rest = append(rest, t)
 	}
 	learn := out.Learn != nil && out.Learn.Slug == bg.Slug
-	if bg.newcomer() {
+	// A2 M47 (FT-10): the Kop counts what the tile counts (its open rows) and
+	// names the leerlijst beside it instead of adding it to the number. A
+	// founder gets the same count, without the welcome: they made the band.
+	if bg.newcomer() || bg.Kind == "founder" && bg.Open > 0 {
 		n := bg.Open
-		if learn {
-			n++
+		if bg.Kind != "founder" {
+			out.Kop.Welcome = bg.Band
+			out.Kop.Title = "Welkom in " + bg.Band
 		}
-		out.Kop.Welcome, out.Kop.Steps = bg.Band, n
-		out.Kop.Title = "Welkom in " + bg.Band
+		out.Kop.Steps, out.Kop.Learn = n, learn
 		out.Kop.Text = thingsNL(n) + " om mee te beginnen."
+		if learn {
+			out.Kop.Text = thingsNL(n) + " om mee te beginnen, en je leerlijst."
+		}
 		out.Kop.Kind = "waiting"
 	}
 	return rest

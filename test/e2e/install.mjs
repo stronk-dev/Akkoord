@@ -4,7 +4,8 @@ const [base, invite] = process.argv.slice(2);
 const card = 'return !!document.querySelector("#sInstallGo")?.offsetHeight';
 const action = '[data-ik=install]';
 const dialog = 'dialog[open]:has(#installTitle)';
-const shot = (a, name) => process.env.SHOTS && a.shot(`${process.env.SHOTS}/install-${name}.png`);
+const SHOTS = process.env.SHOTS || process.env.E2E_SHOTS;
+const shot = async (a, name) => { if (!SHOTS) return; await a.shot(`${SHOTS}/install-${name}.png`); if (!/^m47/.test(name)) return; await a.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] }); await new Promise(r => setTimeout(r, 300)); await a.shot(`${SHOTS}/install-${name}-dark.png`); await a.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] }) };
 try {
   const a = await page(base);
   await a.join(invite, 'Mila');
@@ -17,20 +18,39 @@ try {
   check(!await a.ev(card), 'desktop song list has no installation tip');
   await a.size(375, 740);
   await a.send('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 Mobile Safari/604.1' });
+  // A2 M47 (FT-11): Vandaag offers install once, after the member's first own answer; on an iPhone
+  // without a second way in, the steps ask for a passkey first.
+  const offer = 'return !!document.querySelector("#vToday.active #tInstallGo")?.offsetHeight';
+  await a.go('/vandaag');
+  await a.until(`return document.getElementById('vToday').classList.contains('active')&&document.body.dataset.ready==='1'`);
+  check(!await a.ev(offer), 'Vandaag: no install offer before the first answer');
+  await a.ev(`dispatchEvent(new Event('akkoord-answered'))`);
+  await a.go('/vandaag');
+  check(await a.until(offer), 'Vandaag: after the first answer, Akkoord installeren is offered');
+  await shot(a, 'm47-vandaag-390');
+  await a.click('#tInstallGo');
+  check(await a.until(`return document.querySelector('${dialog} #installKey')?.textContent.includes('passkey')`), 'iPhone without a second way in: the steps ask for a passkey first');
+  await shot(a, 'm47-keyfirst-390');
+  await a.click(dialog + ' .dlga button');
   await a.go('/liedjes');
   check(await a.ev(card), 'iPhone offers installation above songs');
   await shot(a, 'phone');
   await a.click('#sInstallGo');
+  await a.until(`return !!document.querySelector('${dialog}')`); // the steps wait for the account check on an iPhone (A2 M47)
   await shot(a, 'steps');
   check((await a.text(dialog)).includes('Zet op beginscherm') && (await a.text(dialog)).includes('Wat er komt offline'), 'Safari steps explain offline status');
   check(await a.ev('const d=document.querySelector("dialog[open]"); return d.scrollWidth<=d.clientWidth+1 && d.getBoundingClientRect().right<=innerWidth+1'), 'instructions fit phone width');
-  await a.click(dialog + ' button');
+  await a.click(dialog + ' .dlga button');
   await a.click('#sInstallHide');
   await a.go('/liedjes');
   check(!await a.ev(card), 'dismissal survives reload');
+  await a.go('/vandaag');
+  await a.until(`return document.getElementById('vToday').classList.contains('active')&&document.body.dataset.ready==='1'`);
+  check(!await a.ev(offer), 'offered once: dismissed in Liedjes, gone from Vandaag too');
   await a.go('/ik/instellingen');
   check(await a.ev(`return document.querySelector('[data-ios-offline]')?.textContent.includes('zeven dagen')`), 'Safari storage advice');
   await a.click('[data-ios-offline] [data-ik=install]');
+  await a.until(`return !!document.querySelector('${dialog}')`);
   check((await a.text(dialog)).includes('Safari'), 'settings still offers installation');
   await a.ev("localStorage.removeItem('akkoord.install.hidden')");
   await a.size(1024, 820);

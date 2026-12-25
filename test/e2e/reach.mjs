@@ -1088,7 +1088,7 @@ async function fixture() {
   // a retry) uses up a personal link, so Jules makes a pool now; one group link takes every request.
   const invitePool = { personal: [], group: '' };
   try {
-    for (let i = 1; i <= 8; i++) invitePool.personal.push((await must(people.Jules, 'POST', '/api/invites', { tier: 'lid', for: `Pien${i}` })).path);
+    for (let i = 1; i <= 12; i++) invitePool.personal.push((await must(people.Jules, 'POST', '/api/invites', { tier: 'lid', for: `Pien${i}` })).path);
     invitePool.group = (await must(people.Jules, 'POST', '/api/invites', { tier: 'lid' })).path;
   } catch (e) { console.log('note: no invite pool', e.message) }
   const freshPersonal = () => invitePool.personal.shift() || '/';
@@ -1097,7 +1097,7 @@ async function fixture() {
   const unjoin = async p => {
     try { await p.ev(`const t=JSON.parse(localStorage.getItem('akkoord.pending')||'null')?.ticket;if(t)await fetch('/api/claim',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({ticket:t,cancel:true})});localStorage.clear();sessionStorage.clear()`) } catch { /* another origin */ }
     await browserSend('Storage.clearCookies', { browserContextId: p.ctx });
-    const ids = sql(`SELECT group_concat(id) FROM members WHERE display_name LIKE 'Pien_' AND removed_at IS NULL`);
+    const ids = sql(`SELECT group_concat(id) FROM members WHERE display_name LIKE 'Pien%' AND removed_at IS NULL`);
     if (ids) sql(`DELETE FROM notices WHERE kind='aanvraag' AND what IN (${ids.split(',').map(i => `'m${i}'`).join(',')}); UPDATE members SET removed_at=unixepoch() WHERE id IN (${ids})`);
   };
   // A personal invite from Jules for Vera's friend Lotte (DESIGN §6.1, E16): single use, in at once.

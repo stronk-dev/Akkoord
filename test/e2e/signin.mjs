@@ -32,6 +32,7 @@
 // - fonts: signed out, no request to a Google domain; Inter and Archivo self-hosted.
 // usage: node test/e2e/signin.mjs <baseURL> <setupBand1> <directBand1> <directBand1> <setupBand2> <directBand2> <db>   (see run.sh)
 import { execFileSync } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
 import { page as newPage, check, finish, sleep, listeners } from './cdp.mjs';
 const [BASE, W1, W1B, W1T, K1, K1T, DB] = process.argv.slice(2);
 const page = opts => newPage(BASE, opts);
@@ -45,6 +46,9 @@ const authenticator = async (p, synced = false) => {
     ...(synced ? { defaultBackupEligibility: true, defaultBackupState: true } : {}) } })).authenticatorId;
 };
 const toastHas = (p, t) => p.until(`return [...document.querySelectorAll('.toast,#toast,[role=status]')].some(e=>e.textContent.includes(${JSON.stringify(t)}))`);
+const SHOTS = process.env.E2E_SHOTS;
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+const shot = async (p, name) => { if (SHOTS) await p.shot(`${SHOTS}/signin-${name}.png`) };
 const inView = (p, sel) => p.ev(`const e=document.querySelector(${JSON.stringify(sel)});if(!e)return false;const r=e.getBoundingClientRect();return r.width>0&&r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1`);
 
 try {
@@ -285,36 +289,70 @@ try {
   const tKk = (await call(T, 'GET', '/api/b/koperkapel/me')).j;
   check(tKk?.workspace?.slug !== 'koperkapel' && sql(`SELECT count(*) FROM accounts WHERE id = ${tAccount} AND deleted_at IS NULL`) === '1' && sql(`SELECT count(*) FROM members WHERE account_id = ${tAccount}`) === '0', 'old account: still exists, now without bands (never taken over by a band)', tKk);
 
-  // ================= K54: the joining sheet asks for a second way in =================
-  const joinVia = async (p, name) => {
-    const inv = (await call(A, 'POST', '/api/invites', {})).j;
+  // ================= A2 M28 (K54 revised): Meedoen makes the passkey; who skips is asked after the first answer =================
+  // Leader 25 Dec, "Bij Meedoen zelf": one Face ID or fingerprint prompt inside the Meedoen tap; "Zonder passkey"
+  // as a link; the second-way sheet only for whoever skipped, after their first answer; the twelve words open in place.
+  const joinVia = async (p, name, how = 'key') => {
+    const inv = (await call(A, 'POST', '/api/invites', { for: name })).j; // a personal link: in at once
     await p.go(inv.path);
     await p.until(`return !!document.querySelector('#inbA .pri')`, 15000);
-    await p.type('#inbName', name); await p.age16(); await p.click('#inbA .pri');
-    for (let i = 0; i < 40 && (await call(p, 'GET', '/api/me')).status !== 200; i++) {
-      const rq = (await call(A, 'GET', '/api/requests')).j;
-      const x = Array.isArray(rq) && rq.find(r => r.name === name);
-      if (x) await call(A, 'POST', `/api/requests/${x.id}`, { approve: true });
-      await sleep(400);
-    }
+    await p.age16();
+    if (how === 'skip') await p.click('#inbNoKey'); else await p.click('#inbA .pri');
     await p.until(`return document.body.dataset.ready==='1'&&!/^\\/i\\//.test(location.pathname)`, 15000);
   };
   const K = await page({ secondWay: true });
   await K.size(390, 844);
   const kAuth = await authenticator(K, true);
-  await joinVia(K, 'Kees');
-  check(await K.until(`return document.getElementById('secondWay')?.open`, 12000), 'joined: one sheet asks "Kom je er ook in als je telefoon kwijt is?"');
-  check(await K.ev(`const d=document.getElementById('secondWay'),w=[...d.querySelectorAll('.swway')].map(e=>e.id);return w[0]==='swPasskey'&&d.querySelector('.swway.first')?.id==='swPasskey'&&w.at(-1)==='swPhrase'&&!!d.querySelector('[data-sw=return]')`),
-    'sheet: the synced passkey first, then e-mail (when the server sends mail), then the 12 words; and "Ik had al een account"', await K.ev(`return [...document.querySelectorAll('#secondWay .swway')].map(e=>e.id)`));
-  check(await inView(K, '#secondWay [data-sw=passkey]') && await K.ev(`return document.documentElement.scrollWidth<=innerWidth+1`), 'phone 390: the passkey button is on screen, nothing sideways');
-  check((await call(K, 'GET', '/api/account')).j.second_way?.ok === false, 'before: no second way in yet');
-  await K.click('#secondWay [data-sw=passkey]');
-  check(await K.until(`return document.querySelector('#secondWay [data-sw=msg]')?.textContent.includes('mee naar je nieuwe telefoon')`, 9000), 'sheet: a synced passkey is made and named so',
-    await K.ev(`return document.querySelector('#secondWay [data-sw=msg]')?.textContent`));
-  const kSw = (await call(K, 'GET', '/api/account')).j.second_way;
-  check(kSw?.ok === true && kSw.synced === true, 'after: the synced passkey counts as a way in without this phone', kSw);
-  await K.click('#secondWay [data-sw=later]');
+  {
+    const inv = (await call(A, 'POST', '/api/invites', { for: 'Kees' })).j;
+    await K.go(inv.path);
+    await K.until(`return !!document.querySelector('#inbA .pri')`, 15000);
+    check(await K.ev(`const p=document.querySelector('#inbA .pri'),n=document.getElementById('inbNoKey');return p?.textContent==='Meedoen'&&n?.textContent==='Zonder passkey'&&n.getBoundingClientRect().height>=44`),
+      'invite 390: Meedoen, and "Zonder passkey" as a link beside it (44 px)', await K.ev(`return [...document.querySelectorAll('#inbA button')].map(b=>b.textContent+':'+Math.round(b.getBoundingClientRect().height))`));
+    await shot(K, 'm28-invite-390');
+    await K.age16();
+    await K.click('#inbA .pri'); // one tap: the join and the passkey prompt (the virtual authenticator answers it)
+    await K.until(`return document.body.dataset.ready==='1'&&!/^\\/i\\//.test(location.pathname)`, 15000);
+  }
+  const kSw = (await call(K, 'GET', '/api/account')).j;
+  check(kSw.passkeys?.length === 1 && kSw.second_way?.ok === true && kSw.second_way.synced === true, 'Meedoen: the same tap made a synced passkey, which counts as a way in without this phone', kSw);
+  await sleep(2500);
+  check(await K.ev(`return !document.getElementById('secondWay')`), 'Meedoen with a passkey: no second-way sheet on Vandaag');
+  await shot(K, 'm28-vandaag-keyed-390');
   const kOld = (await call(K, 'GET', '/api/me')).j;
+
+  // Mira skips the passkey: Vandaag at once, no sheet; her first answer brings it, with the twelve words in place.
+  const wolvenDay = new Date(Date.now() + 4 * 864e5).toISOString().slice(0, 10);
+  await call(A, 'POST', '/api/planner/events', { day: wolvenDay, part: 'avond', kind: 'repetitie', state: 'bevestigd', start: '19:30', place: 'Oefenruimte Zuid' });
+  const Mi = await page({ secondWay: true });
+  await Mi.size(390, 844);
+  const mAuth = await authenticator(Mi, true);
+  await joinVia(Mi, 'Mira', 'skip');
+  check((await call(Mi, 'GET', '/api/account')).j.passkeys?.length === 0, 'Zonder passkey: joined, no passkey made');
+  await sleep(2500);
+  check(await Mi.ev(`return !document.getElementById('secondWay')&&/^\\/b\\/[^/]+\\/?$|vandaag/.test(location.pathname)`), 'Zonder passkey: Vandaag, and no sheet before the first answer', await Mi.ev(`return location.pathname`));
+  await Mi.go(`/b/${slug1}/vandaag`);
+  await Mi.until(`return !!document.querySelector('#tKom')`, 12000);
+  await Mi.click('#tKom');
+  await Mi.until(`return !!document.querySelector('#inspB .plkom [data-ans=kan]')`, 9000);
+  await Mi.click('#inspB .plkom [data-ans=kan]');
+  check(await Mi.until(`return document.getElementById('secondWay')?.open`, 9000), 'after the first answer (Kan): the sheet asks "Kom je er ook in als je telefoon kwijt is?"');
+  check(await Mi.ev(`const d=document.getElementById('secondWay'),w=[...d.querySelectorAll('.swway')].map(e=>e.id);return w[0]==='swPasskey'&&d.querySelector('.swway.first')?.id==='swPasskey'&&w.at(-1)==='swPhrase'&&!!d.querySelector('[data-sw=return]')`),
+    'sheet: the synced passkey first, then e-mail (when the server sends mail), then the 12 words; and "Ik had al een account"', await Mi.ev(`return [...document.querySelectorAll('#secondWay .swway')].map(e=>e.id)`));
+  check(await inView(Mi, '#secondWay [data-sw=passkey]') && await Mi.ev(`return document.documentElement.scrollWidth<=innerWidth+1`), 'phone 390: the passkey button is on screen, nothing sideways');
+  await Mi.click('#secondWay [data-sw=phrase]');
+  check(await Mi.until(`return document.querySelectorAll('#secondWay [data-sw=words] span').length===12&&location.pathname.indexOf('/ik')<0`, 9000), 'Herstelcode maken: the twelve words open in the sheet, the page stays where it was', await Mi.ev(`return location.pathname`));
+  await shot(Mi, 'm28-words-in-place-390');
+  await Mi.click('#secondWay [data-sw=activate]');
+  check(await Mi.until(`return !!document.querySelector('#secondWay [data-sw=phrase-ok]')`, 9000) && (await call(Mi, 'GET', '/api/account')).j.recovery === true, 'Ik heb ze opgeschreven: the words count, said in the sheet');
+  await Mi.click('#secondWay [data-sw=passkey]');
+  check(await Mi.until(`return document.querySelector('#secondWay [data-sw=msg]')?.textContent.includes('mee naar je nieuwe telefoon')`, 9000), 'sheet: a synced passkey is made and named so',
+    await Mi.ev(`return document.querySelector('#secondWay [data-sw=msg]')?.textContent`));
+  await Mi.click('#secondWay [data-sw=later]');
+  await Mi.click('#inspB .plkom [data-ans=kan]'); // a second answer: asked once, not again
+  await sleep(2000);
+  check(await Mi.ev(`return !document.getElementById('secondWay')`), 'the sheet comes once, after the first answer only');
+  await Mi.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId: mAuth });
 
   // Kees's phone is stolen the night before a gig. The new phone has his synced passkey (copied the
   // way the platform syncs it); he joins again with a new invite and folds this account into the old.
@@ -322,9 +360,14 @@ try {
   await K2.size(390, 844);
   const k2Auth = await authenticator(K2, true);
   for (const c of (await K.send('WebAuthn.getCredentials', { authenticatorId: kAuth })).credentials) await K2.send('WebAuthn.addCredential', { authenticatorId: k2Auth, credential: c });
-  await joinVia(K2, 'Kees nieuw');
+  await joinVia(K2, 'Kees nieuw', 'skip');
   const kNew = (await call(K2, 'GET', '/api/me')).j;
   check(kNew.account !== kOld.account, 'new phone: the invite made a second account');
+  await K2.go(`/b/${slug1}/vandaag`);
+  await K2.until(`return !!document.querySelector('#tKom')`, 12000);
+  await K2.click('#tKom');
+  await K2.until(`return !!document.querySelector('#inspB .plkom [data-ans=kan]')`, 9000);
+  await K2.click('#inspB .plkom [data-ans=kan]');
   await K2.until(`return document.getElementById('secondWay')?.open`, 12000);
   await K2.click('#secondWay [data-sw=return]');
   check(await K2.until(`return document.getElementById('returnDlg')?.open&&!!document.querySelector('#returnDlg [data-rt=passkey]')`), '"Ik had al een account": the old account\'s passkey first');
@@ -413,12 +456,11 @@ try {
     // A username and password (Ik → Account; a fresh account may set its first one at once).
     check((await call(G, 'PUT', '/api/account/password', { username: 'gijs.gitaar', password: 'gijs zijn wachtwoord' })).status < 300, 'Gijs: a username and password set');
     check((await call(G, 'GET', '/api/account')).j?.username === 'gijs.gitaar', 'the account has the username');
+    // M28: Herstelcode maken shows the twelve words in the sheet itself.
     await G.ev(`document.querySelector('#secondWay [data-sw=phrase]').click()`);
-    await G.until(`return !document.querySelector('#secondWay')&&!!document.getElementById('generate')`, 9000);
-    await G.ev(`document.getElementById('generate').click()`);
-    const words = await G.until(`const w=document.querySelectorAll('#draft .words span');return w.length===12&&w.length`, 9000);
+    const words = await G.until(`const w=document.querySelectorAll('#secondWay [data-sw=words] span');return w.length===12&&w.length`, 9000);
     check(words === 12, 'second-way sheet → Herstelcode maken: 12 words shown', words);
-    await G.ev(`document.getElementById('activate').click()`);
+    await G.ev(`document.querySelector('#secondWay [data-sw=activate]').click()`);
     check(await G.until(`return (await (await fetch('/api/account')).json()).recovery===true`, 9000), 'the 12 words confirmed: the recovery phrase is active');
     // Sign out, sign in again with the username and password.
     const gAcct = (await call(G, 'GET', '/api/me')).j.account;
@@ -473,12 +515,58 @@ try {
     await A.size(1440, 900);
   }
 
+  // ================= A2 M47: the invite card leads; the sign-in card goes by what a returning member has =================
+  {
+    const dk = async (p, name) => { await shot(p, name); await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] }); await sleep(300); await shot(p, name + '-dark'); await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] }) };
+    const inv = (await call(A, "POST", "/api/invites", { tier: "lid" })).j;
+    const V = await page();
+    for (const [w, h] of [[390, 844], [1440, 900]]) {
+      await V.size(w, h);
+      await V.go(inv.path);
+      await V.until(`return !!document.querySelector('#inbox[data-card] #inbA .pri')`, 15000);
+      const card = await V.ev(`const q=s=>document.querySelector(s),y=s=>q(s)?.getBoundingClientRect().top??-1,mid=document.elementFromPoint(innerWidth/2,innerHeight/2);
+        return {head:q('#inbHead')?.textContent||'',what:q('#inbTierWhat')?.textContent||'',order:y('#inbHead')<y('#inbName')&&y('#inbName')<y('#inbA .pri')&&y('#inbA .pri')<y('#inbLogin'),
+          lang:!!q('#inbFoot #inbLang'),cover:!!mid?.closest('#inbox'),over:document.documentElement.scrollWidth>innerWidth+1}`);
+      check(/^Anna nodigt je uit voor .+ als lid\.$/.test(card.head) && /Als lid zie je alles/.test(card.what) && card.order && card.lang && card.cover && !card.over,
+        `invite ${w}: a card over a plain backdrop: Anna by first name, the band, the tier and what it means, name, Meedoen; "Al een account? Log in" and the language below`, card);
+      await dk(V, `m47-invite-${w}`);
+    }
+    // The compact language picker switches the invitation itself (a reload), and back.
+    await V.ev(`const s=document.getElementById('inbLang');s.value='en';s.dispatchEvent(new Event('change',{bubbles:true}))`);
+    check(await V.until(`return /^Anna invites you to .+ as a member\\.$/.test(document.getElementById('inbHead')?.textContent||'')`, 15000), 'invite: the language picker reads the invitation in English', await V.ev(`return document.getElementById('inbHead')?.textContent`));
+    await V.ev(`const s=document.getElementById('inbLang');s.value='nl';s.dispatchEvent(new Event('change',{bubbles:true}))`);
+    await V.until(`return /nodigt je uit/.test(document.getElementById('inbHead')?.textContent||'')`, 15000);
+    // Log in from the card: the sign-in card, ordered by what a returning member has.
+    await V.click('#inbLogin');
+    await V.until(`return document.getElementById('loginCard')?.open&&!document.getElementById('loginPasskey')?.hidden`, 9000);
+    const order = await V.ev(`const ys=[...document.querySelectorAll('#loginCard .ways>button,#loginPw,#loginCodes,#loginHelp')].map(e=>e.id+':'+Math.round(e.getBoundingClientRect().top));
+      return {ys,codesShut:!document.getElementById('loginCodes').open&&!document.getElementById('loginCode').checkVisibility(),invite:!!document.getElementById('loginInvite')}`);
+    const ids = order.ys.map(s => s.split(':')[0]), tops = order.ys.map(s => +s.split(':')[1]);
+    check(ids.join(',') === 'loginPasskey,loginPair,loginPw,loginCodes,loginHelp' && tops.every((t, i) => !i || t > tops[i - 1]) && order.codesShut && order.invite,
+      'sign-in 1440: passkey, Koppel dit apparaat, password, then "Ik heb een code" folded; the invitation waits', order);
+    await dk(V, 'm47-login-1440');
+    await V.click('#loginCodes summary');
+    check(await V.until(`return document.getElementById('loginCodes').open&&document.querySelectorAll('#loginCodes .codeWays li').length===3&&document.getElementById('loginCode').checkVisibility()&&!!document.querySelector('#loginCodes [data-l=restore]')`),
+      'Ik heb een code: one sentence per way (invite, the other device, reclaim or return), the field and the twelve words');
+    await V.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await V.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    check(await V.until(`return !document.getElementById('loginCodes').open&&document.getElementById('loginCard').open`), 'Esc folds the codes again, the card stays');
+    await V.size(390, 844);
+    await dk(V, 'm47-login-390');
+    // The landing page's Code invullen opens the codes first.
+    await V.go('/');
+    await V.until(`return !!document.querySelector('#vLanding [data-login=code]')`, 9000);
+    await V.ev(`document.querySelector('#vLanding [data-login=code]').click()`);
+    check(await V.until(`return document.getElementById('loginCard')?.open&&document.getElementById('loginCodes')?.open`, 9000), 'landing: Code invullen opens the sign-in card with the codes open');
+    await V.closeTab();
+  }
+
   // ================= phone layout =================
   const M = await page();
   await M.size(390, 844);
   await M.go('/liedjes');
   await M.until(`return !document.getElementById('loginPasskey')?.hidden`);
-  check(await inView(M, '#loginPasskey') && await inView(M, '#loginCode'), 'phone: code field and passkey button on screen');
+  check(await inView(M, '#loginPasskey') && await inView(M, '#loginPair'), 'phone: passkey and Koppel dit apparaat on screen (A2 M47)');
   // A fresh device has no passkey to answer conditional sign-in before help opens.
   await M.click('#loginHelp summary');
   check(await M.ev(`return loginHelp.open&&loginForgot.offsetHeight>0&&/12 herstelwoorden/.test(loginForgot.textContent)&&/72 uur/.test(loginForgot.textContent)&&/alleen je plek/.test(loginForgot.textContent)&&!loginPw.open`), 'help is available without opening the password form and distinguishes a band seat');

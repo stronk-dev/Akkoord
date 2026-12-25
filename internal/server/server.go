@@ -389,6 +389,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("POST /api/logout", s.auth(s.logout))
 	mux.Handle("GET /api/members", s.auth(s.listMembers))
 	mux.Handle("POST /api/invites", s.auth(s.createInvite))
+	mux.Handle("POST /api/members", s.auth(s.addSeat))                          // Iemand zonder account (A2 M39, seatclaim.go)
 	mux.Handle("POST /api/members/{id}/seat-claim", s.auth(s.createSeatClaim)) // seatclaim.go
 	mux.Handle("GET /api/approvals", s.auth(s.listApprovals))
 	mux.Handle("POST /api/approvals/{id}", s.auth(s.decideApproval))
@@ -826,6 +827,10 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 				writeJSON(w, http.StatusForbidden, map[string]any{"error": "for musicians: put your Muzikantkaart on", "tier": tier, "musician": false})
 				return
 			}
+		}
+		// A draft band (draftgate.go, M36) reaches nobody outside until the admin approves.
+		if !home && s.draftRefused(w, r, m.Workspace.ID) {
+			return
 		}
 		// A read-only band (paused by the admin, or its plan expired;
 		// admin.go) refuses every change; reads, playback, export and the

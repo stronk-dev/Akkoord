@@ -60,6 +60,7 @@ func (s *server) requestRoutes(mux *http.ServeMux, limits *attempts) {
 	mux.HandleFunc("POST /api/band-requests", s.postBandRequest)
 	mux.HandleFunc("POST /api/band-requests/status", limits.limit(s.bandRequestStatus))
 	mux.HandleFunc("POST /api/band-requests/start", limits.limit(s.startRequestedBand))
+	mux.HandleFunc("POST /api/band-requests/draft", limits.limit(s.startDraftBand))
 }
 
 func (s *server) now() time.Time {
@@ -338,6 +339,41 @@ func (s *server) startRequestedBand(w http.ResponseWriter, r *http.Request) {
 	}
 	if errors.Is(err, store.ErrNotFound) {
 		writeErr(w, http.StatusNotFound, "unknown, used or replaced code")
+		return
+	}
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	s.adminChanged()
+	if tok == "" {
+		s.joinedBand(w, r, acct, m.ID)
+		return
+	}
+	s.signedIn(w, r, tok)
+}
+
+// startDraftBand {code, age16} (A2 M36): with the status code of a band
+// request that still waits, the requester sets the band up already as a
+// private draft (store.StartDraftBand) and is signed in to it, or it is
+// added to the account signed in here. The admin's pause on new bands holds
+// it as it holds the request form.
+func (s *server) startDraftBand(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Code  string `json:"code"`
+		Age16 bool   `json:"age16"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	acct := s.signedInAccount(r)
+	tok, m, err := s.st.StartDraftBand(r.Context(), req.Code, acct, req.Age16)
+	if errors.Is(err, store.ErrAge16) {
+		age16Err(w)
+		return
+	}
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, http.StatusNotFound, "unknown code, or not waiting")
 		return
 	}
 	if err != nil {

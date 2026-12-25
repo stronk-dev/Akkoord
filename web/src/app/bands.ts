@@ -8,7 +8,7 @@ import { agendaAnswerPath, type AgendaAsk, commitmentLabel, commitmentPath, type
 // linking two accounts, and copying a song to another band of yours.
 
 import { switchPath } from './bandswitch.ts';
-import { afterJoin } from './secondway.ts';
+import { askAfterFirstAnswer } from './secondway.ts';
 import { $, esc, api, app, band, here, homeOnly, musician, menu, modal, toast, mascot, account, setSetting, tier, TIER_NAME, tierLabel, arm, copy, type CtxItem, type MyBand } from './core.ts';
 import { t, tn, locale } from './i18n.ts';
 import { icon } from './icons.ts';
@@ -175,7 +175,8 @@ export async function newBand(kind: 'band' | 'solo' = 'band') {
   const r = await api<{ slug: string }>('POST', '/api/bands', { name, kind });
   if (!r.ok) { toast(refusedText(r.j) ?? uiText('uiBand.bandBeginnenLukteNiet'), 8000, 'shake'); return }
   sessionStorage.setItem('akkoord.hello', uiText('socialMsg.welcome', {band: name}));
-  sessionStorage.setItem('akkoord.joined', '1');
+  // A2 M47: the second way in waits for the founder's first answer, as after Meedoen (M28).
+  askAfterFirstAnswer();
   switchTo(r.j.slug, '/band/leden');
 }
 
@@ -209,12 +210,30 @@ export function bandGone(slug: string) {
   location.replace('/liedjes'); // bare: the server picks a band of mine (or none)
 }
 
+/** M20: Toch weigeren after a personal or founding group link let this person in: one line, once on this device. */
+function refusedLine() {
+  const r = app.me?.refused;
+  if (!r) return;
+  const key = 'akkoord.refusedSeen', mark = r.band + '@' + r.at;
+  try { if (localStorage.getItem(key) === mark) return; localStorage.setItem(key, mark) } catch { /* private mode: say it each visit */ }
+  toast(uiText('refused.line', { band: r.band }), 12000);
+}
+
+// A2 M36: the band waited as a draft and the admin approved it: say so once per device.
+function liveLine() {
+  const at = app.me?.band_live, ws = app.me?.workspace;
+  if (!at || !ws) return false;
+  const key = 'akkoord.bandLiveSeen', mark = ws.id + '@' + at;
+  try { if (localStorage.getItem(key) === mark) return false; localStorage.setItem(key, mark) } catch { return false }
+  toast(uiText('draft.live', { band: ws.name }), 10000, 'sing');
+  return true;
+}
+
 /** Shows a message left by the page before a band switch. */
 export function hello() {
   const m = sessionStorage.getItem('akkoord.hello');
   if (m) { sessionStorage.removeItem('akkoord.hello'); toast(m, 7000, 'nod') }
-  // Just joined or started a band: ask once for a second way in (secondway.ts).
-  if (sessionStorage.getItem('akkoord.joined') && app.me) { sessionStorage.removeItem('akkoord.joined'); void afterJoin() }
+  else if (!liveLine()) refusedLine();
 }
 
 // Alt+1…9: the n-th band.

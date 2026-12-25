@@ -2,7 +2,7 @@ import { t as uiText } from './i18n.ts';
 import { rememberTab, sectionHome } from './sectionlinks.ts';
 import { pairPath } from './settingsui.ts';
 import { t, has, locale, fmtTime, localize } from './i18n.ts';
-import { startLanguage } from './language.ts';
+import { startLanguage, languageSelect, chooseLanguage } from './language.ts';
 import { initCrew, closeCrew, crewInvite } from './crew.ts';
 import { closeMicCheck } from './miccheck.ts';
 import { closePreview } from './recplayer.ts';
@@ -54,8 +54,8 @@ import { takeConcept } from './conceptin.ts';
 import { bareObject, type GoneKind } from './goneinfo.ts';
 type View = 'live' | 'vandaag' | 'liedjes' | 'setlijsten' | 'planner' | 'oefenen' | 'opnames' | 'repetitie' | 'afspraak' | 'grepen' | 'band' | 'overleg' | 'scene' | 'ik' | 'agenda' | 'wacht' | 'afscheid' | 'beheer' | 'aanvragen' | 'aanhang' | 'over' | 'avond' | 'bemiddeling' | 'hulp' | 'gone';
 const VIEWS: Record<View, string> = { live:'vLive', vandaag:'vToday', liedjes: 'vSongs', setlijsten: 'vSets', planner: 'vPlan', oefenen: 'vPrac', opnames: 'vRec', repetitie:'vRec', afspraak:'vAfspraak', grepen: 'vGrepen', band: 'vBand', overleg: 'vTalk', scene: 'vScene', ik: 'vIk', agenda: 'vAgenda', wacht: 'vWait', afscheid: 'vBye', beheer: 'vAdmin', aanvragen: 'vAanvraag', aanhang: 'vFan', over: 'vOver', avond: 'vAvond', bemiddeling: 'vMed', hulp: 'vHulp', gone: 'vGone' };
-import { initSecurity } from './security.ts';
-import { openSecondWay } from './secondway.ts';
+import { initSecurity, joinPasskey, serverPasskeys } from './security.ts';
+import { openSecondWay, askAfterFirstAnswer } from './secondway.ts';
 import { musicianJoin, markWelcome, welcomeDue } from './uitnodigen.ts';
 import { initMail } from './mail.ts';
 import { initReclaims } from './reclaim.ts';
@@ -307,6 +307,7 @@ onNews(drawNewsDot);
 // age: the "Ik ben 16 jaar of ouder" tick, for a join that makes a new account (U12).
 function banner(textHtml: string, buttons: [string, () => void][], input = false, age = false) {
   delete $('inbox').dataset.wait;
+  delete $('inbox').dataset.card; document.getElementById('inbFoot')?.remove();
   $('inbT').innerHTML = textHtml;
   $('inbName').hidden = !input;
   $('inbAge').hidden = !age;
@@ -315,7 +316,21 @@ function banner(textHtml: string, buttons: [string, () => void][], input = false
   drawLogin();
   if (input && !document.getElementById('inbLogin')) $('inbName').focus();
 }
-const closeBanner = () => { $('inbox').hidden = true; delete $('inbox').dataset.wait; drawLogin() };
+const closeBanner = () => { $('inbox').hidden = true; delete $('inbox').dataset.wait; delete $('inbox').dataset.card; document.getElementById('inbFoot')?.remove(); drawLogin() };
+/** A2 M47 (FT-7): an invitation to join shows as a card over a plain backdrop instead of a strip over
+ *  the device library: who invites, the band, the tier and Meedoen first. Signed out, "Al een account?
+ *  Log in" and the compact language picker sit below it. */
+function inviteCard(signedOut: boolean) {
+  const box = $('inbox');
+  box.dataset.card = '1';
+  if (!signedOut) return;
+  const foot = document.createElement('div');
+  foot.id = 'inbFoot';
+  foot.innerHTML = `<span id="inbExisting">${esc(t('invite.existing'))} <button type="button" id="inbLogin">${esc(t('invite.login'))}</button></span>${languageSelect('inbLang')}`;
+  box.append(foot);
+  $('inbLogin').onclick = openLogin;
+  $<HTMLSelectElement>('inbLang').onchange = e => chooseLanguage((e.target as HTMLSelectElement).value);
+}
 function leave() {
   closeBanner();
   if (app.me && !band() && app.me.workspace.slug) { location.replace('/b/' + app.me.workspace.slug + '/liedjes'); return }
@@ -324,13 +339,15 @@ function leave() {
 
 interface Pending { joining?: boolean; ticket: string; check: string; expires: number; device: boolean; band?: string; asked?: number }
 const waitingKey = 'akkoord.pending';
-function welcome(me: Me, joining: boolean) {
+// keyed: Meedoen made a passkey that goes along (A2 M28): the second way in is there, no sheet.
+function welcome(me: Me, joining: boolean, keyed = false) {
   if (joining) markBandWelcome(me);
   // A fresh page in the band just joined (also when signed in to other bands),
   // on Vandaag: for every tier the start page names the first things to do
   // (a newcomer's Begin hier, aanhang's gigs), UX §4ad.
   sessionStorage.setItem('akkoord.hello', t('invite.welcome', { band: me.workspace.name, name: me.name }));
-  sessionStorage.setItem('akkoord.joined', '1'); // bands.ts hello(): ask for a second way in
+  // A2 M28: the second-way sheet waits for the newcomer's first answer (secondway.ts).
+  if (!keyed) askAfterFirstAnswer();
   if (me.workspace.slug) { location.assign('/b/' + me.workspace.slug + '/'); return }
   app.me = me; emit('me'); closeBanner(); history.replaceState(null, '', '/'); route(); hello();
 }
@@ -413,28 +430,56 @@ async function links(): Promise<boolean> {
     const as = r.j?.tier === 'invaller' && r.j?.coach ? (until ? t('invite.asCoachUntil', { date: esc(until) }) : t('invite.asCoach'))
       : r.j?.tier === 'invaller' ? (until ? t('invite.asInvallerUntil', { date: esc(until) }) : t('invite.asInvaller')) : r.j?.tier === 'aanhang' ? t('invite.asAanhang') : r.j?.tier === 'lid' ? t('invite.asLid') : '';
     // C16: aanhang is the inner circle; the invite says who that is and what they see.
-    const about = r.j?.tier === 'aanhang' ? ` <span id="inbAanhang">${t('invite.aanhangWhat')}</span>` : '';
+    // A2 M47 (FT-7): every tier says in one line what it means.
+    const what = r.j?.tier === 'aanhang' ? 'invite.aanhangWhat' : r.j?.tier === 'lid' ? 'invite.whatLid' : r.j?.tier === 'invaller' ? (r.j?.coach ? 'invite.whatCoach' : 'invite.whatInvaller') : '';
+    const about = what ? ` <span id="${what === 'invite.aanhangWhat' ? 'inbAanhang' : 'inbTierWhat'}">${t(what)}</span>` : '';
+    // Who invites, by first name (store InviteInfo.Inviter), and the band.
+    const head = r.j?.workspace ? `<span id="inbHead">${r.j.inviter ? t('invite.byWho', { who: esc(r.j.inviter), band: esc(r.j.workspace.name), as }) : t('invite.forBand', { band: esc(r.j.workspace.name), as })}</span>` : '';
     const close: [string, () => void] = [t('common.close'), leave], notNow: [string, () => void] = [t('common.notNow'), leave];
     // A personal invite (DESIGN §6.1): made for one person, in at once.
-    const personal = r.j?.for ? `<span id="inbPersonal">${esc(t('personal.joinPage', { name: r.j.for }))}</span> ` : '';
+    // A founding group link (M20) admits at once too, and says so the same way (A2 M47).
+    const personal = r.j?.for ? `<span id="inbPersonal">${esc(t('personal.joinPage', { name: r.j.for }))}</span> `
+      : r.j?.founding ? `<span id="inbFounding">${esc(t('invite.foundingNow'))}</span> ` : '';
     // Keep the account the person saw, even if a different tab signs out or switches accounts.
     const expected = app.me?.account ?? 0;
     let sending = false;
-    const join = async (name?: string, force = false) => {
+    // A2 M28 (leader 25 Dec, "Bij Meedoen zelf"): for a new account, Meedoen also makes
+    // the passkey, in the same tap; "Zonder passkey" joins without it.
+    const join = async (name?: string, force = false, key = false) => {
       if (sending) return;
       sending = true;
       const j = await api('POST', '/api/join', { token: tok, name, force, expected_account: name ? expected : undefined, age16: $<HTMLInputElement>('inbAgeBox').checked });
       sending = false;
       if (j.status === 409 && j.j?.session_changed) { location.reload(); return }
       if (j.status === 409 && j.j?.name_taken) { // probably them, on a new device
-        banner(t('invite.nameTaken', { name: esc(name) }), [[t('invite.login'), openLogin], [t('invite.joinAnyway'), () => join(name, true)], notNow]);
+        banner(t('invite.nameTaken', { name: esc(name) }), [[t('invite.login'), openLogin], [t('invite.joinAnyway'), () => join(name, true, key)], notNow]);
         $('inbA').querySelector('button')!.id = 'inbLogin';
         return;
       }
       if (!j.ok) { banner(refusedText(j.j) ?? problem(j.status), [close]); return }
       const joining = !r.j.device && !r.j.member;
       if (j.status === 202) waitForApproval({ ...j.j, device: !!r.j.device, band: r.j.workspace?.name, joining });
+      else if (key) await keyThenWelcome(j.j, joining);
       else welcome(j.j, joining);
+    };
+    // The passkey right after the join signed this device in. A synced one is the
+    // second way in, so no sheet follows; anything else asks after the first answer.
+    const keyThenWelcome = async (me: Me, joining: boolean) => {
+      const made = await joinPasskey();
+      if (made === 'gesture') { // the browser wants its own tap: one more, on the strip
+        banner(`<span id="inbKeyAgain">${esc(t('invite.keyAgain'))}</span>`, [[t('invite.keyMake'), async () => {
+          const again = await joinPasskey();
+          welcome(me, joining, again === 'synced');
+        }], [t('invite.keySkip'), () => welcome(me, joining)]]);
+        return;
+      }
+      welcome(me, joining, made === 'synced');
+    };
+    // "Zonder passkey": a quiet link beside Meedoen, only where a passkey can be made.
+    const noKey = (go: () => void) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.id = 'inbNoKey'; b.textContent = t('invite.noKey'); b.onclick = go;
+      $('inbA').append(b);
     };
     // A2 FT-9: an old link from the chat (expired, used or withdrawn) says what happened and who
     // to ask; signed out, Inloggen for whoever already joined; signed in, the way to their band.
@@ -456,13 +501,14 @@ async function links(): Promise<boolean> {
       } else if (app.me) {
         banner(`${seat} ${t('seat.joinSignedIn', { name: esc(app.me.name) })}`, [[t('seat.joinGo'), () => join(r.j.seat)], notNow]);
       } else {
-        const go = () => {
+        const withKey = await serverPasskeys();
+        const go = (key = withKey) => {
           if (!$<HTMLInputElement>('inbAgeBox').checked) { $('inbAgeBox').focus(); toast(t('invite.age16Need'), 6000, 'shake'); return }
-          join(r.j.seat);
+          join(r.j.seat, false, key);
         };
-        banner(`<span id="inbExisting"><b>${esc(t('invite.existing'))}</b><button type="button" id="inbLogin">${esc(t('invite.login'))}</button></span><span id="inbSeat">${seat}</span>`,
-          [[t('seat.joinGo'), go], notNow], false, true);
-        $('inbLogin').onclick = openLogin;
+        banner(`<span id="inbSeat">${seat}</span>`, [[t('seat.joinGo'), () => go()], notNow], false, true);
+        inviteCard(true);
+        if (withKey) noKey(() => go(false));
       }
     } else if (r.j.member) {
       const already = app.me && (app.me.bands ?? [app.me.workspace]).some(b => b.id === r.j.workspace.id) && app.me.name === r.j.member;
@@ -475,20 +521,24 @@ async function links(): Promise<boolean> {
       const go = () => { const n = $<HTMLInputElement>('inbName').value.trim(); if (!n) { $('inbName').focus(); return } join(n) };
       $('inbName').onkeydown = e => { if (e.key === 'Enter') go() };
       const mine = (app.me.bands ?? [app.me.workspace]).map(b => b.name).filter(Boolean);
-      banner(personal + t(mine.length ? 'invite.joinSignedIn' : 'invite.firstBand', { band: esc(r.j.workspace.name), as, name: esc(app.me.name), bands: esc(new Intl.ListFormat(locale()).format(mine)) }) + about,
+      banner(head + about + personal + `<span id="inbAsk">${t(mine.length ? 'invite.asMeAlso' : 'invite.asMe', { name: esc(app.me.name), bands: esc(new Intl.ListFormat(locale()).format(mine)) })}</span>`,
         [[t(r.j.approval ? 'invite.ask' : 'invite.go'), go], notNow], true);
+      inviteCard(false);
       $<HTMLInputElement>('inbName').value = app.me.name;
     } else { // a new account: name and the 16+ tick
-      const go = () => {
+      // A request (Toegang vragen) makes no account yet: nothing to put a passkey on.
+      const withKey = !r.j.approval && await serverPasskeys();
+      const go = (key = withKey) => {
         const n = $<HTMLInputElement>('inbName').value.trim();
         if (!n) { $('inbName').focus(); return }
         if (!$<HTMLInputElement>('inbAgeBox').checked) { $('inbAgeBox').focus(); toast(t('invite.age16Need'), 6000, 'shake'); return }
-        join(n);
+        join(n, false, key);
       };
       $('inbName').onkeydown = e => { if (e.key === 'Enter') go() };
-      banner(`<span id="inbExisting"><b>${esc(t('invite.existing'))}</b><button type="button" id="inbLogin">${esc(t('invite.login'))}</button></span>${personal}${t('invite.join', { band: esc(r.j.workspace.name), as })}${about}`,
-        [[t(r.j.approval ? 'invite.ask' : 'invite.go'), go], notNow], true, true);
-      $('inbLogin').onclick = openLogin;
+      banner(`${head}${about}${personal}<span id="inbAsk">${esc(t('invite.nameQ'))}</span>`,
+        [[t(r.j.approval ? 'invite.ask' : 'invite.go'), () => go()], notNow], true, true);
+      inviteCard(true);
+      if (withKey) noKey(() => go(false));
       if (r.j.for) $<HTMLInputElement>('inbName').value = r.j.for; // the name the lid typed; theirs to change
     }
     return true;

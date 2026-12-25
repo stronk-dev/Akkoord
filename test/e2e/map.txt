@@ -2979,3 +2979,47 @@ web/src/app/remarkmarks.ts      fetchloop
 web/src/app/songs.ts            fetchloop
 web/src/app/setlists.ts         fetchloop
 web/src/app/recpeaks.ts         fetchloop
+# A2 M20: the founding group link (in at once in the band's first week, Toch weigeren, the refused newcomer's line)
+internal/store/invites.go        oprichting
+internal/store/personal.go       oprichting
+internal/server/members.go       oprichting
+internal/server/startbegin.go    oprichting
+internal/store/begin.go          oprichting
+internal/server/noticephrases.go oprichting
+web/src/app/links.ts             oprichting
+web/src/app/beginhier.ts         oprichting
+web/src/app/talkview.ts          oprichting
+web/src/app/bands.ts             oprichting
+internal/db/migrations/0276_founding_link.sql oprichting tiers bands
+
+# A2 M36: the band that waits as a private draft (Alvast klaarzetten, draftGate, approval and refusal)
+internal/server/draftgate.go     oprichting
+internal/server/bandrequests.go  oprichting
+internal/store/bandrequests.go   oprichting
+internal/store/home.go           oprichting
+internal/store/bandclose.go      oprichting
+internal/store/admin.go          oprichting
+internal/store/bandpage.go       oprichting
+web/src/app/aanvraag.ts          oprichting
+web/src/app/badges.ts            oprichting
+web/src/app/beheer.ts            oprichting
+internal/db/migrations/0277_draft_band.sql oprichting aanvraag bands admin
+
+# A2 M47: the sign-in card by what a returning member has, the invite card, Begin hier invites first, install on Vandaag
+web/src/app/login.ts             signin signedout
+web/src/app/landing.ts           signin
+web/src/app/main.ts              signin oprichting plekovername
+web/src/app/install.ts           install
+web/src/app/today.ts             install oprichting
+web/src/app/aanvraag.ts          oprichting
+web/src/app/bands.ts             oprichting
+internal/store/invites.go        signin
+internal/server/startbegin.go    oprichting beginhier
+internal/server/startwidgets.go  oprichting
+
+# ---- A2 M39: someone without an account, added by name; counts once answered for ----
+internal/server/seatnoaccount_test.go plekovername
+internal/store/readiness.go plekovername
+web/src/app/lineuppure.ts plekovername
+internal/db/migrations/0278_seat_refusal.sql plekovername tiers
+internal/store/personal.go tiers plekovername

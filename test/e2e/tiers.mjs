@@ -376,7 +376,9 @@ try {
     check(await B.until(`return document.getElementById('toast').textContent.includes('Pien is toch geweigerd')`), 'Toch weigeren: "Pien is toch geweigerd"',
       [await B.ev(`return document.getElementById('toast').textContent`), await call(B, 'GET', '/api/personal-joins')]);
     check(await B.until(`return document.getElementById('joined').hidden`), 'Toch weigeren: Net binnen is empty again');
-    check(await steady(async () => (await call(P, 'GET', '/api/me')).status) !== 200, 'Toch weigeren: Pien is out of the band');
+    // M20 (leader, 25 Dec 2026): a refused person stays signed in, to no band, and is told so once.
+    const pme = await steady(async () => { const r = await call(P, 'GET', '/api/me'); return r.status === 200 && r.j?.refused && r.j.tier === 'geen' ? 'out' : JSON.stringify([r.status, r.j?.tier, !!r.j?.refused]) });
+    check(pme === 'out' && (await call(P, 'GET', '/api/songs')).status === 403, 'Toch weigeren: Pien is out of the band, still signed in and told', pme);
     check((await call(B, 'POST', '/api/personal-joins/1/refuse')).status === 409, 'Toch weigeren: refusing a member who did not come in that way is refused');
     check((await call(G, 'GET', '/api/personal-joins')).status === 403, 'Toch weigeren: aanhang cannot list or refuse');
     await B.size(1440, 900); await A.size(1440, 900);
@@ -478,7 +480,7 @@ try {
     await A.ev(`document.getElementById('inspX')?.click()`);
     // Bas refuses him after all, so the four-eyes checks below start from an empty Net binnen.
     const cj = ((await call(B, 'GET', '/api/personal-joins')).j ?? []).find(j => j.name === 'Ruud');
-    check(cj && (await call(B, 'POST', `/api/personal-joins/${cj.member}/refuse`)).status < 300 && await steady(async () => (await call(C, 'GET', '/api/me')).status) !== 200, 'coach: Toch weigeren works for a coach too');
+    check(cj && (await call(B, 'POST', `/api/personal-joins/${cj.member}/refuse`)).status < 300 && await steady(async () => { const r = await call(C, 'GET', '/api/me'); return r.status === 200 && !!r.j?.refused && r.j.tier === 'geen' }) === true, 'coach: Toch weigeren works for a coach too (still signed in, to no band)');
     await A.size(1440, 900);
   }
 
