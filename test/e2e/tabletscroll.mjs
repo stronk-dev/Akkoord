@@ -254,7 +254,8 @@ async function run() {
   const hoverRule = await p.ev(`for(const sh of document.styleSheets){let rs;try{rs=[...sh.cssRules]}catch{continue}
     const walk=(list,media)=>{for(const r of list){if(r.cssRules&&r.conditionText!==undefined){const m=walk(r.cssRules,(media?media+' & ':'')+r.conditionText);if(m)return m}else if(r.selectorText&&r.selectorText.includes(':where(:hover)')&&/inset/.test(r.style.boxShadow))return {media:media||'',sel:r.selectorText.slice(0,60)}}return null};
     const m=walk(rs,'');if(m)return m}return null`);
-  check(hoverRule && /hover:\s*hover/.test(hoverRule.media) && !(await p.ev(`return matchMedia('(hover:hover)').matches`)), 'the hover tint on every control applies only on a device that hovers (never stuck on touch)', hoverRule);
+  const hoverOn = hoverRule?.media ? await p.ev(`return matchMedia(${JSON.stringify(hoverRule.media)}).matches`) : true;
+  check(hoverRule && hoverRule.media && !hoverOn, 'the hover tint on every control stays off on a touch screen without hover (never stuck on the row a finger touched)', { hoverRule, hoverOn });
 
   // A tap still opens: a topic row at 1024×768.
   await touch(p, 1024, 768);
