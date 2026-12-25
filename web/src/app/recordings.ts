@@ -313,10 +313,12 @@ export function recordingPoint(id?:number){
 }
 // A cue tapped while the open recording is read again (the page still
 // shows the previous read's controls) waits for that read: the old copy can
-// be private or about to be replaced, so the band would never see it.
-let curLoad=0, heldCue=false;
+// be private or about to be replaced, so the band would never see it. That
+// holds from the moment the page is entered, while its lists load before the
+// read starts (M74: a tap in that gap was dropped on the private copy).
+let curLoad=0, heldCue=false, entering=0;
 function selectedAt(t:number){
-  if(curLoad){heldCue=true;return}
+  if(curLoad||entering){heldCue=true;return}
   if(!cur||editing||cur.visibility!=='band'||!Number.isFinite(t)||!cur.duration)return;
   selectedTime=Math.min(cur.duration,Math.max(0,Math.round(t*10)/10));
   emit('destination');
@@ -1922,7 +1924,7 @@ async function flushRecording() {
 
 /** Load recording id as the page's recording (cur): the player takes it when idle; edit: for the editor. */
 async function loadCur(id: number | null, edit: boolean, t?: number, following?:()=>boolean, current?:()=>boolean) {
-  const load=++curLoad; heldCue=false;
+  const load=++curLoad; if(!entering)heldCue=false;
   let done=false;
   try { done=await readCur(id, edit, t, following, current) }
   finally {
@@ -3307,6 +3309,14 @@ export function recordingBusy(){
   return !!(dirty || saving || unresolved || recorderBusy() || (active() && (newForm || editing || markFor)));
 }
 export async function showRecordings(id: number | null, edit = false, batch = 0, night = '', album = '', following?:()=>boolean, event?:Appointment) {
+  entering++;
+  try { await enterRecordings(id, edit, batch, night, album, following, event) }
+  finally {
+    // The cue tapped while the page was entered goes out now, on the recording as it was read.
+    if (!--entering && !curLoad && heldCue) { heldCue = false; if (mine()) selectedAt(P.pos()) }
+  }
+}
+async function enterRecordings(id: number | null, edit: boolean, batch: number, night: string, album: string, following?:()=>boolean, event?:Appointment) {
   // A share or withdrawal can arrive while a different page is open.
   // Refresh clean read views on re-entry, including a return to the same
   // ID. Live cue updates within a view don't route through here.
