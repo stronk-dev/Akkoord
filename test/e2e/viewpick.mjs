@@ -5,7 +5,7 @@ import { page, check, finish, sleep } from './cdp.mjs';
 const [base, invite] = process.argv.slice(2);
 const p = await page(base);
 const q = JSON.stringify;
-const SONG = '{title: Lantaarnlied}\n{artist: De Wolven}\n[Couplet]\nC        G\nla la la la\n';
+const SONG = 'Title: Lantaarnlied\nArtist: De Wolven\n\n[Couplet]\nC        G\nla la la la\n';
 
 // The colours each chosen element shows, next to the ink of the page it sits on.
 const measure = `const probe=document.createElement('i');probe.style.color='var(--ink)';document.body.append(probe);
@@ -13,7 +13,7 @@ const measure = `const probe=document.createElement('i');probe.style.color='var(
   const vis=e=>e.getClientRects().length>0&&getComputedStyle(e).visibility!=='hidden';
   const tabs=[...document.querySelectorAll('.tabs a.on,.ptabs [role=tab][aria-selected=true],.prtabs [role=tab][aria-selected=true]')].filter(vis)
     .map(e=>({kind:'tab',at:(e.closest('[id]')?.id||'')+' '+e.textContent.trim().slice(0,20),line:getComputedStyle(e).borderBottomColor,text:getComputedStyle(e).color,ok:getComputedStyle(e).borderBottomColor===ink&&getComputedStyle(e).color===ink}));
-  const segs=[...document.querySelectorAll('.seg>:is(.on,[aria-pressed=true],[aria-selected=true]),.agseg>[aria-selected=true]')].filter(vis)
+  const segs=[...document.querySelectorAll('.seg :is(button,a):is(.on,[aria-pressed=true],[aria-selected=true]),.agseg>[aria-selected=true]')].filter(vis)
     .filter(e=>!e.closest('.prRole'))
     .map(e=>({kind:'seg',at:(e.closest('[id]')?.id||'')+' '+e.textContent.trim().slice(0,20),fill:getComputedStyle(e).backgroundColor,ok:getComputedStyle(e).backgroundColor===ink}));
   return {ink,all:[...tabs,...segs]}`;

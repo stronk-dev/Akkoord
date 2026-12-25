@@ -56,7 +56,7 @@ test('the chosen tab or segment is drawn in the ink colour only', () => {
 test('list-narrowing pickers are the segmented filter', () => {
   // Opnames' scope (songs, whole, loose), Mijn agenda's list or week, Liedjes' status filter, Overleg's groups.
   for (const [f, re] of [['src/app/reclib.ts', /class="seg rs-scope"/], ['src/app/bands.ts', /class="seg agViews"/],
-    ['src/app/songs.ts', /class="seg sfstatus" role="group"/], ['src/app/talkview.ts', /class="jlinks seg" role="group"/]] as const)
+    ['src/app/songs.ts', /class="seg sfstatus"><span class="sfgroup" role="group"/], ['src/app/talkview.ts', /class="jlinks seg" role="group"/]] as const)
     assert.ok(re.test(read(f)), `${f}: ${re.source} (a list-narrowing picker drawn as the segmented filter)`);
   // Their old looks are gone: a blue frame or underline, boxed tab cells on a phone.
   for (const f of sources) {

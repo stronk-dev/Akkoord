@@ -50,7 +50,7 @@ function onKey(e: KeyboardEvent) {
   dest.click();
   // A view that redraws its strip on the change (Band, Ik) would drop the focus:
   // give it back to the same entry in the new strip.
-  const key = dest.id ? `#${CSS.escape(dest.id)}` : dest.getAttribute('href') ? `${STRIP} a[href="${CSS.escape(dest.getAttribute('href')!)}"]` : '';
+  const key = dest.id ? `#${CSS.escape(dest.id)}` : dest.getAttribute('href') ? `:is(${STRIP}) a[href="${CSS.escape(dest.getAttribute('href')!)}"]` : '';
   // The new view may draw after a fetch: look again for a moment.
   if (key) for (const ms of [0, 150, 400, 1000]) setTimeout(() => {
     const now = document.activeElement as HTMLElement | null;
