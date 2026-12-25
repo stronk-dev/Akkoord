@@ -11103,7 +11103,7 @@
   "uiBeheer.videoEnLive": "Video und Livestreams",
   "uiBeheer.frameworksVerzorgtVideoEnLive": "Frameworks bietet Video- und Live-Übertragungen an. Die Verbindung ändert sich nicht, wo sich vorhandene Dateien befinden.",
   "uiBeheer.deLaatsteControleIsMislukt": "Die letzte Prüfung ist fehlgeschlagen.",
-  "uiBeheer.akkoordControleertDeVerbindingElke": "Akkoord überprüft die Verbindung jede Minute. Vorhandene lokale Kopien bleiben spielbar.",
+  "uiBeheer.akkoordControleertDeVerbindingElke": "Akkoord prüft die Verbindung jede Minute, solange etwas wartet, sonst immer seltener, bis einmal alle sechs Stunden. Prüfen kannst du jederzeit. Vorhandene lokale Kopien bleiben spielbar.",
   "uiBeheer.abonnement": "Abonnement ·",
   "uiBeheer.bewaartermijnVoorNieuweVideoS": "Aufbewahrungsdauer für neue Videos ·",
   "uiBeheer.liveOpnames": "Live-Aufnahmen ·",

@@ -11103,7 +11103,7 @@
   "uiBeheer.videoEnLive": "Video en live",
   "uiBeheer.frameworksVerzorgtVideoEnLive": "Frameworks verzorgt video en live-uitzendingen. De verbinding verandert niet waar bestaande bestanden staan.",
   "uiBeheer.deLaatsteControleIsMislukt": "De laatste controle is mislukt.",
-  "uiBeheer.akkoordControleertDeVerbindingElke": "Akkoord controleert de verbinding elke minuut. Bestaande lokale kopieën blijven afspeelbaar.",
+  "uiBeheer.akkoordControleertDeVerbindingElke": "Akkoord controleert de verbinding elke minuut zolang er iets wacht, en anders steeds minder vaak, tot eens per zes uur. Controleren kan altijd. Bestaande lokale kopieën blijven afspeelbaar.",
   "uiBeheer.abonnement": "Abonnement ·",
   "uiBeheer.bewaartermijnVoorNieuweVideoS": "Bewaartermijn voor nieuwe video’s ·",
   "uiBeheer.liveOpnames": "Live-opnames ·",

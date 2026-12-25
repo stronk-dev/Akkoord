@@ -107,7 +107,7 @@ func (s *server) fwProblem(ctx context.Context, c store.FWConfig, err error) {
 	c.Failures++
 	if errors.Is(err, fw.Auth) || errors.Is(err, fw.Unverified) {
 		c.Verified = false
-		c.Failures = 3
+		c.Failures = max(c.Failures, 3)
 	}
 	c.Checked = time.Now().Unix()
 	s.st.SaveFrameworks(ctx, c, store.CLI, "")
@@ -505,7 +505,7 @@ func (s *server) fwTick(ctx context.Context) {
 		return
 	}
 	if c.Failures >= 3 {
-		if time.Now().Unix()-c.Checked < 60 {
+		if time.Now().Unix()-c.Checked < s.fwRecheckAfter(ctx, c) {
 			return
 		}
 		if c.Disconnecting {
@@ -606,4 +606,23 @@ func (s *server) fwTick(ctx context.Context) {
 		s.opsKick()
 	}
 	s.st.FinishFW(ctx, o, state, issue)
+}
+
+// fwRecheckAfter: seconds between checks of a connector that failed. Every
+// minute while something waits at Frameworks (an upload, a deletion, a
+// stream); with nothing pending (rule 5: poll only while something is
+// pending) the wait doubles with each failure, up to six hours. Controleren
+// in Beheer checks at once.
+func (s *server) fwRecheckAfter(ctx context.Context, c store.FWConfig) int64 {
+	if c.Disconnecting {
+		return 60
+	}
+	if jobs, err := s.st.FWObjects(ctx, true); err != nil || len(jobs) > 0 {
+		return 60
+	}
+	wait := int64(60)
+	for i := 3; i < c.Failures && wait < 6*3600; i++ {
+		wait *= 2
+	}
+	return min(wait, 6*3600)
 }

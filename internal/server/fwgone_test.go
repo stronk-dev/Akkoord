@@ -114,3 +114,27 @@ func TestFWGiveUp(t *testing.T) {
 		t.Fatal("not in the audit log")
 	}
 }
+
+// With nothing waiting at Frameworks, a failing connector is checked less
+// and less often (rule 5: poll only while something is pending), up to six
+// hours; with something pending, every minute.
+func TestFWRecheckBackoff(t *testing.T) {
+	ctx := t.Context()
+	s, _, ws := videoConnector(t)
+	c := store.FWConfig{Failures: 3}
+	if got := s.fwRecheckAfter(ctx, c); got != 60 {
+		t.Fatal("first wait", got)
+	}
+	c.Failures = 5
+	if got := s.fwRecheckAfter(ctx, c); got != 240 {
+		t.Fatal("doubling", got)
+	}
+	c.Failures = 40
+	if got := s.fwRecheckAfter(ctx, c); got != 6*3600 {
+		t.Fatal("cap", got)
+	}
+	nightExec(t, s.st, `INSERT INTO fw_objects(workspace_id,kind,remote_id,remote_name,state,created_at,changed_at) VALUES(?,'vod','r1','ak-x-vod-1','deleting',1,1)`, ws)
+	if got := s.fwRecheckAfter(ctx, c); got != 60 {
+		t.Fatal("pending work waits a minute", got)
+	}
+}

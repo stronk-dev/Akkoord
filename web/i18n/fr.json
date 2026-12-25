@@ -11193,7 +11193,7 @@
   "uiBeheer.videoEnLive": "Vidéo et direct",
   "uiBeheer.frameworksVerzorgtVideoEnLive": "Frameworks fournit des émissions vidéo et en direct. La connexion ne change pas lorsque les fichiers existants sont.",
   "uiBeheer.deLaatsteControleIsMislukt": "La dernière vérification a échoué.",
-  "uiBeheer.akkoordControleertDeVerbindingElke": "Akkoord vérifie la connexion chaque minute. Les copies locales existantes restent jouables.",
+  "uiBeheer.akkoordControleertDeVerbindingElke": "Akkoord vérifie la connexion chaque minute tant que quelque chose attend, sinon de moins en moins souvent, jusqu’à une fois toutes les six heures. Tu peux toujours vérifier tout de suite. Les copies locales existantes restent jouables.",
   "uiBeheer.abonnement": "Abonnement",
   "uiBeheer.bewaartermijnVoorNieuweVideoS": "Durée de conservation des nouvelles vidéos ·",
   "uiBeheer.liveOpnames": "Enregistrements en direct ·",
