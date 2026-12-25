@@ -3,7 +3,7 @@ import { t as uiText } from './i18n.ts';
 // Selection, pruning and badges are independent of storage and networking.
 import { addMonths, monthGrid } from './quorum.ts';
 
-export interface Head { id: number; rev: number; parent?: number; old?: boolean; ink?: string; timing?: number }
+export interface Head { id: number; rev: number; parent?: number; old?: boolean; ink?: string; timing?: number; remarks?: string }
 export interface PEvent { id: number; day: string; kind: 'repetitie' | 'optreden' | 'studio'; state?: string; start?: string; setlist?: number }
 export interface PSet { id: number; date?: string; items: { song?: number; version?: number; break?: boolean }[] }
 
@@ -49,12 +49,14 @@ export function plannerPath(month: string): string {
   return `/api/planner?from=${g[0]}&to=${g[g.length - 1]}`;
 }
 
-/** The lists every kept page needs. */
-export const BASE = ['/api/practice','/api/songroles', '/api/songs', '/api/songs?all=1', '/api/songs?archived=1', '/api/setlists', '/api/sheets', '/api/members', '/api/myviews'];
+/** The lists every kept page needs, and the member's own keys sounds (W80: what I dial for the band's word, on stage too). */
+export const BASE = ['/api/practice','/api/songroles', '/api/songs', '/api/songs?all=1', '/api/songs?archived=1', '/api/setlists', '/api/sheets', '/api/members', '/api/myviews', '/api/mysounds'];
 /** Per song: the document, and the member's own view, ink and the version list. */
 export const songPaths = (id: number) => [`/api/songs/${id}`, `/api/songs/${id}/myview`, `/api/songs/${id}/versions`, `/api/ink/${id}`];
 /** The member's own kanttekeningen of a song (E85): kept with it, refreshed with its ink stamp, not needed to open it. */
 export const ownPath = (id: number) => `/api/margin/${id}`;
+/** The open remarks drawn on a song (G25 B5), as the member may see them: kept with it, refreshed by their stamp, not needed to open it. */
+export const remarkPath = (id: number) => `/api/songs/${id}/comments`;
 
 /** All paths to keep. extra: song ids of other live versions found while fetching (their documents only). */
 export function keepPaths(k: Keep, extra: number[] = []): Set<string> {
@@ -63,7 +65,7 @@ export function keepPaths(k: Keep, extra: number[] = []): Set<string> {
   for (const id of k.sets) { out.add(`/api/setlists/${id}`); out.add(`/api/songroles?set=${id}`) }
   for (const e of k.events) out.add(`/api/songroles?event=${e.id}`);
   for (const e of k.events) if (e.kind === 'repetitie' || e.kind === 'studio') out.add(`/api/agenda/${e.id}`);
-  for (const id of k.songs) { for (const p of songPaths(id)) out.add(p); out.add(ownPath(id)) }
+  for (const id of k.songs) { for (const p of songPaths(id)) out.add(p); out.add(ownPath(id)); out.add(remarkPath(id)) }
   for (const id of extra) out.add(`/api/songs/${id}`);
   for (const id of [...k.songs,...extra]) out.add(`/api/songs/${id}/alignments`);
   return out;

@@ -12,7 +12,7 @@ import { staleWorkKeys, workOwners } from '../music/workedits.ts';
 import { onLive } from './live.ts';
 import { isoLocal } from './quorum.ts';
 import {
-  selection, keepPaths, evictions, needsOfSet, needsOfEvent, missing, relPath, reasonText, BASE, plannerPath, songPaths, ownPath,
+  selection, keepPaths, evictions, needsOfSet, needsOfEvent, missing, relPath, reasonText, BASE, plannerPath, songPaths, ownPath, remarkPath,
   keptVersions, type Keep, type PEvent, type PSet, type Head,
 } from './offlineplan.ts';
 
@@ -101,10 +101,11 @@ async function verify(who: string, settle = true) {
   for (const p of saved.pending) have.delete(p);
   storedSongs = saved.keep.songs.filter(id => have.has(`/api/songs/${id}`)).length;
   storedSets = saved.keep.sets.filter(id => have.has(`/api/setlists/${id}`)).length;
-  // A song with no confirmed timing has no timing cache entry. Retain
-  // optional entries through eviction without requiring one for every song.
-  const required=[...keepPaths(saved.keep,saved.extra)].filter(p=>!p.endsWith('/alignments'));
-  ready.set('all', missing([...required,...saved.pending.filter(p=>p.endsWith('/alignments'))], have));
+  // A song with no confirmed timing or no open remark has no such cache
+  // entry. Retain optional entries through eviction without requiring one for every song.
+  const optional=(p:string)=>p.endsWith('/alignments')||p.endsWith('/comments');
+  const required=[...keepPaths(saved.keep,saved.extra)].filter(p=>!optional(p));
+  ready.set('all', missing([...required,...saved.pending.filter(optional)], have));
   for (const id of saved.keep.sets) ready.set('set:' + id, missing(needsOfSet(id, saved.sets.find(s => s.id === id)), have));
   for (const e of saved.keep.events) ready.set('ev:' + e.id, missing(needsOfEvent(e, saved.sets), have));
   if (settle) phase = [...ready.values()].every(m => !m.total) ? 'klaar' : 'deels';
@@ -220,6 +221,10 @@ async function keepBand(b: MyBand, stale: () => boolean) {
     const timing=`/api/songs/${h.id}/alignments`;
     if ((h.timing && (old?.timing!==h.timing || old?.rev!==h.rev || !cache.has(timing))) ||
         (!h.timing && cache.has(timing)) || prev?.pending.includes(timing)) await get(timing);
+    // The remarks drawn on the sheet (Podium too): read again when one changed or the text moved them.
+    const remarks=remarkPath(h.id);
+    if (!h.parent && ((h.remarks && (old?.remarks!==h.remarks || old?.rev!==h.rev || !cache.has(remarks))) ||
+        (!h.remarks && cache.has(remarks)) || prev?.pending.includes(remarks))) await get(remarks);
     for (const [i,p] of paths.entries()) {
       if (dirty[i] || !cache.has(p) || prev?.pending.includes(p)) await get(p);
     }
@@ -362,7 +367,7 @@ export function initOffline() {
   });
   addEventListener('akkoord-library-changed', () => schedule(4000));
   onLive(e => {
-    if (e.type === 'changed' && ['songs','songroles','setlists','sheets','planner','ink','agenda','members'].includes(e.topic ?? '')) schedule(4000);
+    if (e.type === 'changed' && ['songs','songroles','setlists','sheets','planner','ink','agenda','members','talk'].includes(e.topic ?? '')) schedule(4000);
   });
   if (!canKeep()) return;
   navigator.serviceWorker.register('/sw.js', { scope: '/' }).then(() => navigator.serviceWorker.ready).then(() => schedule()).catch(() => { /* unsupported */ });

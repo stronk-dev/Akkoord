@@ -66,7 +66,8 @@ test('planner path is the month grid of whole weeks the planner asks for', () =>
 
 test('keep paths: lists, months, setlists, songs and their own views, rehearsal agendas', () => {
   const k = selection(events, sets, today, heads), p = keepPaths(k, [30,31]);
-  for (const x of ['/api/songs', '/api/setlists', '/api/sheets', '/api/myviews', '/api/setlists/11', '/api/songs/30', '/api/songs/3/myview', '/api/songs/3/versions', '/api/ink/3', '/api/songs/3/alignments', '/api/songs/30/alignments', '/api/agenda/2', '/api/agenda/6', '/api/songs/31', plannerPath('2027-01')]) assert.ok(p.has(x), x);
+  for (const x of ['/api/songs', '/api/setlists', '/api/sheets', '/api/myviews', '/api/setlists/11', '/api/songs/30', '/api/songs/3/myview', '/api/songs/3/versions', '/api/ink/3', '/api/songs/3/alignments', '/api/songs/30/alignments', '/api/agenda/2', '/api/agenda/6', '/api/songs/31', plannerPath('2027-01'), '/api/mysounds', '/api/songs/3/comments']) assert.ok(p.has(x), x);
+  assert.ok(!p.has('/api/songs/30/comments'), 'a version keeps no remark layer of its own');
   for (const path of ['/api/songroles','/api/songroles?set=11','/api/songroles?event=2']) assert.ok(p.has(path));
   assert.ok(!p.has('/api/agenda/3'), 'a gig has no rehearsal agenda');
   assert.ok(p.has('/api/songs/1') && p.has('/api/setlists/10') && p.has('/api/songs/5'), 'all sets and songs stay');
