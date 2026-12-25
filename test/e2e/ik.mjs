@@ -86,6 +86,7 @@ try {
   check(await A.until(`${tag('f-theme').replace('return ', 'const v=')};return v==='dit apparaat'&&document.querySelector('[data-row="f-theme"]').classList.contains('local')`), 'Alleen op dit apparaat: the row\'s tag turns to dit apparaat', await A.ev(tag('f-theme')));
   await A.click('#ikSetTabs a[data-settab=band]');
   check(await A.until(`${tag('jij-name').replace('return ', 'const v=')};return v==='De Wolven'`), 'Per band: Jij in De Wolven says De Wolven', await A.ev(tag('jij-name')));
+  check(await A.until(`${tag('jij-iban').replace('return ', 'const v=')};return v==='je account'`), 'Per band: Rekeningnummer is one for all your bands and says je account', await A.ev(tag('jij-iban')));
   check(await A.until(`${tag('reminders').replace('return ', 'const v=')};return v==='per band'`) && await A.ev(tag('talkmute')) === 'per band', 'Per band: reminders and quiet chats say per band', await A.ev(tag('reminders')));
   check(await A.ev(`return !document.querySelector('[data-group=vertrekken] .scopetag')`), 'Vertrekken: leaving is an action, no tag');
   await A.click('#ikSetTabs a[data-settab=veilig]');
