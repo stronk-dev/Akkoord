@@ -131,5 +131,59 @@ try {
   await R.until(`return document.querySelector('#bLeden [data-person="${JULES}"] [data-seat]')`, 8000);
   check((await row(R, JULES))?.seat, 'Leden marks Jules as a seat again');
   check(!(await me(J)), 'Jules\'s device is signed out (it was his only band)');
+
+  // ---- A2 M39: Iemand zonder account. Henk plays keys but won't install an app; Ruben adds him by name ----
+  await R.go('/band/leden');
+  await R.until(`return !!document.querySelector('#lnSeat [data-b=seat]')`, 10000);
+  check(/Iemand zonder account/.test(await R.ev(`return document.getElementById('lnSeat').textContent`)), 'M39: Leden offers Iemand zonder account under the invite');
+  await R.click('#lnSeat [data-b=seat]');
+  const form = await R.until(`const d=document.querySelector('dialog#seatAdd[open]');return d&&{text:d.textContent.replace(/\\s+/g,' '),tiers:[...d.querySelectorAll('input[name=tier]')].map(i=>i.value+(i.checked?'*':'')),focus:document.activeElement?.id}`, 6000);
+  check(form && /telt mee zodra er een antwoord is/.test(form.text) && form.tiers.join() === 'lid*,invaller,aanhang' && form.focus === 'seatName', 'M39: the dialog says how a seat counts, lid first, the name field focused', form);
+  await R.type('#seatName', 'Henk');
+  await shots(R, 'm39-add-390');
+  await R.click('#seatGo');
+  const added = await R.until(`const d=document.querySelector('dialog.dlg[open]:not(#seatAdd)');return d&&{text:d.textContent.replace(/\\s+/g,' '),ok:d.querySelector('button.pri')?.textContent}`, 8000);
+  check(/Henk staat erbij/.test(added?.text) && added.ok === 'Link voor Henk', 'M39: Henk is added; his own link is offered at once', added);
+  await shots(R, 'm39-added-390');
+  await R.click('dialog.dlg[open] button[type=button]'); // Later
+  const HENK = +sql(`SELECT id FROM members WHERE workspace_id = 1 AND display_name = 'Henk' AND account_id IS NULL AND tier = 'lid' AND removed_at IS NULL`);
+  check(HENK > 0, 'M39: Henk is a seat, lid, without an account');
+  await R.until(`return !!document.querySelector('#bLeden [data-person="${HENK}"] [data-seat]')`, 8000);
+  check(true, 'M39: Leden lists Henk as a seat');
+  // The same name again: said in the dialog, nothing added.
+  await R.click('#lnSeat [data-b=seat]');
+  await R.until(`return !!document.querySelector('dialog#seatAdd[open]')`, 6000);
+  await R.type('#seatName', 'henk');
+  await R.click('#seatGo');
+  const taken = await R.until(`return document.querySelector('dialog#seatAdd[open] #seatTaken')?.textContent`, 6000);
+  check(/al iemand die henk heet/.test(taken ?? ''), 'M39: a name already in the band is refused in the dialog', taken);
+  await R.ev(`document.querySelector('dialog#seatAdd[open] button[type=button]').click()`);
+  check(sql(`SELECT count(*) FROM members WHERE workspace_id = 1 AND display_name LIKE 'henk' AND removed_at IS NULL`) === '1', 'M39: still one Henk');
+
+  // A date: Henk and Jules are not in yet, outside every count, until Ruben fills in what Henk said.
+  const slug = sql(`SELECT slug FROM workspaces WHERE id = 1`);
+  const D = (() => { const x = new Date(); x.setDate(x.getDate() + 6); return x.toISOString().slice(0, 10) })();
+  const post = (path, body, method = 'POST') => R.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${JSON.stringify(JSON.stringify(body))}});return {status:r.status,j:await r.json().catch(()=>null)}`);
+  const ev = (await post(`/api/b/${slug}/planner/events`, { day: D, part: 'avond', kind: 'repetitie', state: 'bevestigd', start: '20:00' })).j;
+  const klaar = async () => (await R.ev(`return (await fetch('/api/b/${slug}/band/klaar?event=${ev.id}')).json()`))?.ready?.avail;
+  let av = await klaar();
+  check(av?.not_in === 2 && av.open === 0, 'M39: the date counts Henk and Jules as not in yet, not as open answers', av);
+  await R.go(`/b/${slug}/planner/${D.slice(0, 7)}?event=${ev.id}`);
+  const head = await R.until(`const h=document.querySelector('#inspB .plpart[data-part=avond] h3');return h&&/nog niet binnen/.test(h.textContent)&&h.textContent.replace(/\\s+/g,' ')`, 10000);
+  check(/\+2 nog niet binnen/.test(head || ''), 'M39: the day part says +2 nog niet binnen', head);
+  const target = `#inspB .plpart[data-part=avond] .plwho dd.plnotin [data-for="${HENK}"]`;
+  const t0 = await R.until(`const b=document.querySelector('${target}');if(!b)return false;b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();return {h:Math.round(r.height),label:b.getAttribute('aria-label'),dt:b.closest('dd').previousElementSibling.textContent.trim()}`, 8000);
+  check(t0 && t0.h >= 44 && t0.label === 'Invullen voor Henk' && /Nog niet binnen/.test(t0.dt), 'M39: Henk under Nog niet binnen is a 44 px target to fill in for', t0);
+  await shots(R, 'm39-sheet-390');
+  await R.click(target);
+  await R.until(`return [...document.querySelectorAll('.pop.ctx [role=menuitem]')].some(x=>x.textContent.trim()==='Kan')`, 6000);
+  await R.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(x=>x.textContent.trim()==='Kan').click()`);
+  const via = await R.until(`const dd=document.querySelector('#inspB .plpart[data-part=avond] .plwho dt.a-kan')?.nextElementSibling;return dd?.querySelector('[data-for="${HENK}"] .plvia')?.textContent.trim()`, 8000);
+  check(via === 'via Ruben', 'M39: Henk now under Kan, via Ruben', via);
+  av = await klaar();
+  check(av?.not_in === 1 && av.kan >= 1, 'M39: answered for, Henk counts; Jules is still not in', av);
+  await R.size(1440, 900);
+  await sleep(300);
+  await shots(R, 'm39-sheet-1440');
   finish();
 } catch (e) { finish(e) }

@@ -167,7 +167,7 @@ export function regelLine(r: Regel, w55 = false): string {
   const st = regelStanding(r);
   const names = (r.names ?? []).slice(0, 3).join(', ') + ((r.names?.length ?? 0) > 3 ? ' ' + tr('agenda.asksMore', { n: r.names!.length - 3 }) : '');
   // The date leads (the regelaar scans the week by day); on a phone the kind and names give way first.
-  const head = `${when} · ${r.n > 0 ? tn('firstday.noAnswerYet', r.n) : st.all ? tr('firstday.allCan') : tn('firstday.canOf', st.kan, { total: st.total })}`;
+  const head = `${when} · ${r.n > 0 ? tn('firstday.noAnswerYet', r.n) : st.all ? tr('firstday.allCan') : tn('firstday.canOf', st.kan, { total: st.total })}${r.not_in ? ' · ' + tn('agenda.notIn', r.not_in) : ''}`;
   // Another band's date names its band (R6 runs dates in two bands).
   const other = r.slug !== band() ? r.band ?? '' : '';
   const rest = r.n > 0 ? [kind, other, names] : [kind, other];

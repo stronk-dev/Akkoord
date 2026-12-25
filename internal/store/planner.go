@@ -35,6 +35,9 @@ type PlanMember struct {
 	// Tier: lid or invaller (the planner lists only these). An invaller
 	// counts for a date only when asked for it (asked.go).
 	Tier string `json:"tier,omitempty"`
+	// Seat: nobody signs in as this member yet (A2 M39): counted once
+	// someone answers for them, else "nog niet binnen".
+	Seat bool `json:"seat,omitempty"`
 }
 
 type Availability struct {
@@ -236,14 +239,14 @@ func (s *Store) Planner(ctx context.Context, m Member, from, to string, markSeen
 	p := Planner{Members: []PlanMember{}, Availability: []Availability{}, StaleDays: int(StaleAfter / (24 * time.Hour)), Now: nowMS()}
 	// A coach is never asked and never counts (askedRule, G26 Q4): not a
 	// member of the planner, and their answers are left out below.
-	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.display_name, coalesce(a.updated_at, 0), m.tier FROM members m LEFT JOIN member_avatars a ON a.member_id = m.id
+	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.display_name, coalesce(a.updated_at, 0), m.tier, m.account_id IS NULL FROM members m LEFT JOIN member_avatars a ON a.member_id = m.id
 		WHERE m.workspace_id = ? AND m.removed_at IS NULL AND m.coach = 0 ORDER BY m.id`, ws)
 	if err != nil {
 		return p, err
 	}
 	for rows.Next() {
 		m := PlanMember{Roles: []string{}, AllRoles: []string{}}
-		if err := rows.Scan(&m.ID, &m.Name, &m.Avatar, &m.Tier); err != nil {
+		if err := rows.Scan(&m.ID, &m.Name, &m.Avatar, &m.Tier, &m.Seat); err != nil {
 			rows.Close()
 			return p, err
 		}

@@ -248,3 +248,42 @@ func releaseSeatTx(ctx context.Context, tx *sql.Tx, s *Store, ws, id int64, tier
 	}
 	return nil
 }
+
+// ErrSeatTier: a seat is a lid, an invaller or aanhang.
+var ErrSeatTier = errors.New("not a seat tier")
+
+// ErrSeatName: another member of the band already has that name (A2 M39).
+var ErrSeatName = errors.New("a member has that name")
+
+// AddSeat: a lid (by) adds someone without an account to band ws by name
+// and tier (A2 M39, FT-2): a seat like an imported band's people. Lids
+// answer for it (via), the date's group link lists it, and it counts once
+// it has an answer; its claim link (CreateSeatClaim) is that person's own
+// invite. Names are unique in the band, case aside: the seat is found by
+// name on the group link page and in "via".
+func (s *Store) AddSeat(ctx context.Context, ws, by int64, name, tier string) (Member, error) {
+	if tier != TierLid && tier != TierInvaller && tier != TierAanhang {
+		return Member{}, ErrSeatTier
+	}
+	var m Member
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		var taken bool
+		tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM members WHERE workspace_id = ? AND removed_at IS NULL AND display_name = ? COLLATE NOCASE)`, ws, name).Scan(&taken)
+		if taken {
+			return ErrSeatName
+		}
+		t := s.clock()
+		res, err := tx.ExecContext(ctx, `INSERT INTO members(workspace_id, display_name, tier, created_at) VALUES (?, ?, ?, ?)`, ws, name, tier, t)
+		if err != nil {
+			return err
+		}
+		id, _ := res.LastInsertId()
+		m = Member{ID: id, DisplayName: name, Tier: tier, Joined: t, Seat: true}
+		return nil
+	})
+	if err != nil {
+		return Member{}, err
+	}
+	s.noticed(0, 0, ws)
+	return m, nil
+}

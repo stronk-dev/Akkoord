@@ -160,3 +160,13 @@ test('one person with two roles has one absence and backing does not create anot
   assert.deepEqual(full.missing,['tweede stem','bas']);
   assert.deepEqual(full.absent.map(p=>p.id),[2]);
 });
+
+test('a seat without an account counts once answered for; until then it is "nog niet binnen" (A2 M39)', () => {
+  const withSeat: LMember[] = [...band, { id: 6, name: 'Henk', roles: ['toetsen'], seat: true }];
+  const none = lineupCoverage(withSeat, ans({ 1: 'kan', 2: 'kan' }), []);
+  assert.equal(none.notIn, 1);
+  assert.ok(!none.by.geen.some(m => m.id === 6), 'not an open answer the band waits for');
+  const via = lineupCoverage(withSeat, ans({ 1: 'kan', 2: 'kan', 6: 'kan' }), []);
+  assert.equal(via.notIn, 0);
+  assert.ok(via.by.kan.some(m => m.id === 6), 'answered for: counts');
+});

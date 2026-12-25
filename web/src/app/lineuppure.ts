@@ -104,13 +104,15 @@ export function lineupCoverage(members: LMember[], answerOf0: (id: number) => An
   const answerOf = withSoleLid(members, answerOf0); // a band of one (E95)
   const r = resolveLineup(slots, members, answerOf, subs), want = expectedIds(members, slots, asked);
   const by: Coverage['by'] = { kan: [], misschien: [], niet: [], geen: [] };
+  const notInList: LMember[] = [];
   for (const m of members) {
     const a = answerOf(m.id);
+    if (!a && m.seat) { if (want.has(m.id)) notInList.push(m); continue } // A2 M39: a seat counts once answered for
     if (a || want.has(m.id)) by[a ?? 'geen'].push(m);
   }
   const total = by.kan.length + by.misschien.length + by.niet.length + by.geen.length, can = by.kan.length, maybe = by.misschien.length;
   return {
-    total, can, maybe, no: by.niet.length, open: by.geen.length,
+    total, can, maybe, no: by.niet.length, open: by.geen.length, notIn: notInList.length, notInList,
     green: r.complete,
     level: total ? Math.min(1, (can + maybe / 2) / total) : 0,
     covered: r.slots.filter(x => PLAYED.has(x.state)).map(x => partName(x, members)),
