@@ -578,7 +578,7 @@ func (m *mover) release(r *moveReport, receipt []byte, code string) error {
 		return err
 	}
 	done, err := m.st.ReleaseMove(m.ctx, store.MoveRelease{Move: mv.Move, Receipt: string(raw), Release: string(file), PeerKey: rc.Target.Key,
-		PeerPub: pub, PublicPage: rc.PublicPage, ReleasedAt: at})
+		PeerPub: pub, ReleasedAt: at})
 	if err != nil {
 		return err
 	}
