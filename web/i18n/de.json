@@ -17973,6 +17973,8 @@
   "fw.goneReachable": "Frameworks antwortet wieder. Hol die Videos zurück und trenne dann.",
   "videoweg.notice_one": "Ein Video deiner Band lag nur bei Frameworks, und dieses Konto ist endgültig weg. Die Verwaltung hat es aufgegeben.",
   "videoweg.notice_other": "{n} Videos deiner Band lagen nur bei Frameworks, und dieses Konto ist endgültig weg. Die Verwaltung hat sie aufgegeben.",
+  "videoweg.own_one": "Eines deiner eigenen Videos lag nur bei Frameworks, und dieses Konto ist endgültig weg. Die Verwaltung hat es aufgegeben.",
+  "videoweg.own_other": "{n} deiner eigenen Videos lagen nur bei Frameworks, und dieses Konto ist endgültig weg. Die Verwaltung hat sie aufgegeben.",
   "handover.sheetOk": "Das Wiederherstellungsblatt des aktuellen Backup-Schlüssels ist aufbewahrt und bestätigt.",
   "handover.sheetMissing": "Das Wiederherstellungsblatt des aktuellen Backup-Schlüssels ist noch nicht bestätigt.",
   "handover.sheetFix": "Wiederherstellungsblatt aufbewahren",

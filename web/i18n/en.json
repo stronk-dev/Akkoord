@@ -17973,6 +17973,8 @@
   "fw.goneReachable": "Frameworks answers again. Bring the videos home, then disconnect.",
   "videoweg.notice_one": "One of your band’s videos was kept only at Frameworks, and that account is gone for good. The admin gave it up.",
   "videoweg.notice_other": "{n} of your band’s videos were kept only at Frameworks, and that account is gone for good. The admin gave them up.",
+  "videoweg.own_one": "One of your own videos was kept only at Frameworks, and that account is gone for good. The admin gave it up.",
+  "videoweg.own_other": "{n} of your own videos were kept only at Frameworks, and that account is gone for good. The admin gave them up.",
   "handover.sheetOk": "The recovery sheet of the current backup key was kept and confirmed.",
   "handover.sheetMissing": "The recovery sheet of the current backup key is not confirmed yet.",
   "handover.sheetFix": "Keep the recovery sheet",

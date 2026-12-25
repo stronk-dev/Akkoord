@@ -63,7 +63,8 @@ func (s *Store) FWLostVideo(ctx context.Context) ([]FWLost, error) {
 		if l.Band != 0 {
 			s.DB.QueryRowContext(ctx, `SELECT name FROM workspaces WHERE id=?`, l.Band).Scan(&l.Name)
 		} else {
-			s.DB.QueryRowContext(ctx, `SELECT coalesce(nullif(display_name,''),'') FROM accounts WHERE id=?`, l.Owner).Scan(&l.Name)
+			// The musician's card name, else the sign-in name (accounts has no display name).
+			s.DB.QueryRowContext(ctx, `SELECT coalesce((SELECT nullif(name,'') FROM musician_cards WHERE account_id=a.id), a.username) FROM accounts a WHERE a.id=?`, l.Owner).Scan(&l.Name)
 		}
 	}
 	return out, nil
@@ -79,9 +80,10 @@ func (s *Store) FWLostItems(ctx context.Context) ([]Media, error) {
 // lived only at Frameworks (the items themselves are already removed). It
 // refuses while Frameworks still works (a tenant that answers brings its
 // video home: Loskoppelen) or the connector changed (rev). Each band in
-// lost gets a notice for its lids. Returns the lids told.
+// lost gets a notice for its lids, and each musician whose own video was
+// lost one in their own bell. Returns the lids told.
 func (s *Store) FWGiveUp(ctx context.Context, rev int64, lost []FWLost, a Actor) ([]int64, error) {
-	var told []int64
+	var told, musicians []int64
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		var endpoint string
 		var failures int
@@ -133,7 +135,19 @@ func (s *Store) FWGiveUp(ctx context.Context, rev int64, lost []FWLost, a Actor)
 		for _, l := range lost {
 			videos += l.Videos
 			streams += l.Streams
-			if l.Band == 0 || l.Videos+l.Streams == 0 {
+			if l.Videos+l.Streams == 0 {
+				continue
+			}
+			what := strconv.Itoa(l.Videos) + ":" + strconv.Itoa(l.Streams)
+			if l.Band == 0 {
+				// A musician's own video or stream recording: their bell.
+				if l.Owner == 0 {
+					continue
+				}
+				if _, err := tx.ExecContext(ctx, `INSERT INTO scene_notices(account_id, kind, what, count, created_at) SELECT id, 'videoweg', ?, ?, ? FROM accounts WHERE id=?`, what, l.Videos+l.Streams, nowMS(), l.Owner); err != nil {
+					return err
+				}
+				musicians = append(musicians, l.Owner)
 				continue
 			}
 			rows, err := tx.QueryContext(ctx, `SELECT id FROM members WHERE workspace_id=? AND removed_at IS NULL AND tier='lid'`, l.Band)
@@ -147,7 +161,6 @@ func (s *Store) FWGiveUp(ctx context.Context, rev int64, lost []FWLost, a Actor)
 				ids = append(ids, id)
 			}
 			rows.Close()
-			what := strconv.Itoa(l.Videos) + ":" + strconv.Itoa(l.Streams)
 			for _, id := range ids {
 				if _, err := tx.ExecContext(ctx, `INSERT INTO notices(member_id, kind, what, created_at) VALUES (?, 'videoweg', ?, ?)`, id, what, nowMS()); err != nil {
 					return err
@@ -160,6 +173,9 @@ func (s *Store) FWGiveUp(ctx context.Context, rev int64, lost []FWLost, a Actor)
 	if err == nil {
 		for _, id := range told {
 			s.noticed(0, id, 0)
+		}
+		for _, acct := range musicians {
+			s.noticed(acct, 0, 0)
 		}
 	}
 	return told, err

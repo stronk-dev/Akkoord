@@ -345,6 +345,12 @@ var noticePhrases = map[string][4]string{
 		"%d Videos deiner Band lagen nur bei Frameworks, und dieses Konto ist endgültig weg. Die Verwaltung hat sie aufgegeben.",
 		"%d vidéos de ton groupe n’étaient que chez Frameworks, et ce compte a disparu pour de bon. L’administration y a renoncé.",
 	},
+	"videoGoneOwn": {
+		"%d van je eigen video’s stonden alleen bij Frameworks, en dat account is voorgoed weg. Beheer heeft ze opgegeven.",
+		"%d of your own videos were kept only at Frameworks, and that account is gone for good. The admin gave them up.",
+		"%d deiner eigenen Videos lagen nur bei Frameworks, und dieses Konto ist endgültig weg. Die Verwaltung hat sie aufgegeben.",
+		"%d de tes propres vidéos n’étaient que chez Frameworks, et ce compte a disparu pour de bon. L’administration y a renoncé.",
+	},
 	"madeLid": {
 		"Je bent nu lid van %s",
 		"You are now a member of %s",

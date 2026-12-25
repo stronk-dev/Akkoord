@@ -17973,6 +17973,8 @@
   "fw.goneReachable": "Frameworks antwoordt weer. Haal de video’s terug en koppel daarna los.",
   "videoweg.notice_one": "1 video van je band stond alleen bij Frameworks, en dat account is voorgoed weg. Beheer heeft hem opgegeven.",
   "videoweg.notice_other": "{n} video’s van je band stonden alleen bij Frameworks, en dat account is voorgoed weg. Beheer heeft ze opgegeven.",
+  "videoweg.own_one": "1 van je eigen video’s stond alleen bij Frameworks, en dat account is voorgoed weg. Beheer heeft hem opgegeven.",
+  "videoweg.own_other": "{n} van je eigen video’s stonden alleen bij Frameworks, en dat account is voorgoed weg. Beheer heeft ze opgegeven.",
   "handover.sheetOk": "Het herstelblad van de huidige back-upsleutel is bewaard en bevestigd.",
   "handover.sheetMissing": "Het herstelblad van de huidige back-upsleutel is nog niet bevestigd.",
   "handover.sheetFix": "Herstelblad bewaren",

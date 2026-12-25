@@ -420,6 +420,10 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		if n.What == "full" {
 			a.Body = l.line("lesinboxFull")
 		}
+	case "scene-videoweg":
+		// The same for a musician's own video and stream recordings, in
+		// their own bell: how many, never which.
+		a.Kind, a.Body = "requests", l.line("videoGoneOwn", n.Count)
 	case "scene-vraag":
 		// Vraag deze muzikant (musicianquestion.go): only that a question came
 		// in, never the visitor's name, contact or words.

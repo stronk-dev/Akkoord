@@ -2286,7 +2286,10 @@ at Frameworks follow the server again and the server default follows the
 recordings, every remote object is marked gone and the connector is forgotten
 without a request to the tenant. Each band's lids get one bell notice
 (`videoweg`, pushed and mailed under *Verzoeken*) with how many videos were
-lost; the admin log says how many. Objects at a tenant that returns later are
+lost; a musician whose own videos or stream recordings were lost gets the
+same in their own bell (scene notice `videoweg`, migration 0277, opening
+*Ik → Opnames*); the admin log says how many. The per-musician row in the
+lost list shows the card name, else the sign-in name. Objects at a tenant that returns later are
 no longer Akkoord's to delete.
 
 ### Video placement and delivery

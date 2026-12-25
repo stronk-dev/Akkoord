@@ -1266,7 +1266,7 @@ func (s *Store) listSceneNotices(ctx context.Context, acct int64, stored map[int
 				b.Home, b.HomeSlug = home, slug
 			}
 		}
-		n.Kind = "scene-" + n.Kind // scene-rsvp | scene-event | scene-request | scene-digest | scene-wbw | scene-prikbord | scene-samen | scene-inval | scene-release | scene-post | scene-server | scene-vraag | scene-bemiddeling | scene-problem
+		n.Kind = "scene-" + n.Kind // scene-rsvp | scene-event | scene-request | scene-digest | scene-wbw | scene-prikbord | scene-samen | scene-inval | scene-release | scene-post | scene-server | scene-vraag | scene-bemiddeling | scene-problem | scene-videoweg
 		b.Notice = n
 		out = append(out, b)
 	}

@@ -14,8 +14,9 @@ import (
 // Frameworks gone for good (M52 R2-9): while the tenant answers, Loskoppelen
 // brings video home and giving up is refused. Once it no longer answers,
 // the admin sees per band what lived only there, gives it up, each band's
-// lids (and only lids) get one notice, video kept here as well stays, and
-// the connector is forgotten without a request to the tenant.
+// lids (and only lids) get one notice, a musician whose own stream
+// recording was lost gets one in their own bell, video kept here as well
+// stays, and the connector is forgotten without a request to the tenant.
 func TestFWGiveUp(t *testing.T) {
 	ctx := t.Context()
 	s, f, ws := videoConnector(t)
@@ -36,6 +37,10 @@ func TestFWGiveUp(t *testing.T) {
 	streamer := nightExec(t, s.st, `INSERT INTO accounts DEFAULT VALUES`)
 	nightExec(t, s.st, `INSERT INTO live_streams(streamer,workspace_id,audience,record,chat,session,replay,rights,notice,trial,encoder,state,created_at,seen_at,archive_state)
  VALUES(?,?,'band',1,1,0,'none',0,0,0,0,'ended',1,1,'fetch')`, streamer, ws)
+	musician := nightExec(t, s.st, `INSERT INTO accounts(username) VALUES ('mira')`)
+	nightExec(t, s.st, `INSERT INTO musician_cards(account_id,name,updated_at) VALUES(?,'Mira Muzikant',1)`, musician)
+	nightExec(t, s.st, `INSERT INTO live_streams(streamer,workspace_id,audience,record,chat,session,replay,rights,notice,trial,encoder,state,created_at,seen_at,archive_state)
+ VALUES(?,NULL,'public',1,1,0,'none',0,0,0,0,'ended',1,1,'fetch')`, musician)
 
 	c, _ := s.st.Frameworks(ctx)
 	if err := s.fwGiveUp(ctx, c, store.CLI); !errors.Is(err, errFWReachable) {
@@ -50,7 +55,7 @@ func TestFWGiveUp(t *testing.T) {
 	var view struct {
 		Lost []store.FWLost `json:"lost"`
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &view); err != nil || len(view.Lost) != 1 || view.Lost[0].Band != ws || view.Lost[0].Name != "Test" || view.Lost[0].Videos != 1 || view.Lost[0].Streams != 1 {
+	if err := json.Unmarshal(rec.Body.Bytes(), &view); err != nil || len(view.Lost) != 2 || view.Lost[1].Band != 0 || view.Lost[1].Name != "Mira Muzikant" || view.Lost[1].Streams != 1 || view.Lost[0].Band != ws || view.Lost[0].Name != "Test" || view.Lost[0].Videos != 1 || view.Lost[0].Streams != 1 {
 		t.Fatalf("lost list %s %v", rec.Body, err)
 	}
 	if bytes.Contains(rec.Body.Bytes(), []byte("Private title")) {
@@ -107,6 +112,25 @@ func TestFWGiveUp(t *testing.T) {
 	}
 	if a := alertOf(store.BandNotice{Notice: notices(lid)[0], HomeSlug: "test"}); a == nil || a.Kind != "requests" || !bytes.Contains([]byte(a.Body), []byte("2 video")) {
 		t.Fatalf("alert %+v", a)
+	}
+	own, err := s.st.AccountNotices(ctx, musician)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mine []store.BandNotice
+	for _, n := range own {
+		if n.Kind == "scene-videoweg" {
+			mine = append(mine, n)
+		}
+	}
+	if len(mine) != 1 || mine[0].Count != 1 || mine[0].What != "0:1" || mine[0].Path != "/ik/opnames" {
+		t.Fatalf("musician notice %+v", mine)
+	}
+	if a := alertOf(mine[0]); a == nil || a.Kind != "requests" || !bytes.Contains([]byte(a.Body), []byte("eigen video")) || bytes.Contains([]byte(a.Body), []byte("Mira")) {
+		t.Fatalf("musician alert %+v", a)
+	}
+	if ns, _ := s.st.AccountNotices(ctx, streamer); len(ns) != 0 {
+		t.Fatal("the band's streamer got a musician notice", ns)
 	}
 	var logged int
 	s.st.DB.QueryRow(`SELECT count(*) FROM admin_log WHERE action='frameworks' AND target='gave up'`).Scan(&logged)

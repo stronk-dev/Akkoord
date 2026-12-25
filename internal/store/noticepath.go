@@ -341,6 +341,8 @@ func NoticePath(n Notice) string {
 			return n.Page
 		}
 		return "/hulp"
+	case "scene-videoweg": // a musician's own video the admin gave up when Frameworks was gone (fwgone.go)
+		return "/ik/opnames"
 	case "scene-vraag":
 		return "/ik/muzikantkaart#mkVragen"
 	case "scene-bemiddeling":
