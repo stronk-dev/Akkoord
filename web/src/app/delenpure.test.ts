@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { useLanguage, type Dict } from './i18n.ts';
-import { dateLine, setLine, listLine, takeLine, shareText, shortDay, clockTime, roundText, roundResult, personalText, plainText, voteLine, againText } from './delenpure.ts';
+import { dateLine, setLine, listLine, takeLine, shareText, shortDay, clockTime, roundText, roundResult, personalText, plainText, voteLine, againText, inviteLine } from './delenpure.ts';
 
 const cat = (l: string): Dict => JSON.parse(readFileSync(new URL(`../../i18n/${l}.json`, import.meta.url), 'utf8'));
 const LOC = { nl: 'nl-NL', en: 'en-GB', de: 'de-DE', fr: 'fr-FR' } as const;
@@ -148,6 +148,17 @@ test('Opnieuw delen in en, de and fr: the names, the letters and the link, never
     assert.ok(lines[1].includes('A ' + shortDay('2027-01-10', LOC[l])) && lines[1].includes('C ' + shortDay('2027-01-16', LOC[l])), text);
     assert.ok(lines[2].includes(shortDay('2026-12-27', LOC[l])) && lines[2].endsWith('→ https://akkoord.example/prik/abc'), text);
     assert.ok(!/\d{4}-\d{2}-\d{2}/.test(text), text);
+  }
+  useLanguage('nl', null);
+});
+
+test('the invite reads as one line: the band and what to do; a personal link greets its person (A2 FT-3)', () => {
+  useLanguage('nl', null);
+  assert.equal(shareText(inviteLine('De Wolven'), 'https://x/i/abc'), 'Je bent uitgenodigd voor De Wolven in Akkoord. Tik op de link en vul je naam in → https://x/i/abc');
+  assert.equal(inviteLine('De Wolven', 'Lotte'), 'Lotte, dit is je eigen uitnodiging voor De Wolven in Akkoord. Tik op de link en doe mee');
+  for (const l of ['en', 'de', 'fr'] as const) {
+    useLanguage(l, cat(l));
+    assert.ok(inviteLine('De Wolven').includes('De Wolven') && inviteLine('De Wolven', 'Lotte').startsWith('Lotte'), l);
   }
   useLanguage('nl', null);
 });

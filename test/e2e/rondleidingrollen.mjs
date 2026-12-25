@@ -210,10 +210,15 @@ try {
     await H.click('#vAfspraak [data-b=kom] .afkomline');
     check(await H.until(`return !!document.querySelector('#insp:not([hidden]) #inspB .plkom [data-ans="kan"]')`, 6000), `${w} 16.1: the Kom je? line opens the day sheet`);
     check(JSON.stringify(await buttons(H)) === JSON.stringify([nl['tour.cardSkip']]), `${w} 16.1: with the sheet open, still one button`, await buttons(H));
-    await H.click('#inspB .plkom [data-ans="kan"]');
-    check(await H.until(`return document.querySelector('#tourTry').textContent===${JSON.stringify(nl['tour.ess1Done'])}`), `${w} 16.1: Kan tried, the card says it is not saved`);
+    // A2 FT-4: on the band's real date the answer is saved, not thrown away (390 Kan, 1440 Kan niet: a second Kan would clear it).
+    const ans = w === 390 ? 'kan' : 'niet';
+    await H.click(`#inspB .plkom [data-ans="${ans}"]`);
+    check(await H.until(`return document.querySelector('#tourTry').textContent===${JSON.stringify(nl['tour.ess1Done'])}`), `${w} 16.1: answered, the card says it is in`, await H.ev(`return document.querySelector('#tourTry')?.textContent`));
+    const saved = await H.until(`const r=await (await fetch('/api/planner?from=${DAY(0)}&to=${DAY(10)}')).json();return (r.availability||[]).find(a=>a.member===${H.id}&&a.day==='${DAY(3)}')?.answer===${JSON.stringify(ans)}`, 6000);
+    check(!!saved, `${w} 16.1: the answer is on the server at once (${ans})`);
     check(JSON.stringify(await buttons(H)) === JSON.stringify([nl['tour.next']]), `${w} 16.1: still one button`, await buttons(H));
     await shot(H, `ess-${w}-1`);
+    if (shots) { await H.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] }); await shot(H, `ess-${w}-1-dark`); await H.send('Emulation.setEmulatedMedia', { features: [] }) }
     await next(H);
     s = await step(H, 'hoognodige', 1);
     check(s.path.endsWith('/setlijsten/' + sl.id) && s.text.includes(nl['songs.print']), `${w} 16.2: the set of that date, with Afdrukken named`, s);
@@ -225,7 +230,7 @@ try {
     check(await H.until(`return !document.querySelector('#appTour')`), `${w} 16: Klaar ends it`);
   }
   const av = await call(H, 'GET', `/api/planner?from=${DAY(0)}&to=${DAY(10)}`);
-  check(!(av.j?.availability ?? []).some(a => a.member === H.id && a.answer === 'kan'), 'Kan in the tour was never saved', av.j?.availability);
+  check((av.j?.availability ?? []).some(a => a.member === H.id && a.day === DAY(3) && a.answer === 'niet'), 'the answer from the tour stays after it ended (A2 FT-4)', av.j?.availability);
   check(JSON.stringify((await tour(H)).for_you) === '["hoognodige"]', 'Henk chose only the essentials: Voor jou is Het hoognodige');
 
   // ---------- 17 Aanhang: Joris, 390 ----------

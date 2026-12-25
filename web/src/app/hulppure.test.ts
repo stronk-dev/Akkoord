@@ -61,6 +61,9 @@ test('the line on Vandaag: the sentence for the role, Alleen het hoognodige for 
   const inv = lineModel({ show: true, existing: false, persona: 'invaller' }, P(), 'invaller')!;
   assert.equal(inv.sentence, 'tour.lineInvaller');
   assert.ok(!inv.essentials, 'only a lid gets Alleen het hoognodige');
+  // A2 FT-4: the founder of an empty band has no date to answer and no set to print yet.
+  assert.ok(!lineModel({ show: true, existing: false, persona: 'founder_empty' }, P(), 'lid')!.essentials, 'not for an empty band\'s founder');
+  assert.ok(lineModel({ show: true, existing: false, persona: 'founder' }, P(), 'lid')!.essentials, 'a founder whose band has begun keeps it');
 });
 
 test('the line: an existing member reads "Nieuw: …"; × or all chapters Voor jou done: gone', () => {

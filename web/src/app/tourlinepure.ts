@@ -22,7 +22,8 @@ export function lineModel(line: LineState | undefined, p: { top: string[]; done:
   return {
     sentence: line.existing ? 'tour.lineExisting' : p.resume ? 'tour.lineResumeSentence' : SENTENCE[line.persona] ?? 'tour.lineExisting',
     resume: p.resume,
-    essentials: tier === 'lid' && has('hoognodige') && !p.resume,
+    // Not for the founder of an empty band (A2 FT-4): no date to answer, no set to print yet.
+    essentials: tier === 'lid' && has('hoognodige') && !p.resume && line.persona !== 'founder_empty',
     noband: noband && !p.resume ? ['zonder-band', 'avond'].filter(has) : [],
   };
 }
