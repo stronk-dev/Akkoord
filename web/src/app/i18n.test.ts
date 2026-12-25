@@ -177,7 +177,7 @@ test('product names follow the glossary of each language; Akkoord and chord name
         }
         // Akkoord also means a chord on the music sheet. Check that
         // these specific actions use the musical term in every language.
-        if (term === 'Akkoord' && (k === 'uiLiedjes.akkoord' || /^ui(?:Liedjes|Opnames)\.akkoord(?:NaarRechts|NaarLinks|Aanpassen|Wijzigen|Verwijderen|VerwijderenDelete)$/.test(k))) {
+        if (term === 'Akkoord' && (k === 'uiLiedjes.akkoord' || /^ui(?:Liedjes|Opnames)\.akkoord(?:NaarRechts|NaarLinks|EenLettergreepNaarLinks|EenLettergreepNaarRechts|Aanpassen|Wijzigen|Verwijderen|VerwijderenDelete)$/.test(k))) {
           assert.match(c[k], l==='en'?/chord/i:l==='de'?/Akkord/:/accord/i);
           continue;
         }
