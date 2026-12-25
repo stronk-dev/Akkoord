@@ -164,6 +164,7 @@ test('product names follow the glossary of each language; Akkoord and chord name
     const c = cat(l);
     let checked = 0;
     for (const [term, tr] of Object.entries(g)) {
+      if (term.startsWith('_')) continue; // _register: the form of address, checked in i18nguards.test.ts
       // Capitalised terms are names (Vandaag, not "vandaag" = today); lower-case ones match any case.
       const cased = term[0] !== term[0].toLowerCase();
       const re = new RegExp('(?<![\\p{L}])' + term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\p{L}])', cased ? 'u' : 'iu');

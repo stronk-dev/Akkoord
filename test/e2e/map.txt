@@ -52,6 +52,7 @@ web/src/app/prefsync.ts         ALL
 test/e2e/cdp.mjs                ALL
 test/dutchleft.mjs              i18n
 test/dutchleft.json             NONE
+web/src/app/i18nguards.known.json NONE
 test/goshard.sh                 NONE
 test/e2e/sectiontabs.mjs        SELF
 test/e2e/widths.mjs             SELF
