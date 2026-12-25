@@ -1011,7 +1011,7 @@ export function paperRowsHtml(id: string, reserve = 0): string {
     + seg('printFoot', 'Onderaan', 'paginanummer, en de titel vanaf pagina 2', [['true', uiText('common.on')], ['false', uiText('firstday.off')]])
     + seg('setIndex', uiText('agenda.setlist'), uiText('uiLiedjes.eerstEenPaginaMetDe'), [['true', uiText('common.on')], ['false', uiText('firstday.off')]])
     // Achter de hand (W84): only in the set's print dialog, and only when the evening has reserve songs.
-    + (reserve ? seg('setReserve', tr('reserve.title'), tr('reserve.printHint'), [['off', uiText('firstday.off')], ['list', tr('reserve.printList')], ['sheets', tr('reserve.printSheets')]], true) : '')
+    + (reserve ? seg('setReserve', tr('reserve.title'), tr('reserve.printHint'), [['off', uiText('firstday.off')], ['list', tr('reserve.printList')], ['sheets', tr('reserve.printSheets')]], true).replace('class="lg lwrap"', 'class="lg lwrap lfull"') : '')
     // Meeprinten (E32): the same choice as Lagen in the pen bar, for a song and a set alike.
     + (app.me ? seg('inkPrint', uiText('set.pen'), uiText('chart.inkPrint'), [['true', uiText('common.on')], ['false', uiText('firstday.off')]]).replaceAll('data-ps="inkPrint"', 'data-pink') : '');
 }
