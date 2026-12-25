@@ -76,6 +76,8 @@ type SongFile struct {
 	Size      int64  `json:"size"`
 	By        string `json:"by"`
 	CreatedAt int64  `json:"created_at"`
+	// Rev counts replacements (Vervangen): a kept copy of an older rev is stale.
+	Rev int64 `json:"rev"`
 }
 
 // MaxSongFiles per song.
@@ -100,7 +102,7 @@ func (s *Store) AddSongFile(ctx context.Context, m Member, song int64, name, mim
 		return SongFile{}, err
 	}
 	id, _ := res.LastInsertId()
-	return SongFile{ID: id, Name: name, Mime: mime, Size: int64(len(data)), By: m.DisplayName, CreatedAt: now()}, nil
+	return SongFile{ID: id, Name: name, Mime: mime, Size: int64(len(data)), By: m.DisplayName, CreatedAt: now(), Rev: 1}, nil
 }
 
 // SongFiles lists a song's files; ErrNotFound when the band has no such song.
@@ -112,7 +114,7 @@ func (s *Store) SongFiles(ctx context.Context, ws, song int64) ([]SongFile, erro
 	if !ok {
 		return nil, ErrNotFound
 	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT f.id, f.name, f.mime, f.size, coalesce(c.display_name, ''), f.created_at
+	rows, err := s.DB.QueryContext(ctx, `SELECT f.id, f.name, f.mime, f.size, coalesce(c.display_name, ''), f.created_at, f.rev
 		FROM song_files f LEFT JOIN members c ON c.id = f.created_by WHERE f.workspace_id = ? AND f.song_id = ? ORDER BY f.id`, ws, song)
 	if err != nil {
 		return nil, err
@@ -121,7 +123,7 @@ func (s *Store) SongFiles(ctx context.Context, ws, song int64) ([]SongFile, erro
 	out := []SongFile{}
 	for rows.Next() {
 		var f SongFile
-		if err := rows.Scan(&f.ID, &f.Name, &f.Mime, &f.Size, &f.By, &f.CreatedAt); err != nil {
+		if err := rows.Scan(&f.ID, &f.Name, &f.Mime, &f.Size, &f.By, &f.CreatedAt, &f.Rev); err != nil {
 			return nil, err
 		}
 		out = append(out, f)
@@ -132,12 +134,83 @@ func (s *Store) SongFiles(ctx context.Context, ws, song int64) ([]SongFile, erro
 func (s *Store) SongFileData(ctx context.Context, ws, song, id int64) (SongFile, []byte, error) {
 	var f SongFile
 	var data []byte
-	err := s.DB.QueryRowContext(ctx, `SELECT id, name, mime, size, created_at, data FROM song_files WHERE workspace_id = ? AND song_id = ? AND id = ?`,
-		ws, song, id).Scan(&f.ID, &f.Name, &f.Mime, &f.Size, &f.CreatedAt, &data)
+	err := s.DB.QueryRowContext(ctx, `SELECT id, name, mime, size, created_at, rev, data FROM song_files WHERE workspace_id = ? AND song_id = ? AND id = ?`,
+		ws, song, id).Scan(&f.ID, &f.Name, &f.Mime, &f.Size, &f.CreatedAt, &f.Rev, &data)
 	if errors.Is(err, sql.ErrNoRows) {
 		return f, nil, ErrNotFound
 	}
 	return f, data, err
+}
+
+// ReplaceSongFile puts a corrected PDF in an attachment's place (Vervangen,
+// M30): same id, so every member who reads the song as this PDF keeps reading
+// it, and rev+1 so kept copies and the member's own pen see that it changed.
+func (s *Store) ReplaceSongFile(ctx context.Context, ws, song, id int64, name string, data []byte) (SongFile, error) {
+	res, err := s.DB.ExecContext(ctx, `UPDATE song_files SET data = ?, size = ?, name = coalesce(nullif(?, ''), name), rev = rev + 1
+		WHERE workspace_id = ? AND song_id = ? AND id = ?`, data, len(data), name, ws, song, id)
+	if err != nil {
+		return SongFile{}, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return SongFile{}, ErrNotFound
+	}
+	var f SongFile
+	err = s.DB.QueryRowContext(ctx, `SELECT f.id, f.name, f.mime, f.size, coalesce(c.display_name, ''), f.created_at, f.rev
+		FROM song_files f LEFT JOIN members c ON c.id = f.created_by WHERE f.id = ?`, id).Scan(&f.ID, &f.Name, &f.Mime, &f.Size, &f.By, &f.CreatedAt, &f.Rev)
+	return f, err
+}
+
+// SongReading is a member's choice to read a song as one of its PDFs (M29).
+type SongReading struct {
+	Song int64  `json:"song"`
+	File int64  `json:"file"`
+	Name string `json:"name"`
+	Size int64  `json:"size"`
+	Rev  int64  `json:"rev"`
+}
+
+// SongReadings lists the member's PDF reading views of the band's live songs.
+func (s *Store) SongReadings(ctx context.Context, ws, member int64) ([]SongReading, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT r.song_id, f.id, f.name, f.size, f.rev FROM song_readings r
+		JOIN songs s ON s.id = r.song_id AND s.workspace_id = ? AND s.deleted_at IS NULL
+		JOIN song_files f ON f.id = r.file_id AND f.song_id = r.song_id
+		WHERE r.member_id = ? ORDER BY r.song_id`, ws, member)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []SongReading{}
+	for rows.Next() {
+		var x SongReading
+		if err := rows.Scan(&x.Song, &x.File, &x.Name, &x.Size, &x.Rev); err != nil {
+			return nil, err
+		}
+		out = append(out, x)
+	}
+	return out, rows.Err()
+}
+
+// SetSongReading makes file the member's reading view of song, or (file 0)
+// goes back to the band's sheet. ErrNotFound: no such song or file here.
+func (s *Store) SetSongReading(ctx context.Context, ws, member, song, file int64) error {
+	if file == 0 {
+		if _, err := s.Song(ctx, ws, song); err != nil {
+			return err
+		}
+		_, err := s.DB.ExecContext(ctx, `DELETE FROM song_readings WHERE member_id = ? AND song_id = ?`, member, song)
+		return err
+	}
+	var ok bool
+	if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM song_files f JOIN songs s ON s.id = f.song_id
+		WHERE f.id = ? AND f.song_id = ? AND f.workspace_id = ? AND s.workspace_id = ? AND s.deleted_at IS NULL)`, file, song, ws, ws).Scan(&ok); err != nil {
+		return err
+	}
+	if !ok {
+		return ErrNotFound
+	}
+	_, err := s.DB.ExecContext(ctx, `INSERT INTO song_readings(member_id, song_id, file_id, updated_at) VALUES (?,?,?,?)
+		ON CONFLICT(member_id, song_id) DO UPDATE SET file_id = excluded.file_id, updated_at = excluded.updated_at`, member, song, file, now())
+	return err
 }
 
 func (s *Store) DeleteSongFile(ctx context.Context, ws, song, id int64) error {

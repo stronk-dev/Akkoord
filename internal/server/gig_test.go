@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"strings"
@@ -185,4 +186,80 @@ func TestSongFiles(t *testing.T) {
 	want(t, x.do("GET", base+"/"+itoa(fs[0].ID), nil, nil), 404)
 	want(t, a.do("DELETE", base+"/"+itoa(fs[0].ID), nil, nil), 204)
 	want(t, a.do("GET", base+"/"+itoa(fs[0].ID), nil, nil), 404)
+}
+
+// A PDF as a member's own reading view (M29) and Vervangen (M30): personal,
+// only this band's songs and files, replacing keeps the id and counts rev,
+// removing the attachment removes the choice.
+func TestSongReadings(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "Een")
+	ws2, _ := st.CreateWorkspace(ctx, "Twee")
+	a := joined(t, ts, st, ws, "Anna")
+	b := joined(t, ts, st, ws, "Bram")
+	x := joined(t, ts, st, ws2, "X")
+	song, _ := mkSong(t, a, "Title: Blazers\n\n[Intro]\nC\n")
+	other, _ := mkSong(t, a, "Title: Ander\n\n[Intro]\nG\n")
+	send := func(c *client, method, path string, data []byte) (int, []byte) {
+		req, _ := http.NewRequest(method, ts.URL+path, bytes.NewReader(data))
+		req.Header.Set("X-Akkoord", "1")
+		res, err := c.c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		return res.StatusCode, body
+	}
+	base := "/api/songs/" + itoa(song)
+	code, body := send(a, "POST", base+"/files?name=hoorn.pdf", []byte("%PDF-1.4\n%een\n"))
+	want(t, code, 201)
+	var f store.SongFile
+	if err := json.Unmarshal(body, &f); err != nil || f.Rev != 1 {
+		t.Fatalf("file = %s", body)
+	}
+	fid := itoa(f.ID)
+	want(t, a.do("PUT", base+"/reading", map[string]any{"file": f.ID}, nil), 204)
+	want(t, a.do("PUT", "/api/songs/"+itoa(other)+"/reading", map[string]any{"file": f.ID}, nil), 404) // another song's file
+	want(t, x.do("PUT", base+"/reading", map[string]any{"file": f.ID}, nil), 404)                      // another band
+	var rs []store.SongReading
+	want(t, a.do("GET", "/api/readings", nil, &rs), 200)
+	if len(rs) != 1 || rs[0].Song != song || rs[0].File != f.ID || rs[0].Name != "hoorn.pdf" || rs[0].Rev != 1 {
+		t.Fatalf("readings = %+v", rs)
+	}
+	want(t, b.do("GET", "/api/readings", nil, &rs), 200)
+	if len(rs) != 0 {
+		t.Fatalf("Bram sees Anna's reading view: %+v", rs)
+	}
+	// Vervangen: PDF only, same id, rev 2, the new bytes served.
+	code, _ = send(b, "PUT", base+"/files/"+fid, []byte("not a pdf"))
+	want(t, code, 400)
+	code, body = send(b, "PUT", base+"/files/"+fid+"?name=hoorn-v2.pdf", []byte("%PDF-1.4\n%twee\n"))
+	want(t, code, 200)
+	if err := json.Unmarshal(body, &f); err != nil || f.Rev != 2 || f.Name != "hoorn-v2.pdf" {
+		t.Fatalf("replaced = %s", body)
+	}
+	code, body = send(a, "GET", base+"/files/"+fid, nil)
+	if code != 200 || !bytes.Contains(body, []byte("twee")) {
+		t.Fatalf("served = %d %s", code, body)
+	}
+	code, _ = send(x, "PUT", base+"/files/"+fid, []byte("%PDF-1.4\n"))
+	want(t, code, 404)
+	want(t, a.do("GET", "/api/readings", nil, &rs), 200)
+	if len(rs) != 1 || rs[0].Rev != 2 {
+		t.Fatalf("readings after replace = %+v", rs)
+	}
+	// Back to the sheet, then again; removing the attachment removes the choice.
+	want(t, a.do("PUT", base+"/reading", map[string]any{"file": 0}, nil), 204)
+	want(t, a.do("GET", "/api/readings", nil, &rs), 200)
+	if len(rs) != 0 {
+		t.Fatalf("readings after clearing = %+v", rs)
+	}
+	want(t, a.do("PUT", base+"/reading", map[string]any{"file": f.ID}, nil), 204)
+	want(t, b.do("DELETE", base+"/files/"+fid, nil, nil), 204)
+	want(t, a.do("GET", "/api/readings", nil, &rs), 200)
+	if len(rs) != 0 {
+		t.Fatalf("readings after removing the file = %+v", rs)
+	}
 }
