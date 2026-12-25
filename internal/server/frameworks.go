@@ -110,6 +110,9 @@ func (s *server) fwProblem(ctx context.Context, c store.FWConfig, err error) {
 	}
 	c.Checked = time.Now().Unix()
 	s.st.SaveFrameworks(ctx, c, store.CLI, "")
+	if c.Failures >= 3 {
+		s.opsKick() // the admins hear of it now, not at the next sweep (opsnotices.go)
+	}
 }
 
 func (s *server) fwView(w http.ResponseWriter, r *http.Request) {
@@ -574,6 +577,7 @@ func (s *server) fwTick(ctx context.Context) {
 		c.Failures = 0
 		c.Issue = ""
 		s.st.SaveFrameworks(ctx, c, store.CLI, "")
+		s.opsKick()
 	}
 	s.st.FinishFW(ctx, o, state, issue)
 }

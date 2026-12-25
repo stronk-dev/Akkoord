@@ -187,10 +187,13 @@ try {
     'Overzicht: Frameworks werkt niet, leading to its card', await A.ev(`return document.querySelector('#admAttention')?.textContent`));
   check(await A.ev(`const a=document.querySelector('#admAttention [data-attn=provider_key]');return !!a&&a.textContent.includes('provider.key')`), 'Overzicht: provider.key is nieuw');
   await shots(A, 'w94-modules', '#admAttention');
-  await call(A, 'POST', '/api/admin/version-check', {}); // an admin action wakes the sweep
+  // An admin change wakes the operator sweep (the poller does the same when
+  // Frameworks fails a third time); the same access mode changes nothing.
+  const kick = () => call(A, 'PUT', '/api/admin/access', { mode: sql(`SELECT value FROM server_settings WHERE key='access'`) === 'allowlist' ? 'allowlist' : 'open' });
+  await kick();
   const fwN = await waitNotice(A, n => n.kind === 'scene-server' && n.what === 'frameworks' && !n.read, 15000);
   check(fwN?.alert?.body?.includes('Frameworks werkt niet') && fwN.alert.path.includes('admFWBox'), 'the bell: Frameworks werkt niet, opening its card', fwN);
-  await call(A, 'POST', '/api/admin/version-check', {});
+  await kick();
   await sleep(1500);
   check((await notices(A)).filter(n => n.kind === 'scene-server' && n.what === 'frameworks').length === 1, 'still failing: no second notice');
   await A.go('/beheer?tab=inrichten&view=spotify&focus=admSpotify');
@@ -198,7 +201,7 @@ try {
     'the Spotify card says provider.key is new, what it no longer opens and how to put it back', await A.ev(`return document.querySelector('#admSpotify')?.textContent`));
   await shots(A, 'w94-provider-key', '[data-spa-key-lost]');
   sql(`UPDATE fw_connector SET enabled=0, failures=0, issue='', secret=NULL WHERE id=1`);
-  await call(A, 'POST', '/api/admin/version-check', {});
+  await kick();
   check(await A.until(`const n=await (await fetch('/api/notices')).json();return !n.some(x=>x.kind==='scene-server'&&(x.what==='frameworks'||x.what==='provider_key')&&!x.read)`, 15000), 'Frameworks off: both notices read as done');
 } catch (e) {
   check(false, 'admincalls crashed: ' + (e?.stack || e));
