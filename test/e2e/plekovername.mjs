@@ -167,7 +167,7 @@ try {
   const ev = (await post(`/api/b/${slug}/planner/events`, { day: D, part: 'avond', kind: 'repetitie', state: 'bevestigd', start: '20:00' })).j;
   const klaar = async () => (await R.ev(`return (await fetch('/api/b/${slug}/band/klaar?event=${ev.id}')).json()`))?.ready?.avail;
   let av = await klaar();
-  check(av?.not_in === 2 && av.open === 0, 'M39: the date counts Henk and Jules as not in yet, not as open answers', av);
+  check(av?.not_in === 2 && av.open === 1, 'M39: the date counts Henk and Jules as not in yet; only Ruben is an open answer', av);
   await R.go(`/b/${slug}/planner/${D.slice(0, 7)}?event=${ev.id}`);
   const head = await R.until(`const h=document.querySelector('#inspB .plpart[data-part=avond] h3');return h&&/nog niet binnen/.test(h.textContent)&&h.textContent.replace(/\\s+/g,' ')`, 10000);
   check(/\+2 nog niet binnen/.test(head || ''), 'M39: the day part says +2 nog niet binnen', head);

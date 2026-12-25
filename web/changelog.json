@@ -2,11 +2,12 @@
   {
     "id": "2026-12-25-inloggen-en-uitnodiging",
     "date": "2026-12-25",
-    "title": "Inloggen en de uitnodiging",
+    "title": "Inloggen, de uitnodiging en wie geen app heeft",
     "items": [
       "Inloggen begint met wat je hebt: je passkey, dan Koppel dit apparaat als je op een ander apparaat al bent ingelogd, dan je wachtwoord. Codes staan onder Ik heb een code.",
       "Een uitnodiging zegt eerst wie je uitnodigt, voor welke band en wat je daar ziet. Je kiest er ook je taal.",
-      "Begin je een band, dan staat Nodig je band uit bovenaan, en Akkoord vraagt pas na je eerste antwoord hoe je er weer in komt."
+      "Begin je een band, dan staat Nodig je band uit bovenaan, en Akkoord vraagt pas na je eerste antwoord hoe je er weer in komt.",
+      "Speelt iemand mee die geen app wil? Zet diegene bij Band → Leden onder Iemand zonder account. Jullie vullen voor diegene in, en die telt mee zodra er een antwoord is. Wil diegene later zelf meedoen, dan neemt die de plek over met een eigen link."
     ]
   },
   {
