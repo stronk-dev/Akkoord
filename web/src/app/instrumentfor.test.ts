@@ -91,6 +91,9 @@ test('line marks without a part in this song follow the band roles, not the defa
   assert.deepEqual(mine, ['gitaar']);
   const voices = myVoices(cueParts(who, mine, profile));
   assert.ok(voices.has('lead') && voices.has('all'));
+  // A singing role that is no vaste rol counts too.
+  const loose = { band: 'guitar', roles: ['gitaar', 'zang'], account: 'guitar' };
+  assert.ok(myVoices(cueParts(instrumentFor(7, [], loose), sheetParts(7, [], loose).mine, loose)).has('lead'));
   // Nothing known at all: no voice, and no guitar either.
   const none = instrumentFor(7, [], { account: 'guitar' });
   assert.equal(myVoices(cueParts(none, sheetParts(7, [], {}).mine, {})).size, 0);

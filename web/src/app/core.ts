@@ -319,7 +319,7 @@ export function asPerson<T>(p: PrintPerson | null, fn: () => T): T {
 }
 function instrumentProfile() {
   if (stand) return { band: stand.instrument || undefined, usual: stand.usual, account: stand.settings.instrument as string | undefined };
-  return { band: bandOver.instrument as string | undefined, usual: app.me?.usual, card: app.me?.card_instruments,
+  return { band: bandOver.instrument as string | undefined, usual: app.me?.usual, roles: app.me?.roles, card: app.me?.card_instruments,
     account: (device.instrument ?? account.instrument) as string | undefined };
 }
 export const suggestedInstruments = () => profileInstruments(instrumentProfile());

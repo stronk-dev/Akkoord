@@ -10,7 +10,7 @@ export interface PartLite { label: string; instrument: string; state: string; pl
 /** The member's profile: this band's instrument (Ik → Instellingen, an id),
  *  their usual roles in this band (Jij in {band}), the instruments on their
  *  Muzikantkaart (the answer of someone in no band) and the account's instrument. */
-export interface InstProfile { band?: string; usual?: readonly string[]; card?: readonly string[]; account?: string }
+export interface InstProfile { band?: string; usual?: readonly string[]; card?: readonly string[]; account?: string; /** every role in this band, also the ones not kept as vaste rol (line marks only) */ roles?: readonly string[] }
 export interface Playing {
   /** The instrument (undefined: nothing known, the sheet keeps the account's grips). */
   inst?: Inst;
@@ -124,5 +124,7 @@ export function gripPlace(inst: Inst | undefined, explicit: GripPlace | undefine
  */
 export function cueParts(who: Playing, mine: readonly string[], p: InstProfile): string[] {
   if (who.source === 'song' && who.parts.length) return who.parts;
-  return [...new Set([...mine, ...(p.usual ?? []), ...(p.card ?? [])].filter(Boolean))];
+  // Only the account's instrument known (often the old default guitar): it says nothing about singing.
+  const shown = who.source === 'account' ? [] : mine;
+  return [...new Set([...shown, ...(p.usual ?? []), ...(p.roles ?? []), ...(p.card ?? [])].filter(Boolean))];
 }

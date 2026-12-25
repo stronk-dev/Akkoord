@@ -68,8 +68,8 @@ try {
     r = (await call(A, 'PUT', '/api/songroles/' + song, { key: have?.key ?? '', base: r.base, part: { ...(have ?? { label, instrument, cue: '' }), ...(own === undefined ? {} : { own_part: own }), players: who ? [{ id: who }] : [], state: who ? 'assigned' : 'open' } })).j;
   }
   check(r.parts.find(p => p.label === 'Zang')?.own_part === false, 'the Bezetting: Lies sings Zang as Backing', r.parts);
-  // Bram: no part in this song, but he plays guitar and sings in this band.
-  await call(B, 'PUT', '/api/planner/roles', { roles: ['gitaar', 'zang'], usual: ['gitaar', 'zang'], base_roles: [], base_usual: [] });
+  // Bram: no part in this song (his roles are no vaste rol, so the Bezetting does not fill him in), but he plays guitar and sings in this band.
+  await call(B, 'PUT', '/api/planner/roles', { roles: ['gitaar', 'zang'], usual: [], base_roles: [], base_usual: [] });
   await call(B, 'PATCH', '/api/me', { instrument: 'guitar' });
 
   const editor = async (p, w, sid = song) => {
@@ -141,6 +141,7 @@ try {
   // ---- BC-16: Bram has no part here but sings in the band: not read as guitar ----
   for (const w of [390, 1440]) {
     check(await sheet(B, w), `${w}: Bram opens the sheet`);
+    if (w === 390) check(!(await call(B, 'GET', '/api/songroles/' + song)).j.parts.some(p => p.players.some(a => a.id === bram)), 'Bram has no part in this song', (await call(B, 'GET', '/api/songroles/' + song)).j.parts);
     check(await B.until(MINE + `.some(t=>t.startsWith('De trein'))`, 6000), `${w}: Bram, who sings in this band, sees the lead and samen lines stand out`, await B.ev(MINE));
     await shots(B, `nopart-${w}`);
   }
@@ -160,7 +161,7 @@ try {
     await A.click(root + '.srExtra summary');
     check(await A.until(`const s=document.querySelector('${root}select[data-entry]');return !!s&&!s.disabled&&[...s.options].map(o=>o.textContent).join('|')==='Vanaf het begin|Couplet (1)|Refrein (1)|Couplet (2)|Refrein (2)'`, 6000),
       `${w}: Inzet lists the sections, repeats numbered`, await A.ev(`return [...document.querySelector('${root}select[data-entry]')?.options??[]].map(o=>o.textContent)`));
-    const target = w === 1440 ? '3' : '4';
+    const target = w === 1440 ? '2' : '3'; // option values are the section index; 'Vanaf het begin' is -1
     await A.type(root + 'select[data-entry]', target);
     await A.ev(`document.querySelector('${root}select[data-entry]').scrollIntoView({block:'center'})`);
     await shots(A, `inzet-${w}`);
