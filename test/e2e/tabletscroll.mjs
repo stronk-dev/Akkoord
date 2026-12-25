@@ -53,7 +53,8 @@ const OPEN = `return [...document.querySelectorAll('[role=menu],dialog[open],.ct
 const FIND = `
   const out=[];let n=0;
   const view=document.querySelector('main .view.active')||document.body;
-  const roots=[...view.querySelectorAll('*')].filter(e=>{
+  const up=[];for(let e=view;e&&e!==document.body&&e!==document.documentElement;e=e.parentElement)up.push(e);
+  const roots=[...up,...view.querySelectorAll('*')].filter(e=>{
     if(e.closest('[hidden],[inert],dialog:not([open])'))return false;
     const cs=getComputedStyle(e);if(!/(auto|scroll)/.test(cs.overflowY))return false;
     const r=e.getBoundingClientRect();
@@ -84,11 +85,12 @@ const FIND = `
   return out;`;
 const pos = n => `const e=document.querySelector('[data-tsc="${n}"]');return e?(e===document.scrollingElement?scrollY:e.scrollTop):null`;
 
-async function drag(p, x, y, dy, steps = 10) {
+async function drag(p, x, y, dy, steps = 14) {
   const pt = (yy) => [{ x, y: yy, id: 1, radiusX: 6, radiusY: 6, force: 0.5 }];
+  // A finger lands, rests a moment (as a hand on a tablet does) and then moves up, slowly at first.
   await p.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt(y) });
-  await sleep(40);
-  for (let i = 1; i <= steps; i++) { await p.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pt(y - dy * i / steps) }); await sleep(16) }
+  await sleep(150);
+  for (let i = 1; i <= steps; i++) { const f = i / steps; await p.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pt(Math.round(y - dy * f * f)) }); await sleep(30) }
   await p.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await sleep(450);
 }
@@ -185,12 +187,12 @@ async function run() {
   await touch(p, 1024, 768);
   await p.go('/overleg/onderwerpen');
   await p.until(pages.find(x => x[0] === 'Onderwerpen')[2], 9000); await sleep(400);
-  const row = await p.ev(`const a=[...document.querySelectorAll('#bTalk [data-c], #bTalk a[href*="/overleg/"]')].find(e=>{const r=e.getBoundingClientRect();return r.top>80&&r.bottom<innerHeight-80&&/Onderwerp/.test(e.textContent)});if(!a)return null;const r=a.getBoundingClientRect();return {x:Math.round(r.left+Math.min(60,r.width/2)),y:Math.round(r.top+r.height/2),t:a.textContent.trim().slice(0,40)}`);
+  const row = await p.ev(`const a=[...document.querySelectorAll('#bTalk button.tkrow[data-open]')].find(e=>/Onderwerp \\d/.test(e.textContent));if(!a)return null;a.scrollIntoView({block:'center'});await new Promise(r=>setTimeout(r,300));const r=a.getBoundingClientRect();return {x:Math.round(r.left+Math.min(60,r.width/2)),y:Math.round(r.top+r.height/2),t:a.textContent.trim().slice(0,40)}`);
   if (ok(row, 'Onderwerpen: a topic row on screen', row)) {
     const was = await p.ev(`return location.href`);
     await p.ev(WATCH);
     await tap(p, row.x, row.y);
-    const now = await p.ev(`return {href:location.href,clicks:__ts.click||0,open:document.querySelector('#bTalk .thread, #bTalk .tkthread, .view.active [data-thread], #bTalk form textarea')?1:0}`);
+    const now = await p.ev(`return {href:location.href,clicks:__ts.click||0,open:(document.getElementById('inspB')?.innerText.length??0)>20&&!document.getElementById('insp').hidden?1:0}`);
     check(now.clicks >= 1 && (now.href !== was || now.open), 'Onderwerpen: a tap on a topic still opens it', { row, now });
   }
 
