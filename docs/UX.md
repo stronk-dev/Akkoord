@@ -1773,7 +1773,8 @@ link to the shared space.
 - **One way to propose a date** (M26; band leader, 25 Dec 2026: "Voorstel
   wordt prikken"). A lid planning a date picks *Prikken*, *Optie* or
   *Bevestigd* (default). *Prikken* makes no agenda entry: it is *Datum
-  prikken* holding that one date (with its day part, start and place), and
+  prikken* holding that one date (with its day part, start and place; the
+  form hides the setlist, note and *Elke week* a round does not keep), and
   opens the round's share step on the group link. Who already answered that
   evening is in the round at once (a round reads the day part's answers);
   *Kiezen* on the round card plans it as optie or bevestigd. *Optie* stays
