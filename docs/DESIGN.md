@@ -3070,7 +3070,7 @@ live sync, cards) is Overleg's, with the rules below on top.
   plein the three topics with the newest post by someone else in the last
   7 days, one line each (topic title, who wrote, the first line), linking
   to the topic; topics a blocked person started stay out, as in the topic
-  list. Scene → Pleinen shows it folded above *Jouw pleinen*, read on
+  list. The pleinen page (`/scene/pleinen`) shows it folded above *Jouw pleinen*, read on
   request; the optional weekly overview (off by default) carries the same
   lines in the week in Ik and only a count-free line in mail. No numbers.
 - **Live:** a post, edit or hide pings every member who may read the pleinen
