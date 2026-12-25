@@ -1328,7 +1328,8 @@ func chordBars(line string) (bars [][]string, rep string, ok bool) {
 			flush()
 		}
 		if core != "" {
-			if !scat.IsChord(strings.TrimRight(core, "*")) && core != "%" && core != "-" {
+			// Beat dots and rhythm directions belong in a bar too ("| G . . . |", "| HIT |").
+			if !scat.IsChord(strings.TrimRight(core, "*")) && core != "%" && core != "-" && !(barred && (strings.Trim(core, ".") == "" || scat.RhythmMark(core) != "")) {
 				return nil, "", false
 			}
 			cur = append(cur, core)

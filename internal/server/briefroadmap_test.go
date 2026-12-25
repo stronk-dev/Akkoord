@@ -84,6 +84,12 @@ func TestPersonalBriefRoadMapAndOwnLines(t *testing.T) {
 			t.Fatalf("Noor's page lacks %q:\n%s", w, noor)
 		}
 	}
+	// The bars keep their beats and hits as bars, not as a line of text.
+	for _, w := range []string{`<span class="bar">G  .  .  .</span>`, `<span class="bar">HIT</span><span class="bar">STOP</span>`} {
+		if !strings.Contains(noor, w) {
+			t.Fatalf("Noor's page lacks %q:\n%s", w, noor)
+		}
+	}
 	mine := regexp.MustCompile(`<div class="ln mine">`).FindAllString(noor, -1)
 	if len(mine) != 2 { // the couplet's first sung line and the refrein's
 		t.Fatalf("Noor's own lines = %d, want 2:\n%s", len(mine), noor)

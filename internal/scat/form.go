@@ -124,6 +124,10 @@ func splitBars(tok string) []string {
 	return append(out, tok[last:])
 }
 
+// RhythmMark is the reserved rhythm direction a token names (HIT, STOP, PUSH,
+// N.C., TACET, FERMATE, VAMP), or "" (chord.ts rhythmMark).
+func RhythmMark(tok string) string { return rhythmMark(tok) }
+
 // Form is the road map of song source src.
 func Form(src string) []FormStep {
 	lines, first, header := split(src)
