@@ -553,10 +553,10 @@ try {
   for (const end = Date.now() + 30000; Date.now() < end; await sleep(500)) {
     fanNews = mails().filter(m => m.to.toLowerCase().includes('fan@') && /\/m\/volg-stop\//.test(m.text));
     const all = fanNews.map(m => m.text).join('\n');
-    if (/Havenlicht/.test(all) && /Zaal West/.test(all)) break;
+    if (/Havenlicht/.test(all) && /21:00/.test(all)) break;
   }
   const newsText = fanNews.map(m => m.text).join('\n');
-  check(/Havenlicht/.test(newsText) && /Zaal West/.test(newsText) && !/Kadelicht|De Kroeg/.test(newsText), 'the fan gets the new release and the new gig, nothing from before', fanNews.map(m => m.subject));
+  check(/Havenlicht/.test(newsText) && /21:00/.test(newsText) && !/Zaal West/.test(newsText) && !/Kadelicht|De Kroeg/.test(newsText), 'the fan gets the new release and the new gig (without the planner\'s place, M49), nothing from before', fanNews.map(m => m.subject));
   // The public routes share one limiter per address and wall-clock minute (60 requests), and this
   // script has fetched every preview from the same address by now: a 429 here says when the window
   // was full, not whether a fan's link opens. A fan clicks from their own address, so retry once
@@ -636,11 +636,34 @@ try {
       await V.closeTab?.();
     }
   };
+  // M49 (R2-1): signed out, the follow form comes first on the watch page,
+  // "Heb je al een account? Log in" second; before and after the stream.
+  const followFirst = async (state) => {
+    const V = await newPage(BASE);
+    await V.send('Page.addScriptToEvaluateOnNewDocument', { source: '(' + fake.toString() + ')()' });
+    for (const [w, h] of [[390, 844], [1440, 900]]) {
+      await V.size(w, h);
+      await plain(V, BASE + link);
+      check(await V.until(`const f=document.getElementById('volgForm'),a=document.querySelector('[data-account] [data-signin]');return !!f&&!!a&&/Heb je al een account\\?/.test(a.parentElement.textContent)&&!!(f.compareDocumentPosition(a)&Node.DOCUMENT_POSITION_FOLLOWING)&&f.getAttribute('action').includes('?w=')&&document.documentElement.scrollWidth<=innerWidth+1`, 8000),
+        `${w} ${state}: the watch page offers Volg per e-mail first, then Heb je al een account? Log in`, await V.ev(`return document.querySelector('.social')?.outerHTML?.slice(0,400)`));
+      if (process.env.E2E_SHOTS) for (const dark of [false, true]) {
+        await V.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] });
+        await V.ev(`document.getElementById('volgen')?.scrollIntoView({block:'center'})`); await sleep(200);
+        mkdirSync(process.env.E2E_SHOTS, { recursive: true });
+        await V.shot(join(process.env.E2E_SHOTS, `m49-watch-${state}-${w}-${dark ? 'dark' : 'light'}.png`));
+      }
+      await V.send('Emulation.setEmulatedMedia', { features: [] });
+    }
+    await V.closeTab?.();
+  };
   const ogTitle = async () => metaTags((await fetchAs(BASE, link, CRAWLERS.whatsapp || Object.values(CRAWLERS)[0])).text)['og:title'] || '';
   if (link) {
     await previews('the watch link before the night (Komend)', link);
     check(/Wolvenband · Komend/.test(await ogTitle()), 'the Komend preview names the band and the state', await ogTitle());
     await inApp('the Komend page shows the countdown and how to be reminded', `return !!document.querySelector('[data-countdown]')?.innerText&&/Herinner me|Volgen/.test(document.body.innerText)`);
+    await followFirst('komend');
+    const ics = await fetch(BASE + '/kijken/ics/' + link.slice(8));
+    check(ics.ok && /BEGIN:VTIMEZONE/.test(await ics.text()), 'the poster\'s agenda file carries its time zone (M49)');
   }
   const stream = (await call(A, 'POST', '/api/live/streams', { event: tonight.id, audience: 'public', chat: true, record: true, replay: '30d', notice: false, rights: true })).j;
   check(await A.until(`return (await (await fetch('/api/live/streams/${stream?.id}')).json()).state==='live'`, 25000), 'the stream is live');
@@ -687,6 +710,7 @@ try {
     await previews('the watch link after the night (Terugkijken)', link);
     check(/Wolvenband · Terugkijken/.test(await ogTitle()), 'the Terugkijken preview names the band and the state', await ogTitle());
     await inApp('the Terugkijken page offers the recording', `return /Opname afspelen/.test(document.querySelector('#watch')?.textContent||'')&&!!document.querySelector('#watch').offsetWidth`);
+    await followFirst('terugkijken');
     // E27 review: Terugkijken klaar. Lars, a lid, gets one mail once the band's
     // own copy is ready: the band, a fixed line and the player's link, never a
     // title, chat or lyrics; the link opens the player signed in.

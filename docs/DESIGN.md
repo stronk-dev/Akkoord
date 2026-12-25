@@ -5175,8 +5175,9 @@ UX in docs/UX.md §4k.
   says why and whom to ask: *ingetrokken*, *Het optreden gaat niet door*
   (cancelled), *Live staat uit voor deze avond* (no longer confirmed, Live
   off, the service paused, or the maker may no longer go live there),
-  *verlopen*, or *andere telefoon*; each names the maker (*Vraag het Lotte.*)
-  and the contact when ticked. The page has the public pages' language row
+  *verlopen*, or *andere telefoon*; each names whom to ask, the maker
+  (*Vraag het Lotte.*), and the contact when ticked; *ingetrokken* says *Vraag
+  het de band.*, since any lid may withdraw and the page never says who did. The page has the public pages' language row
   (`?lang=`). That
   first tap (a POST) binds the link to the device with an HttpOnly,
   SameSite=Strict cookie scoped to `/optreden/{token}/camera`; only its hash

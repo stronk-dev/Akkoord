@@ -298,7 +298,7 @@ try {
   if (SHOTS) { await A.ev(`document.getElementById('bpFollowBlk').scrollIntoView()`); await A.shot(join(SHOTS, 'follow-count-1440.png')) }
   check(await publicGig(12, 'Zaal Het Podium'), 'a new public gig');
   const news = await mailTo('fan@voorbeeld.nl', m => !!linkIn(m, '/m/volg-stop/'), 30000);
-  check(!!news && /Zaal Het Podium/.test(news.text) && !/Oude Haven/.test(news.text) && /De Wolven/.test(news.subject), 'one mail with the new gig only', news?.subject);
+  check(!!news && (news.text.match(/20:30/g) || []).length === 1 && !/Oude Haven|Zaal Het Podium/.test(news.text) && /De Wolven/.test(news.subject), 'one mail with the new gig only, without the planner\'s place (M49)', news?.subject);
   check(!!news && /^<https?:\/\/.*\/m\/volg-stop\/.*>$/.test(news.hdr('List-Unsubscribe')) && news.hdr('List-Unsubscribe-Post') === 'List-Unsubscribe=One-Click', 'RFC 8058 one-click unsubscribe headers', news?.head);
   check(!!news && brandProblems(news, BASE).length === 0 && /\/m\/volg-stop\//.test(news.html), 'the news mail is branded, its footer has the stop link', news && brandProblems(news, BASE));
   const one = await fetch(news.hdr('List-Unsubscribe').slice(1, -1), { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'List-Unsubscribe=One-Click' });
@@ -334,5 +334,56 @@ try {
   check(await switchSaved(true), 'at 1440 px the band switches it on again');
   await F.send('Page.navigate', { url: BASE + '/p/' + slug });
   check(await F.until(`return document.readyState==='complete'&&!!document.getElementById('volgForm')&&!!document.getElementById('volgJump')`, 8000), 'the form is back on the band page');
+
+  // ---------- M64: following a musician by e-mail, the band rules ----------
+  const ws = (await A.ev(`return (await (await fetch('/api/me')).json()).workspace?.id`));
+  check((await call(A, 'PUT', '/api/me/muzikantkaart', { on: true, name: 'Anna Zang', instruments: ['zang'], bands: [ws] })).status === 200, 'Anna has a Muzikantkaart with De Wolven');
+  const cardOn = await call(A, 'PUT', '/api/me/muzikantkaart/public', { on: true });
+  const mpage = cardOn.j?.public_url;
+  check(cardOn.status === 200 && /^\/muzikant\//.test(mpage || ''), 'Anna\'s card has a public page', cardOn.status);
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await F.size(w, h);
+    for (const dark of [false, true]) {
+      await F.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] });
+      await F.send('Page.navigate', { url: BASE + mpage });
+      check(await F.until(`return document.readyState==='complete'&&!!document.getElementById('volgForm')&&document.getElementById('volgForm').getAttribute('action')===${JSON.stringify(mpage + '/volgen')}&&!!document.getElementById('waarspeelt')&&document.documentElement.scrollWidth<=innerWidth+1`, 8000),
+        `${w} ${dark ? 'dark' : 'light'}: the musician page has Waar speelt and Volg per e-mail`, await F.ev(`return document.body.innerText.slice(0,300)`));
+      if (SHOTS) {
+        await F.shot(join(SHOTS, `m64-musician-${w}-${dark ? 'dark' : 'light'}.png`));
+        await F.ev(`document.getElementById('volgen').scrollIntoView({block:'center'})`); await sleep(150);
+        await F.shot(join(SHOTS, `m64-musician-form-${w}-${dark ? 'dark' : 'light'}.png`));
+      }
+    }
+  }
+  await F.send('Emulation.setEmulatedMedia', { features: [] });
+  await F.size(390, 844);
+  const mhtml = await (await fetch(BASE + mpage)).text();
+  check(/property="og:title" content="Anna Zang"/.test(mhtml) && /property="og:image" content="[^"]*\/og\.jpg/.test(mhtml) && !/Oude Haven|Zaal Het Podium/.test(mhtml), 'the musician page has a link preview and never the planner\'s place');
+  await F.send('Page.navigate', { url: BASE + mpage });
+  await F.until(`return document.readyState==='complete'&&!!document.getElementById('volgForm')`);
+  await F.ev(`document.getElementById('volgAddr').value='muziekfan@voorbeeld.nl';document.getElementById('volgForm').requestSubmit()`);
+  check(await F.until(`return document.readyState==='complete'&&!!document.getElementById('volgSent')`, 8000), 'sent from the musician page: confirm from the mail');
+  const cardConfirm = await mailTo('muziekfan@voorbeeld.nl', m => !!linkIn(m, '/m/volgm/'));
+  check(!!cardConfirm && /Anna Zang/.test(cardConfirm.subject) && !cardConfirm.hdr('List-Unsubscribe') && brandProblems(cardConfirm, BASE).length === 0, 'the confirm mail names the musician, nothing to unsubscribe yet', cardConfirm?.subject);
+  check(await open(F, linkIn(cardConfirm, '/m/volgm/')) === 'ask', 'the musician\'s confirm link asks first');
+  await F.ev(`document.querySelector('#mailPage button').click()`);
+  check(await F.until(`return document.getElementById('mailPage')?.dataset.state==='volgt'`, 8000), 'one tap: the fan follows Anna');
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await A.size(w, h);
+    for (const theme of ['light', 'dark']) {
+      await A.go('/ik/muzikantkaart');
+      await A.ev(`document.documentElement.dataset.theme='${theme}'`);
+      await A.ev(`document.querySelector('#mkTabs [data-mktab=eigenwerk]')?.click()`); await sleep(200);
+      await A.ev(`const d=document.querySelector('#mkPublic');if(d&&!d.open)d.querySelector('summary').click()`); await sleep(200);
+      check(await A.until(`const c=document.querySelector('#mkPublic [name=follow]'),n=document.getElementById('mkFollowers');return !!c&&c.checked&&!!n&&n.dataset.followCount==='1'&&!n.textContent.includes('@')&&c.closest('label').offsetWidth>0`, 10000),
+        `${w} ${theme}: Ik → Muzikantkaart shows the switch and 1 follower by mail, never the address`, await A.ev(`return document.querySelector('#mkPublic')?.innerText?.slice(0,400)`));
+      if (SHOTS) { await A.ev(`document.getElementById('mkFollowers')?.scrollIntoView({block:'center'})`); await sleep(150); await A.shot(join(SHOTS, `m64-card-panel-${w}-${theme}.png`)) }
+    }
+  }
+  check(await publicGig(15, 'Kelder van Piet'), 'a new public gig of Anna\'s band');
+  const cardNews = await mailTo('muziekfan@voorbeeld.nl', m => !!linkIn(m, '/m/volgm-stop/'), 30000);
+  check(!!cardNews && /Anna Zang/.test(cardNews.subject) && /De Wolven/.test(cardNews.text) && !/Kelder van Piet/.test(cardNews.text) && cardNews.hdr('List-Unsubscribe-Post') === 'List-Unsubscribe=One-Click', 'Anna\'s follower gets the gig, one-click headers, no planner place', cardNews?.subject);
+  const cardStop = cardNews && await fetch(cardNews.hdr('List-Unsubscribe').slice(1, -1), { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'List-Unsubscribe=One-Click' });
+  check(!!cardStop?.ok && execFileSync('sqlite3', [DB, "SELECT count(*) FROM card_mail_follows"], { encoding: 'utf8' }).trim() === '0', 'one click deletes the musician follower\'s address');
   finish();
 } catch (e) { finish(e) }

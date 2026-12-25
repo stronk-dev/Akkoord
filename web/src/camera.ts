@@ -15,7 +15,9 @@ const $=<T extends HTMLElement=HTMLElement>(sel:string)=>document.querySelector<
 const brief=$('#brief'),cam=$('#cam'),state=$('#state'),line=$('[role=status]');
 const band=main.dataset.band||'',maker=main.dataset.maker||'';
 // Every dead end names whom to ask: the maker, and the contact when ticked.
+// Withdrawn says only "the band": any lid may withdraw, and the page never says who did.
 const ask=[main.dataset.ask||say('ask'),main.dataset.askContact||''].filter(Boolean).join(' ');
+const askBand=[say('ask'),main.dataset.askContact||''].filter(Boolean).join(' ');
 const I={
   cam:'<path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/>',
   check:'<path d="M20 6L9 17l-5-5"/>',lock:'<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
@@ -244,7 +246,7 @@ void (navigator as any).getBattery?.().then((b:any)=>battery=b).catch(()=>{});
 function render(other=false){
   const s=status;
   if(!s)return;
-  const dead:Record<string,[keyof typeof I,string,string]>={ingetrokken:['lock','revoked',ask],afgezegd:['clock','cancelled',say('cancelledText')+' '+ask],liveuit:['lock','liveOff',say('liveOffText')+' '+ask]};
+  const dead:Record<string,[keyof typeof I,string,string]>={ingetrokken:['lock','revoked',askBand],afgezegd:['clock','cancelled',say('cancelledText')+' '+ask],liveuit:['lock','liveOff',say('liveOffText')+' '+ask]};
   if(dead[s.phase]){const [icon,title,text]=dead[s.phase];stopMedia();rtc.abort();if(view!=='state:'+say(title))stateView(icon,say(title),text);return}
   if(s.phase==='verlopen'||s.phase==='after'&&!['air','paused','done'].includes(view)){
     stopMedia();if(view!=='state:'+say('expired'))stateView('clock',say('expired'),say('expiredText'));return;

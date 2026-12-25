@@ -27,7 +27,7 @@ try{
   check((await post(sam,'/api/admin/frameworks',{action:'connect',endpoint:'https://frameworks.test/graphql',token:'fake',rev:0,confirm:true})).status===200,'synthetic video service connected');
   sql("UPDATE plans SET live=1,video=1,may_public=1 WHERE key='basis'");
   const day=sql("SELECT date('now','localtime')");
-  const ev=await post(sam,'/api/planner/events',{day,kind:'optreden',part:'avond',state:'bevestigd',place:'Café De Kroon'});
+  const ev=await post(sam,'/api/planner/events',{day,kind:'optreden',part:'avond',start:'00:30',state:'bevestigd',place:'Café De Kroon'});
   check(ev.status===201,'tonight\'s confirmed gig');
   const gig=ev.j.id,samAcct=sql('SELECT min(id) FROM accounts');
   check((await sam.ev(`const r=await fetch('/api/live/events/${gig}',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({enabled:true,record:true})});return r.status`))===200,'Live on for the gig, recorded, band only');
@@ -106,6 +106,23 @@ try{
     check(['stopping','ended'].includes(sql(`SELECT state FROM live_streams WHERE id=${stream}`)),w+' the stream stopped');
     await shot(lotte,'revoked',w);
     await lotte.closeTab();
+  }
+  // M49 (R2-2): tomorrow's gig at 20:30: the link opens two hours before,
+  // and the page says so; no Camera aan yet.
+  const morgen=sql("SELECT date('now','localtime','+1 day')");
+  const later=await post(sam,'/api/planner/events',{day:morgen,kind:'optreden',part:'avond',start:'20:30',state:'bevestigd',place:'Café De Kroon'});
+  await sam.ev(`await fetch('/api/live/events/${later.j.id}',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({enabled:true})})`);
+  const made=await post(sam,'/api/live/events/'+later.j.id+'/cameras',{person:'Lotte',contact:true});
+  check(made.status===201&&!!made.j?.url,'a camera link for tomorrow\'s gig',made.status);
+  if(made.j?.url){
+    const early=await page(base);
+    for(const [w,h,theme] of [[390,844,'light'],[1440,960,'dark'],[390,844,'dark'],[1440,960,'light']]){
+      await early.size(w,h);await early.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:theme}]});await open(early,made.j.url);
+      check(await early.until(`const t=document.querySelector('#when')?.innerText||'';return t.includes('18:30')&&t.includes('twee uur voor de aanvang')&&!document.querySelector('#arm:not([hidden])')`,8000)&&await fits(early),w+' '+theme+' before the window: the page says from when, no Camera aan',await early.ev(`return document.querySelector('#when')?.innerText`));
+      check(await early.ev(`return !!document.querySelector('.langfoot a')`),w+' the camera page has the language row');
+      await shot(early,'before-'+theme,w);
+    }
+    await early.closeTab();
   }
   // The recorded video reaches Sam's tray at the gig, not Lotte.
   const night=`n${day}_avond_${gig}`;
