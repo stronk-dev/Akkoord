@@ -235,6 +235,9 @@ export const JOURNEYS = c => {
   };
   const leadSection = [startStage, {...stageMenu, pre:true}, tap('#samen[data-mode=start]', { pre: true }), pedalTo(leadTurned, 6, `return !!document.querySelector('#stage .ak-chunk.cur')`)];
   const openSet = { kind: 'the open setlist before the first song', path: `/setlijsten/${c.demo.set}` };
+  // The test browser holds the second-way sheet back (cdp.mjs); a newcomer's journey counts it (A2 FT-5):
+  // a Later from long ago lets it ask again, and the init script keeps a value that is already there.
+  const secondWayDue = p => p.ev(`localStorage.setItem('akkoord.secondWayLater','1')`);
   const J = (id, persona, freq, device, title, o) => {
     checkMoment(id, o);
     checkPath(id, o);
@@ -1854,12 +1857,12 @@ export const JOURNEYS = c => {
     J('new-invite-landing', 'bezoeker', 'once', 'phone', 'The invite link: where am I, what first?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, who: 'R2',
       home: '/i/{code} (persoonlijk, name filled in) → 16+ → Meedoen → the second-way sheet: Later → Vandaag: Welkom in {band}, Begin hier',
       now: 'measured from Vandaag only; the banner, the 16+ tick and the second-way sheet were outside the count (A1 C9)',
-      start: c.freshPersonal || '/', cleanup: c.unjoin,
+      start: c.freshPersonal || '/', prep: secondWayDue, cleanup: c.unjoin,
       steps: [tap('#inbAgeBox'), tap({ t: '^Meedoen$', in: '#inbA', sel: 'button' }), tap('dialog[open] [data-sw=later]')], goal: { t: 'Welkom in De Demoband', sel: 'h2' } }),
     // A2 FT-5: from the link in a direct message to the first real answer, Kan on the next date (budget 5).
     J('nieuw-link-tot-kan', 'bezoeker', 'once', 'phone', 'From the personal invite in a chat to my first answer: Kan on the next rehearsal', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 5, maxTaps: 5, who: 'R4', act: true,
       home: '/i/{code} → 16+ → Meedoen → Later → Vandaag → Straks: Kom je? → Kan',
-      start: c.freshPersonal || '/', cleanup: c.unjoin,
+      start: c.freshPersonal || '/', prep: secondWayDue, cleanup: c.unjoin,
       steps: [tap('#inbAgeBox'), tap({ t: '^Meedoen$', in: '#inbA', sel: 'button' }), tap('dialog[open] [data-sw=later]'), tap('#tKom')], goal: '#inspB .plkom [data-ans=kan]' }),
     // A2 FT-1, FT-5: the group link (what Begin hier proposes to a founder) needs a lid's yes. The bandmate
     // types a name, ticks 16+ and asks; the wait screen says the lids now see it (they get the notice at once).

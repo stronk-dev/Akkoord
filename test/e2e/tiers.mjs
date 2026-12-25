@@ -173,6 +173,11 @@ try {
   // A2 FT-3: the QR for the rehearsal room, drawn here; Klaar closes it.
   {
     await A.send('Page.bringToFront');
+    await A.go('/band/leden');
+    await A.until(`return !!document.querySelector('[data-b=inv]')`);
+    await A.ev(`document.querySelector('input[name=invTier][value=lid]').click();document.querySelector('#bMsg')&&(document.querySelector('#bMsg').hidden=true)`);
+    await A.click('[data-b=inv]');
+    await A.until(`const m=document.getElementById('bMsg');return !m.hidden&&!!m.querySelector('[data-invite-qr]')`);
     await A.click('#bMsg [data-invite-qr]');
     const qr = await A.until(`const d=document.querySelector('dialog.invqrdlg[open]');return d&&!!d.querySelector('.invqr svg')&&d.querySelector('h2').textContent`, 6000);
     check(/^Uitnodiging voor /.test(qr || ''), 'invite QR: a dialog with the code and the band', qr);
