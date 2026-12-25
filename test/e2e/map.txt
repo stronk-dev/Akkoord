@@ -3170,3 +3170,4 @@ web/src/app/songs.ts            reserveprint printfor
 internal/server/reserve.go      reserveprint
 internal/server/briefperson.go  reserveprint
 internal/store/printfor.go      reserveprint printfor
+web/src/app/rescroll.ts tabletscroll
