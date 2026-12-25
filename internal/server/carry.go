@@ -22,6 +22,24 @@ func (s *server) carryRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/me/carry", s.auth(s.getCarry))
 	mux.Handle("PUT /api/me/carry", s.auth(s.putCarry))
 	go s.sweepCarry()
+	go s.sweepRules()
+}
+
+// sweepRules keeps every standing weekly rehearsal's dates twelve weeks
+// ahead (M25), also for bands nobody opened the planner of lately.
+func (s *server) sweepRules() {
+	t := time.NewTicker(time.Hour)
+	defer t.Stop()
+	for {
+		select {
+		case <-s.streams.closing:
+			return
+		case <-t.C:
+			if err := s.st.ExtendRules(contextBG(), 0, ""); err != nil {
+				slog.Error("weekly rules", "err", err)
+			}
+		}
+	}
 }
 
 func (s *server) getCarry(w http.ResponseWriter, r *http.Request) {

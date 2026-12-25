@@ -1137,9 +1137,21 @@ and also browsable on its own.
   A gig adds load-in, address, the set's readiness and any personal
   leerlijst progress. An invaller's requested dates lead the list.
   Remaining dates are quieter under *Ook bij de band*.
-  In *Maand → Plannen*, a new rehearsal can repeat weekly through an
-  inclusive end date. Preview each date's availability before saving.
-  Each rehearsal has its own answers and can be changed independently.
+  In *Maand → Plannen*, *Elke week op {dag}* makes a standing rehearsal
+  without an end date (band leader, 25 Dec 2026: "Vaste regel, geen
+  einde"). The form previews who can come on the first four dates; the
+  rule keeps its dates twelve weeks ahead, and further as far as someone
+  browses the planner. Each date is its own appointment with its own
+  answers. Editing a date of the rule adds its *Datum* and asks *Alleen
+  deze* (the date becomes an exception) or *Deze en de volgende* (this date
+  and every later one that is no exception, also to another weekday, and
+  every date the rule makes from then on). A date moved, cancelled or
+  removed on its own stays so; new dates copy the latest regular one, never
+  its setlist. A date's ⋯ offers *Alleen deze verwijderen* and *Vaste
+  repetitie stoppen* (this and every later date go). An older series with an
+  end date stays as it is; the edit form says that *Deze en de volgende*
+  makes it a standing rehearsal. Nobody needs to extend it: if nobody looks,
+  the hourly sweep keeps twelve weeks ready.
   In the day sheet, *Vast antwoord* sets a weekday and day part for
   rehearsals in this band. A dated answer wins. Clearing it restores the
   default. *Komend* folds consecutive complete rehearsals into an expandable

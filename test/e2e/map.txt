@@ -796,6 +796,8 @@ web/src/app/weekly.ts           notify mail ik pleinen reach
 internal/db/migrations/0175_weekly.sql notify mail ik pleinen
 internal/store/weekly.go        availability agenda overleg tiers wbw compleet reach
 internal/db/migrations/0152_weekly_rehearsals.sql availability agenda overleg tiers wbw compleet reach
+internal/store/weeklyrule.go    availability agenda tiers
+internal/db/migrations/0276_weekly_rule.sql availability agenda tiers
 internal/store/readiness.go     afspraak tiers
 web/src/app/tiers.ts            afspraak band player
 web/src/app/overleg.ts          overleg social review tiers nightpage versions gesprek widescreen

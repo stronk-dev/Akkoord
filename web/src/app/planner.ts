@@ -100,7 +100,21 @@ let unseen: Change[] = []; // kept until "gezien", across month changes
 let chgOpen: boolean | undefined; // the changes list unfolded by hand (undefined: by width)
 let skew = 0; // server clock - our clock (ms)
 let openDay: string | null = null;
-let editing: { ev: Partial<Ev>; } | null = null;
+/** A weekly series date's edit form (M25): standing rule or finite series, how many later dates follow, an exception. */
+interface SeriesInfo { open: boolean; following: number; last?: string; exception?: boolean }
+let editing: { ev: Partial<Ev>; series?: SeriesInfo | null } | null = null;
+/** Edit a date; a weekly series date first learns what Deze en de volgende would change (M25). */
+function startEdit(e: Ev) {
+  const ed: NonNullable<typeof editing> = { ev: { ...e } };
+  editing = ed; drawDay();
+  if (!e.weekly_series) return;
+  void api<SeriesInfo>('GET', `/api/planner/events/${e.id}/series`, undefined, true).then(r => {
+    if (editing !== ed) return;
+    ed.series = r.ok ? r.j : null;
+    const box = document.getElementById('plScope');
+    if (box) box.outerHTML = scopeHtml(ed.series);
+  });
+}
 const moreOpen = new Set<number>(); // event cards whose Meer is unfolded
 let setlists: SetInfo[] = [];
 let learn: Learn | null = null;
@@ -175,6 +189,7 @@ const weekTitle = (mon: string) => new Intl.DateTimeFormat(locale(), { day: 'num
 // non-responders' faces and the event card's Meer (after app.html's planner rules).
 const CSS = `
 .plweekly summary,.plform label.plrepeat{min-height:44px;cursor:pointer;line-height:1.55;padding-block:10px}
+.plscope{border:0;padding:0;margin:0;min-width:0}.plscope legend{padding:0}.plscopes{display:flex;flex-wrap:wrap;column-gap:16px}.plscopes label.check{min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer}
 .plweekly .seg button{min-height:44px;min-width:0;white-space:normal;padding-inline:6px}
 .plform label.plrepeat{display:flex;gap:8px;align-items:center;padding:0}
 .plform label.plrepeat input{width:20px;min-height:20px;flex-shrink:0}
@@ -1188,7 +1203,7 @@ function partHtml(day: string, part: Part) {
       ${e.bill ? `<div class="small plbill" data-bill="${e.bill.id}">${icon('users')} <b>${esc(billLabel(e.bill) || tr('bill.off'))}</b>${e.bill.other && billLabel(e.bill) ? ` · ${esc(tr('bill.otherSet', { band: e.bill.with, set: e.bill.other }))}` : ''} · <a href="${afspraakPath(e.id)}?afspraken=1">${tr('bill.card')}</a></div>` : ''}
       ${e.kind === 'repetitie' && e.state !== 'geschrapt' && may('oefenruimte') ? `<div class="small" data-room-summary data-start="${esc(e.start)}" data-part="${e.part}" hidden></div><a class="small plroom" href="${afspraakPath(e.id)}#oefenruimte">${tr('firstday.book')}</a>` : ''}
       <div class="plactions"><a class="btn sm pri" data-afspraak="${e.id}" href="${afspraakPath(e.id)}" data-tip="${esc(tr(e.kind === 'optreden' ? 'firstday.openGig' : 'firstday.openReh', { kind:eventName(e.kind).toLowerCase() }))}">${icon('list')} ${tr('firstday.openEvent')}</a>${shares(e) ? shareButton(`data-a="delen" data-id="${e.id}"`) : ''}${announceButton(e)}<button class="sm plmorebtn" data-a="more" data-id="${e.id}" aria-expanded="${moreOpen.has(e.id)}" aria-controls="plMore${e.id}" aria-label="${tr('firstday.more')}: ${esc([manage(e) ? tr('firstday.edit') : '', tr('rail.overleg'), lid ? tr('firstday.visibility') : '', manage(e) ? tr('firstday.delete') : ''].filter(Boolean).join(', ').toLowerCase())}">${icon('dots')}<span class="plhide"> ${tr('firstday.more')}</span></button></div>
-      <div class="plextra" id="plMore${e.id}"${moreOpen.has(e.id) ? '' : ' hidden'}>${manage(e) ? `<button class="sm" data-a="edit" data-id="${e.id}">${icon('pencil')} ${tr('firstday.edit')}</button>` : ''}<button class="sm" data-a="discuss" data-id="${e.id}">${icon('chat')} ${tr('rail.overleg')}</button>${lid ? `<a class="btn sm" href="/scene/${e.id}" data-scene="${e.id}" data-tip="${esc(tr('firstday.visibilityTip'))}">${icon('globe')} ${e.kind === 'optreden' ? tr('firstday.organise') : tr('firstday.visibility')}</a>` : ''}${manage(e) ? `<button class="sm" data-a="del" data-id="${e.id}" data-tip="${esc(tr('firstday.clearPlan'))}">${tr('firstday.delete')}</button>` : ''}</div>
+      <div class="plextra" id="plMore${e.id}"${moreOpen.has(e.id) ? '' : ' hidden'}>${manage(e) ? `<button class="sm" data-a="edit" data-id="${e.id}">${icon('pencil')} ${tr('firstday.edit')}</button>` : ''}<button class="sm" data-a="discuss" data-id="${e.id}">${icon('chat')} ${tr('rail.overleg')}</button>${lid ? `<a class="btn sm" href="/scene/${e.id}" data-scene="${e.id}" data-tip="${esc(tr('firstday.visibilityTip'))}">${icon('globe')} ${e.kind === 'optreden' ? tr('firstday.organise') : tr('firstday.visibility')}</a>` : ''}${manage(e) ? `<button class="sm" data-a="del" data-id="${e.id}" data-tip="${esc(tr('firstday.clearPlan'))}">${e.weekly_series ? tr('rule.deleteOne') : tr('firstday.delete')}</button>` : ''}${manage(e) && e.weekly_series ? `<button class="sm" data-a="stopRule" data-id="${e.id}" data-tip="${esc(tr('rule.stopTip'))}">${tr('rule.stop')}</button>` : ''}</div>
       <div>${e.created_by ? `<span class="small">${tr('firstday.by')} ${esc(e.created_by)}</span>` : ''}</div>
     </div>`).join('');
   return `<section class="plpart" data-part="${part}">
@@ -1234,11 +1249,10 @@ function myAutoHtml(day: string, part: Part) {
     : `<p class="plautome ov">${icon('pencil')} <span>${tr('firstday.manualSet')} (${busyHtml(a.busy).replace(tr('firstday.busy'), tr('firstday.busyLow'))}). <button class="sm" data-ans="" data-tip="${esc(tr('firstday.manualClear'))}">${tr('firstday.backAuto')}</button></span></p>`;
 }
 function repeatHtml(day: string) {
-  const plus = (n: number) => new Date(Date.parse(day) + n * 86400000).toISOString().slice(0,10);
+  // Elke {dag}: a standing rehearsal without an end date (M25, leader 25 Dec 2026: "Vaste regel, geen einde").
   return `<div id="plRepeat">
     <label class="plrepeat"><input type="checkbox" name="repeat">${tr('firstday.every')} ${fmtDay(day,{weekday:'long'})}</label>
-    <div hidden><label class="small">${tr('firstday.through')}<input type="date" name="repeat_until" min="${plus(7)}" max="${plus(364)}" value="${plus(21)}" required disabled></label>
-      <p class="small">${tr('firstday.repeat')}</p>
+    <div hidden><p class="small">${tr('firstday.repeat')}</p>
       <div class="plpreview small" role="status"></div>
     </div>
   </div>`;
@@ -1248,21 +1262,30 @@ async function previewWeekly(f: HTMLFormElement) {
   const wrap = f.querySelector<HTMLElement>('#plRepeat');
   if (!wrap || !editing || !openDay) return;
   wrap.hidden = editing.ev.kind !== 'repetitie';
-  const until = wrap.querySelector<HTMLInputElement>('[name=repeat_until]')!;
   const preview = wrap.querySelector<HTMLElement>('.plpreview')!;
   const enabled = !wrap.hidden && wrap.querySelector<HTMLInputElement>('[name=repeat]')!.checked;
-  until.disabled = wrap.querySelector<HTMLElement>('div')!.hidden = !enabled;
+  wrap.querySelector<HTMLElement>('div')!.hidden = !enabled;
   preview.dataset.url = '';
   preview.textContent = '';
-  if (!enabled || !until.validity.valid) return;
+  if (!enabled) return;
+  // The first four dates and who can come; the rule goes on after them.
   const part = f.querySelector<HTMLSelectElement>('[name=part]')!.value;
-  const url = `/api/planner?from=${openDay}&to=${until.value}&preview=${part}`;
+  const url = `/api/planner?from=${openDay}&to=${addDays(openDay, 21)}&preview=${part}`;
   preview.dataset.url = url;
   preview.textContent = tr('firstday.loadAnswers');
   const r = await api<{day:string; can:number; total:number}[]>('GET', url);
   if (!preview.isConnected || preview.dataset.url !== url) return;
   if (!r.ok) { preview.textContent = tr('firstday.loadAnswersFailed'); return }
-  preview.innerHTML = `<b>${tr('firstday.reenact', { n:r.j.length })}</b>` + r.j.map(x => `<div><time datetime="${x.day}">${fmtDay(x.day,{weekday:'short',day:'numeric',month:'short'})}</time><span>${tr('firstday.available', { n:x.can, total:x.total })}</span></div>`).join('');
+  preview.innerHTML = `<b>${tr('rule.firstDates', { n:r.j.length })}</b>` + r.j.map(x => `<div><time datetime="${x.day}">${fmtDay(x.day,{weekday:'short',day:'numeric',month:'short'})}</time><span>${tr('firstday.available', { n:x.can, total:x.total })}</span></div>`).join('');
+}
+
+/** Alleen deze or Deze en de volgende on a weekly series date (M25); undefined while the series is read. */
+function scopeHtml(info: SeriesInfo | null | undefined) {
+  const note = info?.exception ? tr('rule.isException') : info && !info.open ? tr('rule.finite', { date:fmtDay(info.last ?? '', { day:'numeric', month:'long' }) }) : tr('rule.followingTip');
+  const following = info && !info.open ? tr('rule.followingFinite') : tr('rule.following');
+  return `<fieldset class="plscope" id="plScope"><legend class="small">${tr('rule.scope')}</legend>
+    <div class="plscopes"><label class="check"><input type="radio" name="scope" value="" checked> ${tr('rule.only')}</label><label class="check"><input type="radio" name="scope" value="following"${info === null ? ' disabled' : ''}> ${following}</label></div>
+    <p class="small" data-scope-note>${esc(note)}</p></fieldset>`;
 }
 
 function formHtml() {
@@ -1274,7 +1297,7 @@ function formHtml() {
     ${e.id ? '' : `<div class="seg plstate" role="group" aria-label="${esc(tr('firstday.status'))}">${(['voorstel', 'optie', 'bevestigd'] as const).map(k => `<button type="button" data-state="${k}" class="${(e.state ?? 'bevestigd') === k ? 'on' : ''}" data-tip="${esc(stateTips()[k])}">${icon(STATE_IC[k])} ${eventState(k)}</button>`).join('')}</div>`}
     <div class="field-pair"><label class="small">${tr('firstday.part')} <select name="part">${PARTS.map(p => `<option value="${p}"${e.part === p ? ' selected' : ''}>${parts()[p]}</option>`).join('')}</select></label>
       <label class="small">${tr('firstday.starts')} <input type="time" name="start" value="${esc(e.start ?? '')}" data-tip="${esc(tr('firstday.startsTip'))}"></label></div>
-    ${!e.id ? repeatHtml(openDay!) : e.weekly_series ? `<p class="small">${tr('firstday.oneOnly')}</p>` : ''}
+    ${!e.id ? repeatHtml(openDay!) : e.weekly_series ? `<label class="small">${tr('rule.day')}<input type="date" name="day" value="${esc(e.day ?? '')}" required></label>${scopeHtml(editing!.series)}` : ''}
     <label class="small">${tr('firstday.room')}<input name="place" maxlength="120" value="${esc(e.place ?? '')}" aria-label="${esc(tr('firstday.place'))}"></label>
     <label class="small">${tr('agenda.setlist')}<select name="setlist" aria-label="${esc(tr('agenda.setlist'))}"><option value="0">${tr('firstday.noSetlist')}</option>${setlists.map(s => `<option value="${s.id}"${e.setlist === s.id ? ' selected' : ''}>${esc(s.name || tr('firstday.untitled'))}${s.date ? ' · ' + esc(s.date) : ''}</option>`).join('')}</select></label>
     <label class="small">${tr('firstday.note')}<textarea name="note" maxlength="1000" rows="2" placeholder="${esc(tr('firstday.noteEg'))}" aria-label="${esc(tr('firstday.note'))}">${esc(e.note ?? '')}</textarea></label>
@@ -1396,8 +1419,9 @@ function manageItems(d: string): CtxItem[] {
     if (lid) arrange.push({ label: e.kind === 'optreden' ? tr('firstday.organise') : tr('firstday.visibility'), hint: tr('firstday.placeHint'), icon: 'globe', run: () => nav(`/scene/${e.id}`) });
     group(tr('firstday.arrange'), arrange);
     group(tr('firstday.manage'), canManage ? [
-      { label: tr('firstday.edit'), icon: 'pencil', run: () => { editing = { ev: { ...e } }; drawDay() } },
-      { label: tr('firstday.delete'), icon: 'x', danger: true, run: () => confirmSheet(e.kind === 'optreden' && e.state === 'bevestigd' ? tr('firstday.dropTasks') : tr('firstday.dropAgenda'), tr('firstday.delete'), () => startDelete(e)) },
+      { label: tr('firstday.edit'), icon: 'pencil', run: () => startEdit(e) },
+      { label: e.weekly_series ? tr('rule.deleteOne') : tr('firstday.delete'), icon: 'x', danger: true, run: () => confirmSheet(e.kind === 'optreden' && e.state === 'bevestigd' ? tr('firstday.dropTasks') : tr('firstday.dropAgenda'), tr('firstday.delete'), () => startDelete(e)) },
+      ...(e.weekly_series ? [{ label: tr('rule.stop'), icon: 'x', danger: true, run: () => confirmSheet(tr('rule.stopAsk'), tr('rule.stop'), () => void endRule(e)) }] : []),
     ] : []);
   }
   return out;
@@ -1450,7 +1474,7 @@ function drawDay() {
     // Don't open the phone keyboard over the form before a field is selected.
     const form = b.querySelector<HTMLFormElement>('#plForm');
     if (form) {
-      form.onchange = event => { if ((event.target as Element).matches('[name=repeat],[name=repeat_until],[name=part]')) void previewWeekly(form) };
+      form.onchange = event => { if ((event.target as Element).matches('[name=repeat],[name=part]')) void previewWeekly(form) };
       void previewWeekly(form);
     }
     if (matchMedia('(pointer:coarse)').matches) form?.scrollIntoView({ block: 'nearest' });
@@ -1513,7 +1537,8 @@ async function loadLearn() {
 async function saveEvent(f: HTMLFormElement) {
   const e = editing!.ev, fd = new FormData(f);
   const repeat = !e.id && e.kind === 'repetitie' && fd.has('repeat');
-  const body = { day: openDay, repeat_until: repeat ? fd.get('repeat_until') : undefined, part: fd.get('part'), kind: e.kind, start: fd.get('start') || '', place: fd.get('place'), note: fd.get('note'), setlist: +(fd.get('setlist') || 0), rev: e.rev, state: e.id ? undefined : e.state ?? 'bevestigd',
+  const scope = e.id && e.weekly_series && fd.get('scope') === 'following' ? 'following' : undefined;
+  const body = { day: (e.id && e.weekly_series && fd.get('day')) || openDay, weekly: repeat || undefined, scope, part: fd.get('part'), kind: e.kind, start: fd.get('start') || '', place: fd.get('place'), note: fd.get('note'), setlist: +(fd.get('setlist') || 0), rev: e.rev, state: e.id ? undefined : e.state ?? 'bevestigd',
     details: e.kind === 'optreden' ? detailsOf(fd) : e.details ?? {} };
   const submit = f.querySelector<HTMLButtonElement>('[type=submit]')!;
   if (submit.disabled) return;
@@ -1524,7 +1549,13 @@ async function saveEvent(f: HTMLFormElement) {
     if (editing?.ev === e) editing = null;
     await load(); refreshBadge();
     if (!editing) drawAll();
-    toast(`${tr('firstday.reenact', { n:r.j.count })} ${r.j.state === 'voorstel' ? tr('firstday.proposed') : r.j.state === 'optie' ? tr('firstday.reserveDone') : tr('firstday.scheduleDone')}.`, 4000, 'nod');
+    toast(tr('rule.created', { day:fmtDay(r.j.day, { weekday:'long' }), n:r.j.count }), 5000, 'nod');
+    return;
+  }
+  if (r.ok && scope) {
+    if (editing?.ev === e) editing = null;
+    await load(); refreshBadge(); drawAll();
+    toast(tn('rule.savedFollowing', r.j.following ?? 0), 5000, 'nod');
     return;
   }
   if (r.status === 409) {
@@ -1841,7 +1872,7 @@ function dayClick(e: MouseEvent) {
     case 'nextask': void goNextAsk({ day: b.dataset.day!, event: +(b.dataset.ev ?? 0) || undefined }); break;
     case 'undoDel': toast(tr('firstday.kept')); break;
     case 'plan': editing = { ev: { kind: 'repetitie', state: 'bevestigd', part: b.closest<HTMLElement>('[data-part]')!.dataset.part as Part } }; drawDay(); break;
-    case 'edit': if (ev) { editing = { ev: { ...ev } }; drawDay() } break;
+    case 'edit': if (ev) startEdit(ev); break;
     case 'cancel': editing = null; drawDay(); break;
     case 'discuss': if (ev) void discuss('event', ev.id, ev.kind + ' · ' + ev.day); break;
     case 'sheet': if (ev) openDaySheet(ev); break;
@@ -1854,6 +1885,7 @@ function dayClick(e: MouseEvent) {
       else moveEvent(ev, to);
     } break;
     case 'del': if (ev) arm(b, ev.kind==='optreden' && ev.state==='bevestigd'?tr('firstday.dropTasks'):tr('firstday.dropAgenda'), () => startDelete(ev)); break;
+    case 'stopRule': if (ev) arm(b, tr('rule.stopAsk'), () => void endRule(ev)); break;
     case 'manage': { const items = manageItems(d), at = document.querySelector<HTMLElement>('#inspB .plkom [data-a=manage]'); if (items.length && at) menu(at, items, tr('firstday.dayMore'), 'end', { sheet: true }) } break;
   }
 }
@@ -1861,6 +1893,13 @@ function dayClick(e: MouseEvent) {
 const shares = (e: Ev) => e.state !== 'geschrapt' && e.day >= today();
 /** Naar de groepsapp (E11): the date's line with its group link, answered signed out (G22). */
 const shareDate = (e: Ev) => shareGroupDate(e, today(), `${eventName(e.kind)} · Akkoord`);
+/** Deze en de volgende on Verwijderen (M25): the weekly rehearsal stops from this date on. */
+async function endRule(ev: Ev) {
+  const r = await api<{ deleted: number }>('DELETE', `/api/planner/events/${ev.id}?rev=${ev.rev}&scope=following`);
+  if (!r.ok) { toast(r.status === 409 ? tr('firstday.deleteStale') : tr('firstday.deleteFailed'), 6000, 'shake'); await load(); drawAll(); return }
+  await load(); drawAll();
+  toast(tn('rule.stopped', r.j.deleted), 5000, 'nod');
+}
 /** Remove an event after 10 seconds, with Ongedaan maken in its place meanwhile. */
 function startDelete(ev: Ev) {
   deleting = { id: ev.id, timer: window.setTimeout(async () => {

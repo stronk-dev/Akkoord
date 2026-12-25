@@ -242,6 +242,11 @@ func column(ctx context.Context, db *sql.DB, q string, args ...any) ([]string, e
 // LastSeen is always the visit before.
 func (s *Store) Planner(ctx context.Context, m Member, from, to string, markSeen bool) (Planner, error) {
 	ws := m.Workspace.ID
+	// A standing weekly rehearsal always has its dates RuleHorizon ahead (M25);
+	// the planner's month and week views extend it further (server planner).
+	if err := s.ExtendRules(ctx, ws, ""); err != nil {
+		return Planner{}, err
+	}
 	p := Planner{Members: []PlanMember{}, Availability: []Availability{}, StaleDays: int(StaleAfter / (24 * time.Hour)), Now: nowMS()}
 	// A coach is never asked and never counts (askedRule, G26 Q4): not a
 	// member of the planner, and their answers are left out below.

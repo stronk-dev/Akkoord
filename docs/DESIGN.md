@@ -962,6 +962,26 @@ and queries), `store/lineup.go` (pure), `server/social.go` (routes, listed at it
   first) and *en anderen* for any more. A quick *Ik kom* signs up as audience without a name.
   Match instrument openings against the member's card, band line-up, roles and instrument.
   Only return whether a place is available, never the number attending.
+- **Standing weekly rehearsal** (M25; band leader, 25 Dec 2026: "Vaste regel, geen einde").
+  `POST /api/planner/events` with `weekly: true` (a rehearsal) makes an `event_series` row with
+  cadence `weekly`, `open = 1` and `generated_through` (migration `0276_weekly_rule`, provisional
+  number), plans the first date as any date (its change log and ask) and makes the later dates
+  quietly (no change log, no ask; the weekly answers fill in by the `rehearsal_add` trigger).
+  `store.ExtendRules` keeps every open rule's dates `RuleHorizon` (twelve weeks) ahead: on every
+  planner read, for the range itself when it is at most 62 days (browsing the month or week
+  ahead, capped at 400 days), and in an hourly sweep. A new date copies the latest date of the
+  rule that is no exception (kind, day part, start, place, note, state; never a setlist). The
+  rule never makes a day at or before `generated_through` again, so a date moved, cancelled or
+  removed by hand stays so. `PUT /api/planner/events/{id}` with `scope: "following"` saves the
+  date and gives every later date of the series that is neither an exception
+  (`events.series_exception`, set by an own edit of day, day part, start or place, or by
+  cancelling) nor cancelled the same day part, start, place and note, moved by the same number
+  of days; it opens a finite series as a rule (the form says so) and moves `anchor_day` and
+  `generated_through` along. `DELETE …?scope=following` stops the rule (`open = 0`) and removes
+  this and every later date of the series. `GET /api/planner/events/{id}/series` tells the form
+  whether the series is open, its last date when finite, how many later dates follow and whether
+  this date is an exception. Finite series made with `repeat_until` (still accepted) stay
+  finite until edited that way.
 - **Recurring jam.** A host editing a jam can include `monthly_count` (2–12 dates including
   this one) and both revisions. The host form and the new dates commit together. Migration
   `0147_event_series` groups independent planner events around a calendar rule. Monthly dates
