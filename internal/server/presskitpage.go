@@ -132,7 +132,8 @@ svg.i{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 {{if .Empty}}<p class="empty muted" id="kitEmpty">{{t "pub.kit.empty"}}</p>{{end}}
 {{with .Clip}}<section class="clip" id="kitClip" aria-labelledby="kitClipH"><h2 id="kitClipH">{{t "pub.kit.clip"}}</h2>
 <p>{{if .Href}}<a href="{{.Href}}">{{.Title}}</a>{{else}}<b>{{.Title}}</b>{{end}}<span class="muted">{{.Span}}{{if .Date}} · {{.Date}}{{end}}</span></p>
-<audio controls preload="none" src="{{.Src}}" aria-label="{{t "pub.listenTo" "name" .Title}}"></audio></section>{{end}}
+{{if .Watch}}<p class="watch"><a class="btn" href="{{.Watch}}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4v16l13-8z"/></svg>{{t "pub.kit.clipWatch"}}</a></p>{{end}}
+{{if .Src}}<audio controls preload="none" src="{{.Src}}" aria-label="{{t "pub.listenTo" "name" .Title}}"></audio>{{end}}</section>{{end}}
 {{if or .Photo .Logo}}<p class="dl noprint" id="kitDownloads">{{if .Photo}}<a class="btn" href="{{.Photo}}" download>{{t "pub.kit.photoDownload"}}</a>{{end}}{{if .Logo}}<a class="btn" href="{{.Logo}}" download>{{t "pub.kit.logoDownload"}}</a>{{end}}</p>{{end}}
 {{if or .Releases .Replays}}<div class="grid">
 {{if .Releases}}<section id="kitTracks" aria-labelledby="kitTracksH"><h2 id="kitTracksH">{{t "pub.kit.tracks"}}</h2><ul class="rels">{{range .Releases}}<li class="rel">
