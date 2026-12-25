@@ -948,6 +948,8 @@ function toggleFollow() {
 export function initEditor(h: EditorHooks) {
   hooks = h; ta = $('src') as HTMLTextAreaElement; hl = $('srcHl');
   dividerCss();
+  // Cue hints (M46): the line and its one action side by side; room for two hints before the bar scrolls.
+  if (!document.getElementById('edCueCss')) { const st = document.createElement('style'); st.id = 'edCueCss'; st.textContent = '#edWarn:has(.edCue){max-height:8.5em}#edWarn .edCue{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:2px 0}#edWarn .edCue button{min-height:36px;padding:4px 10px}'; document.head.append(st) }
   hookKeyboard();
   measure(); document.fonts?.ready.then(measure);
   new ResizeObserver(() => { if (ta.clientWidth) { measure(); alignFoldButtons() } }).observe(ta);

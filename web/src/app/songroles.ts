@@ -354,10 +354,12 @@ export async function songRoles(target:Target, fallback?:SongRoles, proposing=fa
   // The song text for Inzet (M46): where each part comes in is read from it, and the picker writes it.
   const textSong=r.version||r.song;
   let text:SongText|null=null;
-  const textReady=api<SongText>('GET',`/api/songs/${textSong}`,undefined,true).then(t=>{if(t.ok){text=t.j;if(active()&&!body.querySelector('form'))draw()}return text});
+  const textReady=api<SongText>('GET',`/api/songs/${textSong}`,undefined,true).then(t=>{if(t.ok){text=t.j;if(active()&&!body.querySelector('form'))draw(shownMessage)}return text});
+  let shownMessage='';
   let busy=false;
   const active=()=>dialog===d&&d.open&&same();
   function draw(message=''){
+    shownMessage=message; // the text arriving later redraws with the same message
     const card=(p:SongPart,i:number)=>{
       const mine=p.players.find(a=>a.id===me);
       const offer=p.players.find(a=>a.offer&&a.id!==me);

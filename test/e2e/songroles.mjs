@@ -75,7 +75,7 @@ try{
   };
   await add('Tweede stem hoog');
   await add('Tweede stem laag');
-  check(await a.until(`const b=(await (await fetch('/api/songs/${song}')).json()).body;return b.includes('[Refrein]\\n> Tweede stem hoog: valt in')&&b.includes('> Tweede stem laag: valt in')`),'Inzet wrote each part\'s cue under [Refrein] in the song text');
+  check(await a.until(`const b=(await (await fetch('/api/songs/${song}')).json()).body;return /\\[Refrein\\]\\n(> Tweede stem (hoog|laag): valt in\\n){2}/.test(b)&&b.includes('hoog: valt in')&&b.includes('laag: valt in')`),'Inzet wrote each part\'s cue under [Refrein] in the song text');
   check(await text(a,path+'.srBody','Valt in bij Refrein'),'the Bezetting reads the Inzet back from the text');
   check((await call(a,'GET',roles)).j.parts.slice(-2).every(p=>p.own_part===true),'own voice choice is saved on the song');
   check(await text(a,'#sMineParts','2 open'),'the song updates its coverage after adding open parts');

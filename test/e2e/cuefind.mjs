@@ -171,7 +171,7 @@ try {
     await shots(A, `inzet-card-${w}`);
     await A.click(root + '[data-close]');
   }
-  check(await A.until(`const b=(await (await fetch('/api/songs/${song}')).json()).body;return b.match(/valt in/g)?.length===1&&/\\[Refrein\\]\\n> Bas: valt in\\nG       D        Em\\nRijden door de nacht\\n?$/.test(b)`, 8000),
+  check(await A.until(`const b=(await (await fetch('/api/songs/${song}')).json()).body;return b.match(/valt in/g)?.length===1&&/\\[Refrein\\]\\n> Bas: valt in\\n> Toetsen: orgel\\nG       D        Em\\nRijden door de nacht\\n?$/.test(b)`, 8000),
     'one "> Bas: valt in" in the text, at the second Refrein: moving it left no copy', (await body(A, song)).slice(-120));
   check(await sheet(L, 390) && await L.until(`return [...document.querySelectorAll('#pages .ak-nt')].some(e=>e.textContent.includes('Bas: valt in'))`, 6000), 'the sheet shows when the bass comes in');
 } catch (e) { check(false, 'script error: ' + (e?.stack || e)) }
