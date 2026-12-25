@@ -835,6 +835,13 @@ try {
   await A.click('.admattention [href*="jobs=failed"]');
   check(await A.until(`const l=document.getElementById('admJobs');return location.search.includes('tab=bewaken')&&document.activeElement?.id==='admRuns'&&l?.dataset.view==='failed'&&l.querySelector('[data-view=failed]')?.getAttribute('aria-pressed')==='true'`, 10000),
     'Mislukte verwerking lands on Bewaken → Verwerking, view Mislukt', await A.ev(`return location.search+' '+document.activeElement?.id+' '+document.getElementById('admJobs')?.dataset.view`));
+  check(await A.ev(`return [...document.querySelectorAll('#admTabs [role=tab],#admTabs a,#admJobs h2,#admJobs h3')].some(e=>e.textContent.includes('Verwerking'))||document.getElementById('vAdmin').textContent.includes('Verwerking')`), 'M54: Bewaken names machine work Verwerking');
+  if (SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) for (const dark of [false, true]) {
+    await A.size(w, h); await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(400);
+    await A.ev(`document.getElementById('admJobs')?.scrollIntoView({block:'start'})`); await sleep(150);
+    await A.shot(`${SHOTS}/m54-verwerking-${w}-${dark ? 'dark' : 'light'}.png`);
+  }
+  if (SHOTS) { await A.send('Emulation.setEmulatedMedia', { features: [] }); await A.size(1440, 900); await sleep(300) }
   await A.go('/beheer');
   await A.until(`return !!document.querySelector('.admattention [href*="admBackup"]')`);
   await A.click('.admattention [href*="admBackup"]');

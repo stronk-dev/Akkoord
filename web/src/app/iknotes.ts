@@ -71,7 +71,7 @@ export async function showKeptNotes(root: HTMLElement) {
 
   const again = () => void showKeptNotes(root);
   const failed = (status: number) => { toast(status === 409 ? t('keptNotes.changed') : t('keptNotes.failed'), 4000, 'shake'); again() };
-  root.querySelectorAll<HTMLElement>('.kn').forEach(sec => {
+  root.querySelectorAll<HTMLElement>('.kn[data-kept]').forEach(sec => {
     const k = all.find(x => String(x.id) === sec.dataset.kept)!;
     sec.querySelectorAll<HTMLButtonElement>('[data-kn-drop]').forEach(b => b.onclick = () => arm(b, t('keptNotes.dropSure'), async () => {
       const li = b.closest<HTMLElement>('[data-kn-item]')!;

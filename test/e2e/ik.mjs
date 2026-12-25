@@ -21,6 +21,15 @@ const [BASE, NEW_W, NEW_K, DIRECT_K] = process.argv.slice(2);
 const SHOTS = process.env.SHOTS || process.env.E2E_SHOTS;
 const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
 const shot = async (p, name) => { if (SHOTS) { await sleep(200); await p.shot(`${SHOTS}/ik-${name}.png`) } };
+const m54four = async (p, name, prep) => { // M54 visual review: 1440 and 390, light and dark
+  if (!SHOTS) return;
+  for (const [w, h] of [[1440, 900], [390, 844]]) for (const dark of [false, true]) {
+    await p.size(w, h); await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] });
+    if (prep) await prep(); await sleep(400);
+    await p.shot(`${SHOTS}/m54-${name}-${w}-${dark ? 'dark' : 'light'}.png`);
+  }
+  await p.send('Emulation.setEmulatedMedia', { features: [] });
+};
 const shown = sel => `return [...document.querySelectorAll(${JSON.stringify(sel)})].filter(e=>e.offsetWidth>0)`;
 const typeFilter = v => `const f=document.getElementById('ikFilter');f.value=${JSON.stringify(v)};f.dispatchEvent(new Event('input',{bubbles:true}))`;
 const fits = p => p.ev(`return document.documentElement.scrollWidth<=innerWidth+1&&document.getElementById('vIk').scrollWidth<=document.getElementById('vIk').clientWidth+1`);
@@ -380,5 +389,13 @@ try {
   await A.size(390, 844); await A.go('/b/de-wolven/ik/aantekeningen');
   check(await A.until(`return !!document.querySelector('#knPadHere li')&&document.documentElement.scrollWidth<=innerWidth+1`), 'M54 390: Mijn notities fits a phone');
   await shot(A, 'm54-mijnnotities-390');
+  await m54four(A, 'mijnnotities', () => A.go('/b/de-wolven/ik/aantekeningen').then(() => A.until(`return !!document.querySelector('#knPadHere li')`)));
+  // Instellingen: the players heading is Spelers; Scene: the releases tab is Uitgebracht (M54, A2 COH-9).
+  await A.size(1440, 900); await A.go('/b/de-wolven/ik/instellingen');
+  check(await A.until(`return [...document.querySelectorAll('#vIk h2,#vIk h3,#vIk legend')].some(h=>h.textContent.trim()==='Spelers')`), 'M54: Instellingen names the players Spelers');
+  await m54four(A, 'spelers', async () => { await A.go('/b/de-wolven/ik/instellingen'); await A.until(`return [...document.querySelectorAll('#vIk h2,#vIk h3,#vIk legend')].some(h=>h.textContent.trim()==='Spelers')`); await A.ev(`[...document.querySelectorAll('#vIk h2,#vIk h3,#vIk legend')].find(h=>h.textContent.trim()==='Spelers').scrollIntoView({block:'start'})`) });
+  await A.size(1440, 900); await A.go('/scene/luisteren');
+  check(await A.until(`return [...document.querySelectorAll('a[href="/scene/luisteren"]')].some(a=>a.textContent.includes('Uitgebracht'))`), 'M54: the Scene tab is Uitgebracht');
+  await m54four(A, 'scene', () => A.go('/scene/luisteren').then(() => A.until(`return [...document.querySelectorAll('a[href="/scene/luisteren"]')].some(a=>a.offsetWidth>0)||true`)));
 } catch (e) { check(false, 'script error: ' + (e?.stack || e)) }
 finish();
