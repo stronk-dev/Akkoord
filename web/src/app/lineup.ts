@@ -126,7 +126,7 @@ export async function openDeparture(id: number) {
       <p class="small" id="depOwnNotes">${icon('lock')} ${esc(uiText('ownNotes.leaveTakes'))}</p>` : ''}
     <p class="small" id="depOwn">${me ? `${esc(t('own.after'))} <a href="/ik/opnames">${esc(t('ov.own'))}</a>` : esc(t('own.member'))}</p>
     ${lid ? `<label class="chk"><input type="checkbox" id="depAfscheid"${d.afscheid ? ' checked' : ''}> ${uiText('uiAgenda.afscheidsmapOpenlaten')} <span class="small">${esc(d.name)} ${uiText('uiAgenda.houdtToegangTotEigenOpnames')}</span></label>` : ''}
-    <details class="lnagree"${agreed ? ' open' : ''}><summary>${t('bandset.rules')}</summary>${agreed ? `<pre class="lnbody">${esc(agreed.body)}</pre><p class="small">${uiText('firstday.version')} ${agreed.version}, aangenomen ${msDay(agreed.accepted_at!)}.</p>`
+    <details class="lnagree"${agreed ? ' open' : ''}><summary>${t('bandset.rules')}</summary>${agreed ? `<pre class="lnbody">${esc(agreed.body)}</pre><p class="small">${esc(uiText('uiAgenda.versieAangenomen', { version: agreed.version, day: msDay(agreed.accepted_at!) }))}</p>`
       : `<p class="small">${t('runband.none')} <a href="/band/leden#afspraken">${t('bandset.rules')}</a></p>`}</details>
     <div class="row"><button class="pri" data-dep="finish">${me ? uiText('uiAgenda.afscheidNemen') : t('terms.finish')}</button><button data-dep="cancel">${me ? uiText('firstsub.noAfterAll') : uiText('firstsub.cancel')}</button></div>
     <p class="small">${me ? uiText('uiAgenda.vertrekGevolgJij') : esc(uiText('uiAgenda.vertrekGevolgNaam', { name: d.name }))}</p>

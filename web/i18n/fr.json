@@ -18347,6 +18347,7 @@
   "uiAgenda.streken_many": "{n} traits",
   "uiAgenda.vertrekGevolgJij": "Ensuite, tu deviens ancien membre : tu ne vois plus rien du groupe, sauf un dossier d’adieu si le groupe le laisse ouvert. Ce que tu as fait reste à ton nom.",
   "uiAgenda.vertrekGevolgNaam": "Ensuite, {name} devient ancien membre et ne voit plus rien du groupe, sauf un dossier d’adieu si le groupe le laisse ouvert. Ce que {name} a fait reste à son nom.",
+  "uiAgenda.versieAangenomen": "Version {version}, adoptée le {day}.",
   "uiAgenda.vertrekt": "s’en va",
   "uiAgenda.naamInMemoriam": "{name} in memoriam",
   "uiAgenda.werklijstVanWeghalen": "Retirer la liste de travail de {name}",

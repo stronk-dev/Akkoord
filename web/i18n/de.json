@@ -18090,6 +18090,7 @@
   "uiAgenda.streken_other": "{n} Striche",
   "uiAgenda.vertrekGevolgJij": "Danach bist du ehemaliges Mitglied: Du siehst nichts mehr von der Band, außer einer Abschiedsmappe, wenn die Band sie offen lässt. Was du gemacht hast, bleibt unter deinem Namen.",
   "uiAgenda.vertrekGevolgNaam": "Danach ist {name} ehemaliges Mitglied und sieht nichts mehr von der Band, außer einer Abschiedsmappe, wenn die Band sie offen lässt. Was {name} gemacht hat, bleibt unter dem eigenen Namen.",
+  "uiAgenda.versieAangenomen": "Version {version}, angenommen am {day}.",
   "uiAgenda.vertrekt": "geht",
   "uiAgenda.naamInMemoriam": "{name} in memoriam",
   "uiAgenda.werklijstVanWeghalen": "Übungsliste von {name} entfernen",

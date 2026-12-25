@@ -18090,6 +18090,7 @@
   "uiAgenda.streken_other": "{n} strokes",
   "uiAgenda.vertrekGevolgJij": "After that you are a former member: you no longer see anything of the band, except a farewell folder if the band leaves one open. What you did stays under your name.",
   "uiAgenda.vertrekGevolgNaam": "After that {name} is a former member and no longer sees anything of the band, except a farewell folder if the band leaves one open. What {name} did stays under their name.",
+  "uiAgenda.versieAangenomen": "Version {version}, adopted {day}.",
   "uiAgenda.vertrekt": "is leaving",
   "uiAgenda.naamInMemoriam": "{name} in memoriam",
   "uiAgenda.werklijstVanWeghalen": "Remove the practice list of {name}",
