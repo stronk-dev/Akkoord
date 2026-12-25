@@ -221,11 +221,12 @@ try {
   }
   await dark(J, false); await J.size(390, 844);
   await J.ev(`window.__shared=[];navigator.share=async d=>{window.__shared.push(d)}`);
+  const noticesBefore = sql(`SELECT count(*) FROM notices WHERE member_id=${noorId}`);
   await J.click(`#tStraks [data-regel-reask="${soon.id}"]`);
   const reShared = await J.until(`return window.__shared[0]?.text||null`, 8000);
   const soonLink = ((reShared || '').match(/\/prik\/a\d+-[A-Za-z0-9_-]+/) || [''])[0];
   check(soonLink.startsWith(`/prik/a${soon.id}-`) && /Kom je\?/.test(reShared || ''), 'M22: Opnieuw vragen hands the group chat the date\'s own group link', reShared);
-  check(sql(`SELECT count(*) FROM notices WHERE kind='reminder' AND member_id=${noorId} AND day='${SOON}'`) === '0', 'M22: asking again sends Noor no notice (the group app is the bridge)');
+  check(sql(`SELECT count(*) FROM notices WHERE member_id=${noorId}`) === noticesBefore, 'M22: asking again sends Noor no notice (the group app is the bridge)');
   check(await open(V, soonLink), 'M22: the group link opens signed out');
   check(await V.ev(`const l=${row('Noor')};return l?.querySelector('.mk')?.textContent==='vast antwoord was kan, 7 weken geleden: klopt het nog?'&&!l.querySelector('.seg .ch.on')&&document.getElementById('prikCount').textContent==='2 van 3 ingevuld'`), 'M22: the link asks Noor\'s old standing answer again: named, nothing lit, not counted');
   check(await V.ev(`const l=${row('Pim')};return l?.querySelector('.seg .ch.on')?.textContent.trim()==='Kan'`), 'M22: Pim\'s dated kan of the same age still stands');
