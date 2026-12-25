@@ -126,9 +126,9 @@ export function highlight() {
   const w = hooks.warnings(), cl = cueHints(lines);
   $('edWarn').hidden = !w.length && !cl.length;
   $('edWarn').innerHTML = [w.map(x => `${icon('warn')} ${esc(x)}`).join('<br>') + (w.some(x => /Onbekend veld/.test(x)) ? ` <button data-a="fields">${uiText('uiLiedjes.welkeVelden')}</button>` : ''),
-    ...cl.map(c => `<span class="edCue">${icon('info')} ${c.kind === 'marker'
-      ? `${esc(uiText('cues.lintMarker', { line: lines[c.row].trim() }))} <button type="button" class="sm" data-a="cuefix" data-row="${c.row}">${uiText('cues.makeCue')}</button>`
-      : `${esc(uiText('cues.lintName', { name: c.name ?? '' }))}${hooks.renameCue && !ta.readOnly ? ` <button type="button" class="sm" data-a="cuename" data-name="${esc(c.name ?? '')}">${uiText('cues.renameAll')}</button>` : ''}`}</span>`)].filter(Boolean).join('<br>');
+    ...cl.map(c => `<span class="edCue">${icon('info')}${c.kind === 'marker'
+      ? `<span>${esc(uiText('cues.lintMarker', { line: lines[c.row].trim() }))}</span><button type="button" class="sm" data-a="cuefix" data-row="${c.row}">${uiText('cues.makeCue')}</button>`
+      : `<span>${esc(uiText('cues.lintName', { name: c.name ?? '' }))}</span>${hooks.renameCue && !ta.readOnly ? `<button type="button" class="sm" data-a="cuename" data-name="${esc(c.name ?? '')}">${uiText('cues.renameAll')}</button>` : ''}`}</span>`)].filter(Boolean).join(''); // each hint is its own row
 }
 /** Cue hints (M46): a cue written without '>' and a cue naming nobody in the band, at most a few at a time. */
 function cueHints(lines: string[]): CueLint[] {
@@ -949,7 +949,7 @@ export function initEditor(h: EditorHooks) {
   hooks = h; ta = $('src') as HTMLTextAreaElement; hl = $('srcHl');
   dividerCss();
   // Cue hints (M46): the line and its one action side by side; room for two hints before the bar scrolls.
-  if (!document.getElementById('edCueCss')) { const st = document.createElement('style'); st.id = 'edCueCss'; st.textContent = '#edWarn:has(.edCue){max-height:8.5em}#edWarn .edCue{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:2px 0}#edWarn .edCue button{min-height:36px;padding:4px 10px}'; document.head.append(st) }
+  if (!document.getElementById('edCueCss')) { const st = document.createElement('style'); st.id = 'edCueCss'; st.textContent = '#edWarn:has(.edCue){max-height:8.5em}#edWarn .edCue{display:flex;align-items:center;gap:8px;margin:2px 0}#edWarn .edCue>span{flex:1;min-width:0}#edWarn .edCue>button{flex:none}#edWarn .edCue button{min-height:36px;padding:4px 10px}'; document.head.append(st) }
   hookKeyboard();
   measure(); document.fonts?.ready.then(measure);
   new ResizeObserver(() => { if (ta.clientWidth) { measure(); alignFoldButtons() } }).observe(ta);
