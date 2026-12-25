@@ -810,7 +810,7 @@ try {
       const lines=[...pg.querySelectorAll('.ak-b>div')].map(x=>x.getBoundingClientRect()).filter(x=>x.height);
       const hit=(x,y)=>x.left<y.right-1&&x.right>y.left+1&&x.top<y.bottom-1&&x.bottom>y.top+1, heads=[t,...d].filter(Boolean);
       return {w:pg.offsetWidth,beside:!!(t&&g&&g.left>=t.right-1),under:!!(t&&g&&g.top>=t.bottom-1),n:d.length,rows:new Set(d.map(x=>Math.round(x.top))).size,
-        inside:lines.every(x=>x.bottom<=r.bottom+1&&x.right<=r.right+1&&!heads.some(y=>hit(x,y))),dw:Math.round(d[0]?.width||0)}`);
+        inside:lines.every(x=>x.bottom<=r.bottom+1&&x.right<=r.right+1&&!heads.some(y=>hit(x,y))),dw:Math.round(d[0]?.width||0),scale:+(r.width/pg.offsetWidth).toFixed(3)}`);
     for (const [name,list] of sets) {
       const c={title:name+' akkoorden'}; c.id=await post('/api/songs',{body:chordsSong(c.title,list)});
       for (const [w,h] of [[390,844],[844,390],[1180,820],[1440,900]]) {
@@ -829,7 +829,8 @@ try {
         await p.until("return !!document.querySelector('#pages .ak-page .ak-grips .ak-dg')");
         const sh=await heads('#pages');
         check(sh && sh.n===list.length && sh.inside, `${name} chords on the sheet at ${w}: every diagram drawn, no line under the head or off the page`, sh);
-        check(sh && sh.dw>=56, `M59 ${name} chords on the sheet at ${w}x${h}: every diagram at least 56 px wide`, sh);
+        // The sheet shows Podium's page, scaled into its column beside the rail on a wide screen.
+        check(sh && sh.dw>=56*sh.scale-1, `M59 ${name} chords on the sheet at ${w}x${h}: every diagram at least 56 px on Podium's page (as shown, x${sh?.scale})`, sh);
         if (sh?.w>=640) check(sh.beside && sh.rows<=2, `${name} chords on the sheet at ${w}: beside the title (at most two rows)`, sh);
         else check(sh?.under && (sh.rows<=2 || sh.dw<=57), `${name} chords on the sheet at ${w}: under the title (two rows, more only at the smallest size)`, sh);
       }
