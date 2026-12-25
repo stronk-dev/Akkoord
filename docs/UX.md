@@ -1802,8 +1802,11 @@ link to the shared space.
 - **Event states.** An invaller planning an event picks *Voorstel*, *Optie* or *Bevestigd*
   (default). The event card shows the state as a chip and offers the moves from
   it: voorstel → *Optie nemen* / *Bevestigen* / *Schrappen*; optie →
-  *Bevestigen* / *Vrijgeven* (back to voorstel) / *Schrappen*; bevestigd →
-  *Terug naar optie* / *Schrappen*; geschrapt → *Terughalen* (as voorstel).
+  *Bevestigen* / *Optie loslaten* (back to voorstel; its tip says the set, notes
+  and line-up stay) / *Schrappen*; bevestigd → *Terug naar optie* / *Schrappen*;
+  geschrapt → *Terughalen* (as voorstel, with everything that hung off it). These
+  two keep the voorstel state on purpose: a one-date Datum prikken would drop the
+  gig's set, notes and line-up (M26, worded in M54).
   Schrappen asks once more. Visuals, in the grid, the card, the legend and Mijn
   agenda: voorstel dashed and open, optie hatched, bevestigd solid, geschrapt
   grey and struck through (it stays visible). The calendar feed leaves out
@@ -9495,7 +9498,7 @@ Akkoord sends nothing itself; silence still counts for nothing.
 **The same link for one date and for a vote** (G22, 23 Dec 2026; band leader: "consider the core workflows like planning or deciding something").
 
 - *A date.* A date's *Delen* (§4ax: on its page, on its card in the day sheet and in ⋯) shares the same line as before, now with the date's group link `/prik/a{id}-…` instead of the app page. It opens without sign-in on one date: the kind and the question (*Kom je?* for a confirmed date, *Kun je?* for a voorstel or optie), day, time and place, *n van m ingevuld · Geen antwoord telt niet mee.*, and one row per lid with three buttons, *Kan*, *Misschien*, *Kan niet* (the planner's own answers; the lit one again takes it back; on one date a cycling cell would take three taps for *Kan niet*). The same marks, own row first, *Toch wijzigen?* and no name question as the round's link. The answers are the date's availability, so *Kom je?*, *Wie komt er?* and the decide-first block count them.
-- *A gig offer.* An optie's page adds *Optie: nog niet bevestigd* (a voorstel: *Voorstel: …*); the band decides where it already does, with *Bevestigen* or *Vrijgeven* in the day's decision block. Confirmed, the same link asks *Kom je?*.
+- *A gig offer.* An optie's page adds *Optie: nog niet bevestigd* (a voorstel: *Voorstel: …*); the band decides where it already does, with *Bevestigen* or *Optie loslaten* in the day's decision block. Confirmed, the same link asks *Kom je?*.
 - *A vote.* An open song proposal (Kiezen: *erbij* or *eruit*) has *Delen* in its thread beside *Herinner* and *Afsluiten*, sharing "Kadelicht (De Golven) erbij? Stem hier → …/stemmen/…". The page shows the proposal's title and artist, the tally with the app's result word (*Aangenomen · 2 ja · 1 nee · 0 maakt niet uit*) and one row per lid with *Ja*, *Nee*, *Maakt niet uit*, the same marks and own-vote question (*Noor stemde zelf. Toch wijzigen?*). In the app the vote list names *(door Pim)* or *(via de groepslink)*; a vote of the member's own replaces it. A forwarded link lets someone outside the band vote, and with no minimum one tap could decide (band leader's decision, 23 Dec 2026, S89): a vote *via de groepslink* carries *Terugdraaien* beside it for the member and every other voter of the band, one tap, until the proposal is carried out or closed (`DELETE /api/threads/{id}/vote/{member}`); a vote given by name (*door Pim*) or the member's own is not undone this way. *Geen antwoord telt niet mee.* stands under the tally, as on a date (band leader's decision, 23 Dec 2026: silence counts nothing on a vote either; the rule is under Kiezen, *The status is the decision*). The link stays open for votes until the proposal is carried out or closed, also once its standing turned.
 - *Not through a link.* Consent decisions (*Bezetting*, change proposals) and Bandafspraken: judging them means seeing a part, a song or the band's text, which stays behind sign-in, like takes, sets, werklijsten and money.
 - *Privacy.* Both pages, and their *Deze link werkt niet meer* page, end with a link to `/privacy`, as every other public page does (S89).
