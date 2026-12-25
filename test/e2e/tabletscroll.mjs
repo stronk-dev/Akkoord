@@ -108,13 +108,19 @@ const OVERLAP = `
   const view=document.querySelector('main .view.active');if(!view)return [];
   const out=[],btns=[...view.querySelectorAll('button,a.btn,[role=button]')].filter(b=>b.getClientRects().length&&getComputedStyle(b).visibility!=='hidden'&&!b.closest('[hidden],[inert]'));
   const walker=document.createTreeWalker(view,NodeFilter.SHOW_TEXT,{acceptNode:n=>/\\S/.test(n.textContent)?1:2});
-  const texts=[];for(let n;(n=walker.nextNode());){const r=document.createRange();r.selectNodeContents(n);const rc=r.getBoundingClientRect();if(rc.width&&rc.height&&n.parentElement.getClientRects().length&&getComputedStyle(n.parentElement).visibility!=='hidden')texts.push([n,rc])}
-  for(const b of btns){const br=b.getBoundingClientRect();if(br.bottom<0||br.top>innerHeight)continue;
+  // What of a box is visible: cut by every ancestor that clips (a scroller, overflow hidden) and by the screen.
+  const clip=(el,r)=>{let l=Math.max(r.left,0),t=Math.max(r.top,0),rr=Math.min(r.right,innerWidth),b=Math.min(r.bottom,innerHeight);
+    for(let a=el.parentElement;a&&a!==document.documentElement;a=a.parentElement){const cs=getComputedStyle(a);if(cs.overflowX==='visible'&&cs.overflowY==='visible')continue;const c=a.getBoundingClientRect();l=Math.max(l,c.left);t=Math.max(t,c.top);rr=Math.min(rr,c.right);b=Math.min(b,c.bottom)}
+    return {left:l,top:t,right:rr,bottom:b}};
+  const texts=[];for(let n;(n=walker.nextNode());){const pe=n.parentElement;if(!pe.getClientRects().length||getComputedStyle(pe).visibility!=='hidden'&&+getComputedStyle(pe).opacity===0||pe.closest('[hidden],[inert],details:not([open])>:not(summary)'))continue;
+    if(getComputedStyle(pe).visibility==='hidden')continue;
+    for(const rc of (()=>{const r=document.createRange();r.selectNodeContents(n);return [...r.getClientRects()]})()){if(!rc.width||!rc.height)continue;const c=clip(pe,rc);if(c.right-c.left>1&&c.bottom-c.top>1)texts.push([n,c])}}
+  for(const b of btns){const br=clip(b,b.getBoundingClientRect());if(br.right-br.left<2||br.bottom-br.top<2)continue;
+    // a sticky or floating control lies over the list on purpose: only controls in the flow count
+    if(['fixed','absolute','sticky'].includes(getComputedStyle(b).position)||b.closest('[style*="position: sticky"]'))continue;
     for(const [n,tr] of texts){if(b.contains(n)||n.parentElement.closest('button,a.btn,[role=button]')===b)continue;
       const ox=Math.min(br.right,tr.right)-Math.max(br.left,tr.left),oy=Math.min(br.bottom,tr.bottom)-Math.max(br.top,tr.top);
       if(ox>3&&oy>3){const o=n.parentElement.closest('button,a,[role=button]');if(o&&(o.contains(b)||b.contains(o)))continue;
-        // text under a button that is drawn on top of it on purpose (a floating control) is not this bug: only siblings in one row
-        if(getComputedStyle(b).position==='fixed'||getComputedStyle(b).position==='absolute')continue;
         out.push({btn:(b.getAttribute('aria-label')||b.textContent).trim().slice(0,24)+' '+(b.className||'').toString().slice(0,30),text:n.textContent.trim().slice(0,24),ox:Math.round(ox),oy:Math.round(oy)});break}}}
   return out.slice(0,8);`;
 
@@ -131,6 +137,9 @@ async function sweep(p, name) {
     await sleep(150);
     const href = await p.ev(`return location.href`), open0 = await p.ev(OPEN);
     await p.ev(WATCH);
+    // How the row it starts on looks (a tint is a background or an inset box-shadow on it or a parent row).
+    const LOOK = `const h=document.elementFromPoint(${f.x},${f.y});const out=[];for(let e=h;e&&e!==document.body&&out.length<4;e=e.parentElement){const cs=getComputedStyle(e);out.push(cs.backgroundColor+'|'+cs.boxShadow)}return out.join(' / ')`;
+    const look0 = await p.ev(LOOK);
     const before = await p.ev(pos(f.n));
     const dy = Math.min(260, Math.max(90, f.y - 90));
     await drag(p, f.x, f.y, dy);
@@ -138,6 +147,9 @@ async function sweep(p, name) {
     const what = { from: f.row, at: [f.x, f.y], dy, before, after, seen, open: open1 };
     check(after !== null && after > before + 20, `${name}: a finger drag on ${f.name} (from “${f.row}”) scrolls it`, what);
     check(!seen.click && !seen.contextmenu && !seen.dragstart && href1 === href && open1 === open0, `${name}: the drag on ${f.name} selects, opens or picks up nothing`, what);
+    // After the drag the row at the start point is another row; the row the finger left must not keep a tint either.
+    const tinted = await p.ev(`return [...document.querySelectorAll('main .view.active *')].filter(e=>e.matches(':hover')||e.matches(':active')).filter(e=>{const cs=getComputedStyle(e);return /inset/.test(cs.boxShadow)&&!/rgba\\(0, 0, 0, 0\\)|none/.test(cs.boxShadow)}).map(e=>(e.id?'#'+e.id:e.localName+'.'+[...e.classList].join('.'))+' '+(e.textContent||'').trim().slice(0,24)).slice(0,3)`);
+    check(tinted.length === 0, `${name}: after the drag on ${f.name} no row stays tinted as pressed or hovered`, { tinted, look0 });
     if (href1 !== href) { await p.go(new URL(href).pathname + new URL(href).search); await sleep(600); await p.ev(WATCH) }
     if (open1 !== open0) { await p.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`); await sleep(200) }
   }
