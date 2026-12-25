@@ -345,31 +345,11 @@ var noticePhrases = map[string][4]string{
 	"held":        {"%d uitnodigingen wachten op je goedkeuring", "%d invites are waiting for your approval", "%d Einladungen warten auf deine Freigabe", "%d invitations attendent ton accord"},
 	"jobsOne":     {"1 verwerking is mislukt", "One processing step failed", "Eine Verarbeitung ist fehlgeschlagen", "Un traitement a échoué"},
 	"jobs":        {"%d verwerkingen zijn mislukt", "%d processing steps failed", "%d Verarbeitungen sind fehlgeschlagen", "%d traitements ont échoué"},
-	"videoGone": {
-		"%d video’s van je band stonden alleen bij Frameworks, en dat account is voorgoed weg. Beheer heeft ze opgegeven.",
-		"%d of your band’s videos were kept only at Frameworks, and that account is gone for good. The admin gave them up.",
-		"%d Videos deiner Band lagen nur bei Frameworks, und dieses Konto ist endgültig weg. Die Verwaltung hat sie aufgegeben.",
-		"%d vidéos de ton groupe n’étaient que chez Frameworks, et ce compte a disparu pour de bon. L’administration y a renoncé.",
-	},
-	"videoGoneOwn": {
-		"%d van je eigen video’s stonden alleen bij Frameworks, en dat account is voorgoed weg. Beheer heeft ze opgegeven.",
-		"%d of your own videos were kept only at Frameworks, and that account is gone for good. The admin gave them up.",
-		"%d deiner eigenen Videos lagen nur bei Frameworks, und dieses Konto ist endgültig weg. Die Verwaltung hat sie aufgegeben.",
-		"%d de tes propres vidéos n’étaient que chez Frameworks, et ce compte a disparu pour de bon. L’administration y a renoncé.",
-	},
-	"movesOne": {"Een bandverhuizing kon niet beginnen", "A band move could not start", "Ein Bandumzug konnte nicht beginnen", "Un déménagement de groupe n’a pas pu commencer"},
-	"moves":    {"%d bandverhuizingen konden niet beginnen", "%d band moves could not start", "%d Bandumzüge konnten nicht beginnen", "%d déménagements de groupe n’ont pas pu commencer"},
 	"madeLid": {
 		"Je bent nu lid van %s",
 		"You are now a member of %s",
 		"Du bist jetzt Mitglied von %s",
 		"Tu es maintenant membre de %s",
-	},
-	"updateAsk": {
-		"%s vraagt of jij over updates van de server beslist",
-		"%s asks you to decide about the server’s updates",
-		"%s fragt, ob du über die Updates des Servers entscheidest",
-		"%s te demande de décider des mises à jour du serveur",
 	},
 	"problemReply": {
 		"Beheer heeft je probleemmelding beantwoord",
@@ -407,12 +387,6 @@ var noticePhrases = map[string][4]string{
 		"Not all originals kept elsewhere are in the backup",
 		"Nicht alle anderswo gespeicherten Originale sind im Backup",
 		"Les originaux gardés ailleurs ne sont pas tous dans la sauvegarde",
-	},
-	"backup_one_disk": {
-		"De back-up staat op dezelfde schijf als de database: kies een tweede schijf",
-		"The backup is on the same disk as the database. Pick a second disk.",
-		"Das Backup liegt auf derselben Festplatte wie die Datenbank. Wähle eine zweite Festplatte.",
-		"La sauvegarde est sur le même disque que la base de données. Choisis un second disque.",
 	},
 	"mailDown": {
 		"De mailserver weigert: mail van Akkoord komt niet aan",
@@ -880,28 +854,6 @@ var noticePhrases = map[string][4]string{
 		"Fast geschafft: Schau in dein Postfach und bestätige deine Adresse. Ohne Bestätigung senden wir nichts.",
 		"Presque fini : regarde tes e-mails et confirme ton adresse. Sans confirmation, nous n’envoyons rien.",
 	},
-	// The follow form's gate (followgate.go).
-	"follow.gateTitle": {"Even controleren…", "Just a quick check…", "Kurz prüfen…", "Petite vérification…"},
-	"follow.gateLine": {
-		"Je browser rekent een paar seconden aan een kleine puzzel, zodat robots dit formulier niet kunnen misbruiken. Daarna gaat het vanzelf verder.",
-		"Your browser solves a small puzzle for a few seconds, so robots cannot misuse this form. Then it carries on by itself.",
-		"Dein Browser löst ein paar Sekunden lang ein kleines Rätsel, damit Roboter dieses Formular nicht missbrauchen können. Danach geht es von selbst weiter.",
-		"Ton navigateur résout une petite énigme pendant quelques secondes, pour que les robots ne puissent pas abuser de ce formulaire. Ensuite, tout continue tout seul.",
-	},
-	"follow.gateNoScript": {
-		"JavaScript staat uit in je browser. Tik op Versturen: dan gaat het ook, alleen wat langzamer als het druk is.",
-		"JavaScript is off in your browser. Tap Send: it works too, only slower when it is busy.",
-		"JavaScript ist in deinem Browser aus. Tippe auf Senden: Das geht auch, nur langsamer, wenn viel los ist.",
-		"JavaScript est désactivé dans ton navigateur. Touche Envoyer : ça marche aussi, juste plus lentement quand il y a du monde.",
-	},
-	"follow.gateSend": {"Versturen", "Send", "Senden", "Envoyer"},
-	"follow.gateWait": {
-		"Nog heel even: tik over een paar seconden opnieuw op Versturen.",
-		"Just a moment: tap Send again in a few seconds.",
-		"Einen Moment noch: Tippe in ein paar Sekunden noch einmal auf Senden.",
-		"Encore un instant : touche Envoyer de nouveau dans quelques secondes.",
-	},
-	"follow.gateBack": {"Terug naar de pagina", "Back to the page", "Zurück zur Seite", "Retour à la page"},
 	"follow.invalid": {
 		"Dat lijkt geen e-mailadres. Kijk het na en probeer het opnieuw.",
 		"That does not look like an email address. Check it and try again.",
@@ -934,12 +886,6 @@ var noticePhrases = map[string][4]string{
 		"Du bekommst diese E-Mail, weil jemand diese Adresse auf einer öffentlichen Bandseite in Akkoord eingegeben hat.",
 		"Tu reçois cet e-mail parce que quelqu’un a saisi cette adresse sur une page publique de groupe dans Akkoord.",
 	},
-	"follow.confirmReasonCard": {
-		"Je krijgt deze mail omdat iemand dit adres invulde op een openbare muzikantenpagina in Akkoord.",
-		"You get this email because someone entered this address on a public musician page in Akkoord.",
-		"Du bekommst diese E-Mail, weil jemand diese Adresse auf einer öffentlichen Musikerseite in Akkoord eingegeben hat.",
-		"Tu reçois cet e-mail parce que quelqu’un a saisi cette adresse sur une page publique de musicien dans Akkoord.",
-	},
 	"follow.askTitle":  {"%s volgen per e-mail?", "Follow %s by email?", "%s per E-Mail folgen?", "Suivre %s par e-mail ?"},
 	"follow.askButton": {"Ja, volgen", "Yes, follow", "Ja, folgen", "Oui, suivre"},
 	"follow.doneTitle": {"Je volgt %s", "You follow %s", "Du folgst %s", "Tu suis %s"},
@@ -956,13 +902,6 @@ var noticePhrases = map[string][4]string{
 		"Der Link ist abgelaufen oder wurde schon benutzt. Gib deine Adresse noch einmal auf der Seite der Band ein.",
 		"Le lien a expiré ou a déjà été utilisé. Saisis à nouveau ton adresse sur la page du groupe.",
 	},
-	"follow.pausedTitle": {"%s neemt nu geen volgers per e-mail aan", "%s takes no email followers now", "%s nimmt gerade keine E-Mail-Follower an", "%s n’accepte plus d’abonnés par e-mail pour l’instant"},
-	"follow.paused": {
-		"Volgen per e-mail staat uit, dus er gaat niets naar je adres. We wissen het binnen een dag.",
-		"Following by email is switched off, so nothing goes to your address. We delete it within a day.",
-		"Folgen per E-Mail ist ausgeschaltet, es geht also nichts an deine Adresse. Wir löschen sie innerhalb eines Tages.",
-		"Le suivi par e-mail est désactivé, rien n’est donc envoyé à ton adresse. Nous l’effaçons d’ici un jour.",
-	},
 	"follow.stopTitle":  {"Geen mail meer van %s?", "No more email from %s?", "Keine E-Mails mehr von %s?", "Ne plus recevoir d’e-mails de %s ?"},
 	"follow.stopButton": {"Ja, afmelden", "Yes, unsubscribe", "Ja, abmelden", "Oui, me désabonner"},
 	"follow.stopSmall": {
@@ -970,12 +909,6 @@ var noticePhrases = map[string][4]string{
 		"Unsubscribing deletes your address. You can follow again later on the band’s page.",
 		"Das Abmelden löscht deine Adresse. Später kannst du auf der Seite der Band wieder folgen.",
 		"Te désabonner efface ton adresse. Tu peux suivre à nouveau plus tard sur la page du groupe.",
-	},
-	"follow.stopSmallCard": {
-		"Afmelden wist je adres. Later weer volgen kan op de pagina van de muzikant.",
-		"Unsubscribing deletes your address. You can follow again later on the musician’s page.",
-		"Das Abmelden löscht deine Adresse. Später kannst du auf der Seite der Musikerin oder des Musikers wieder folgen.",
-		"Te désabonner efface ton adresse. Tu peux suivre à nouveau plus tard sur la page du musicien.",
 	},
 	"follow.offTitle": {"Afgemeld", "Unsubscribed", "Abgemeldet", "Désabonné"},
 	"follow.off": {
@@ -990,12 +923,6 @@ var noticePhrases = map[string][4]string{
 		"This address gets no email from this band. There is nothing left to unsubscribe.",
 		"Diese Adresse bekommt keine E-Mails von dieser Band. Es gibt nichts mehr abzumelden.",
 		"Cette adresse ne reçoit pas d’e-mails de ce groupe. Il n’y a plus rien à désabonner.",
-	},
-	"follow.goneCard": {
-		"Dit adres krijgt geen mail van deze muzikant. Er is niets meer af te melden.",
-		"This address gets no email from this musician. There is nothing left to unsubscribe.",
-		"Diese Adresse bekommt keine E-Mails von dieser Person. Es gibt nichts mehr abzumelden.",
-		"Cette adresse ne reçoit pas d’e-mails de ce musicien. Il n’y a plus rien à désabonner.",
 	},
 	"follow.subjectRelease": {"%s: nieuwe release “%s”", "%s: new release “%s”", "%s: neue Veröffentlichung „%s“", "%s : nouvelle sortie « %s »"},
 	"follow.subjectGig":     {"%s speelt op %s", "%s plays on %s", "%s spielt am %s", "%s joue le %s"},

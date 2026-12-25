@@ -107,7 +107,7 @@ internal/machine/**             machinelink workerjobs backups machinereplace
 internal/server/machinelanes.go machinelink machines workerjobs jobs catworker backups machinereplace
 internal/server/machinereplace.go machinereplace machinelink machines
 internal/store/machinemoves.go  machinereplace
-cmd/akkoord/machine.go          machinereplace machinelink machines backups
+cmd/akkoord/machine.go          machinereplace machinelink machines
 internal/server/backup.go       backups machinereplace
 internal/server/backup_test.go  NONE
 internal/store/backups.go       backups
@@ -122,8 +122,6 @@ cmd/akkoord/backup.go           backups
 internal/recovery/**            backups
 internal/restore/**             backups
 internal/server/firststart.go   backups
-internal/server/machinepull.go  backups
-internal/server/herstelvan_test.go NONE
 internal/server/recovery.go     backups basis admin
 internal/server/recovery_test.go NONE
 internal/store/backuprecovery.go backups
@@ -971,8 +969,6 @@ test/e2e/eml.mjs                mail mailrecover
 web/brand/akkoord-logo-mail.png mail mailrecover
 # Volgen per e-mail (E64): fans follow a band's public page by mail.
 internal/server/mailfollow.go   mail publicrelease signedout buiten profile verhuizenapp
-internal/server/followgate.go   mail publicrelease buiten
-internal/server/followgate.js   mail publicrelease buiten
 internal/store/mailfollow.go    mail publicrelease buiten verhuizenapp
 internal/db/migrations/0213_mail_follows.sql mail publicrelease buiten
 # FrameWorks: only the isolated test transport
@@ -3043,14 +3039,9 @@ internal/server/pubcopy.go       publicrelease signedout buiten profile recordin
 internal/server/takefiles.go     recordings bestanden jobs backups ownrec
 
 # W90: encryption of the originals' store (machine or S3), switch and count
-internal/server/objectseal.go    seal machinelink backups stores
-web/src/app/adminseal.ts         seal machinelink stores
+internal/server/objectseal.go    seal machinelink backups
+web/src/app/adminseal.ts         seal machinelink
 test/e2e/seal.mjs                SELF
-
-# M65: S3 and a recordings machine together, per data class or band
-internal/server/stores.go        stores seal backups
-web/src/app/adminstores.ts       stores
-test/e2e/stores.mjs              SELF
 
 # W91: a ticked brief's text never in a link preview; W92: watch limits, audio budget, the busy page
 internal/server/brieftext.go       brief buiten
@@ -3064,6 +3055,9 @@ web/src/app/remarkmarks.ts      fetchloop
 web/src/app/songs.ts            fetchloop
 web/src/app/setlists.ts         fetchloop
 web/src/app/recpeaks.ts         fetchloop
+web/src/app/recsongs.ts          tabletscroll
+web/src/app/overleg.ts           tabletscroll
+web/src/app/talkview.ts          tabletscroll
 # A2 M20: the founding group link (in at once in the band's first week, Toch weigeren, the refused newcomer's line)
 internal/store/invites.go        oprichting
 internal/store/personal.go       oprichting
@@ -3176,25 +3170,3 @@ web/src/app/songs.ts            reserveprint printfor
 internal/server/reserve.go      reserveprint
 internal/server/briefperson.go  reserveprint
 internal/store/printfor.go      reserveprint printfor
-internal/server/fwgone.go       frameworksadmin
-internal/store/fwgone.go        frameworksadmin
-internal/server/fwgone_test.go  NONE
-internal/db/migrations/0288_video_gone_notices.sql frameworksadmin
-internal/server/keyrotate.go    shutdown backups
-internal/store/keyrotate.go     shutdown backups
-internal/server/keyrotate_test.go NONE
-
-# ---- request ids, Logboek van de server, last unclean stop (M52, A2 OPR-14) ----
-internal/server/serverlog.go     serverlog admincalls datarights
-internal/server/serverlog_test.go NONE
-internal/laststop/**             serverlog
-internal/store/laststop.go       serverlog
-web/src/app/adminserverlog.ts    serverlog
-web/src/app/datarights.ts        serverlog
-web/src/app/beheer.ts            serverlog
-test/e2e/serverlog.mjs           SELF
-# M49/M64 (lane public2): follow by mail on watch, release and musician pages; camera window
-internal/server/cardfollow.go     muzikantpagina mail
-internal/server/cardfollow_test.go NONE
-internal/server/watchfollow_test.go NONE
-internal/db/migrations/0292_card_mail_follows.sql muzikantpagina mail

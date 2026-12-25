@@ -30,12 +30,10 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/db"
-	"github.com/stronk-dev/akkoord/internal/laststop"
 	"github.com/stronk-dev/akkoord/internal/machine"
 	"github.com/stronk-dev/akkoord/internal/recstore"
 	"github.com/stronk-dev/akkoord/internal/recstore/s3fake"
@@ -84,7 +82,7 @@ func main() {
 		reserveMiB := flag.String("recording-reserve-mib", os.Getenv("AKKOORD_RECORDING_RESERVE_MIB"), "keep this many MiB free on the recording volume (default 256)")
 		recMax := flag.Int64("max-recording-mb", server.DefaultRecMaxMB, "largest recording upload in MB")
 		ffmpeg := flag.String("ffmpeg", "", `ffmpeg for recording proxies, peaks and renders (default: "ffmpeg" on PATH; "none" disables)`)
-		machinesListen := flag.String("machines-listen", os.Getenv("AKKOORD_MACHINES_LISTEN"), "optional private machine listener, comma-separated ip:port (loopback, private, link-local or carrier-grade NAT such as Tailscale 100.64.0.0/10; never a public address)")
+		machinesListen := flag.String("machines-listen", os.Getenv("AKKOORD_MACHINES_LISTEN"), "optional private machine listener, comma-separated ip:port (loopback, private or link-local; never the public address)")
 		machinesAdvertise := flag.String("machines-advertise", os.Getenv("AKKOORD_MACHINES_ADVERTISE"), "optional address machines dial when it is not the listener's own (an app in Docker behind a published port): comma-separated ip[:port], private like the listener; fixes Beheer's setting")
 		// Retired: Partijen follow each band's plan and the machines' duties.
 		// An old unit file that still passes it starts anyway.
@@ -109,9 +107,8 @@ func main() {
 		smtpURL := flag.String("smtp", os.Getenv("AKKOORD_SMTP"), "optional e-mail relay set on the server instead of in Beheer: smtps://user@host:465 or smtp+starttls://user@host:587 (TLS required) or smtp://localhost:25 (a relay on this machine), with ?from=address&name=Akkoord")
 		smtpPassword := flag.String("smtp-password-file", os.Getenv("AKKOORD_SMTP_PASSWORD_FILE"), "file with the relay password (kept out of the database and its backups)")
 		smtpCA := flag.String("smtp-ca", os.Getenv("AKKOORD_SMTP_CA"), "optional PEM file with the CA of a private relay")
-		fwAPI, fwTokenFile := frameworksEnv(os.Getenv)
-		fwEndpoint := flag.String("frameworks-api", fwAPI, "pinned HTTPS GraphQL endpoint for the video connector (default $AKKOORD_FRAMEWORKS_API)")
-		fwToken := flag.String("frameworks-token-file", fwTokenFile, "read the API token from this file, bound to -frameworks-api (default $AKKOORD_FRAMEWORKS_TOKEN_FILE)")
+		fwEndpoint := flag.String("frameworks-api", "", "pinned HTTPS GraphQL endpoint for the video connector")
+		fwToken := flag.String("frameworks-token-file", "", "read the API token from this file, bound to -frameworks-api")
 		fakeFW := flag.Bool("fake-frameworks", false, "TEST INSTANCES ONLY: emulate the video connector in memory")
 		fakeS3 := flag.String("fake-s3-dir", "", "TEST INSTANCES ONLY: an in-process S3 bucket on loopback that keeps its objects in DIR (it answers 503 while DIR/.down exists)")
 		fakeSMTP := flag.String("fake-smtp-dir", "", "TEST INSTANCES ONLY: write every mail as an .eml file in DIR instead of sending it; notice mails wait seconds, not minutes, and quiet hours are off")
@@ -139,7 +136,6 @@ func main() {
 		flag.Visit(func(f *flag.Flag) { urlGiven = urlGiven || f.Name == "public-url" })
 		warnOldPublicURL(oldURLName, urlGiven)
 		if !*check {
-			installServerLog()
 			for _, w := range server.StartupWarnings(*publicURL, os.Getenv("AKKOORD_TRUSTED_PROXY")) {
 				slog.Warn(w)
 			}
@@ -167,8 +163,10 @@ func main() {
 			slog.Info("akkoord", "version", version.Version)
 			var remote *recstore.S3
 			if *endpoint != "" {
-				// S3 may run beside a recordings machine, chosen per data
-				// class or band in Beheer (M65).
+				if os.Getenv("AKKOORD_STORAGE_DIR") != "" {
+					slog.Error("choose one private storage destination")
+					os.Exit(1)
+				}
 				remote, err = recstore.NewS3(recstore.Config{Endpoint: *endpoint, Bucket: *bucket, Region: *region, Access: os.Getenv("AKKOORD_S3_ACCESS_KEY"), Secret: os.Getenv("AKKOORD_S3_SECRET_KEY")})
 				if err != nil {
 					slog.Error("invalid S3 configuration")
@@ -241,10 +239,9 @@ func main() {
 			storage := server.Option(nil)
 			if dir := os.Getenv("AKKOORD_STORAGE_DIR"); dir != "" {
 				storage = server.WithStorageWorker(dir)
-			} else if len(machineAddrs) > 0 {
-				// Recordings may live on a machine, also beside S3: the
-				// app's own storage settings and keys sit next to the
-				// database (the bucket's in storage/s3).
+			} else if len(machineAddrs) > 0 && remote == nil {
+				// Recordings may live on a machine: the app's own storage
+				// settings and keys sit next to the database.
 				storage = server.WithStorageWorker(filepath.Join(filepath.Dir(*dataPath), "storage"))
 			}
 			err = serve(*addr, *dataPath, server.WithFakeParts(*fakeParts), server.WithS3(remote), server.WithRecordings(*recDir, *recMax<<20),
@@ -258,14 +255,6 @@ func main() {
 		os.Exit(1)
 	}
 }
-
-// installServerLog sends warnings and errors also to Beheer's Logboek van
-// de server (a copy in memory, serverlog.go); every line still goes to
-// stderr, as key=value text. Once per process (serve runs again after a
-// restore into place).
-var installServerLog = sync.OnceFunc(func() {
-	slog.SetDefault(slog.New(server.LogHandler(slog.NewTextHandler(os.Stderr, nil))))
-})
 
 func recordingReserve(raw string) (uint64, error) {
 	if raw == "" {
@@ -281,7 +270,6 @@ func recordingReserve(raw string) (uint64, error) {
 func serve(addr, dataPath string, opts ...server.Option) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	installServerLog()
 
 	// SQLite temp files (catalogue index sorts) go to the data disk, never
 	// a RAM-backed /tmp.
@@ -297,15 +285,6 @@ func serve(addr, dataPath string, opts ...server.Option) error {
 		return err
 	}
 	defer conn.Close()
-	// Did the previous run stop cleanly? (internal/laststop; Beheer shows it.)
-	if !strings.HasPrefix(dataPath, "file:") && !strings.Contains(dataPath, ":memory:") {
-		prev, end, err := laststop.Begin(dataPath)
-		if err != nil {
-			slog.Warn("cannot mark this run as running; an unclean stop will not show in Beheer", "err", err)
-		}
-		defer end()
-		opts = append(opts, server.WithLastStop(prev))
-	}
 
 	// The first start page (/herstel) restores a backup into place: stop
 	// serving, close the database, move the copy in, start again.

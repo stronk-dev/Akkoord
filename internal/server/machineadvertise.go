@@ -17,7 +17,6 @@ package server
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"net/http"
 	"net/netip"
@@ -153,13 +152,7 @@ func (s *server) adminMachineAdvertise(w http.ResponseWriter, r *http.Request) {
 	}
 	addrs, err := machine.ParseAdvertise(in.Addrs, l.addrs[0].Port())
 	if err != nil {
-		// code public: Beheer says why in plain words (anyone on the
-		// internet could reach it); invalid: not an address at all.
-		code := "invalid"
-		if errors.Is(err, machine.ErrPublic) {
-			code = "public"
-		}
-		writeProblem(w, http.StatusBadRequest, code, err.Error())
+		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	if err := s.st.SetMachinesAdvertise(r.Context(), s.actor(r), addrs); err != nil {

@@ -71,19 +71,14 @@ func (s *Store) mediaPlacementSQL() string {
 
 // VideoReport returns sizes and band names only. A copy counts as remote
 // only after read-back on the configured target.
-// also: the other open store (M65); copies in either count as remote.
-func (s *Store) VideoReport(ctx context.Context, target string, also ...string) (out VideoReport, err error) {
-	other := target
-	if len(also) > 0 && also[0] != "" {
-		other = also[0]
-	}
+func (s *Store) VideoReport(ctx context.Context, target string) (out VideoReport, err error) {
 	err = s.snapshot(ctx, func(tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx, `SELECT p.rev,d.policy,d.small,d.temporary,d.delivery FROM placement p,video_policies d WHERE p.subject='class:video' AND d.workspace_id=0`).Scan(&out.Rev, &out.Default.Policy, &out.Default.Small, &out.Default.Temporary, &out.Default.Delivery); err != nil {
 			return err
 		}
 		rows, err := tx.QueryContext(ctx, `SELECT w.id,w.name,v.workspace_id IS NOT NULL,coalesce(v.policy,d.policy),coalesce(v.small,d.small),coalesce(v.temporary,d.temporary),coalesce(v.delivery,d.delivery),`+s.placementSQL()+`,
  coalesce(sum(CASE WHEN coalesce(c.local_ok,1) THEN coalesce(c.size,m.size) END),0),
- coalesce(sum(CASE WHEN c.s3_ok AND c.target IN (?,?) THEN c.size END),0),
+ coalesce(sum(CASE WHEN c.s3_ok AND c.target=? THEN c.size END),0),
  coalesce(sum(CASE WHEN c.s3_ok AND c.target='frameworks' THEN c.size END),0),
  count(*) FILTER(WHERE m.warn!='')
  FROM workspaces w JOIN video_policies d ON d.workspace_id=0
@@ -91,7 +86,7 @@ func (s *Store) VideoReport(ctx context.Context, target string, also ...string) 
  LEFT JOIN recording_policies p ON p.workspace_id=w.id
  LEFT JOIN media m ON m.workspace_id=w.id AND m.kind='video' AND m.state='ready'
  LEFT JOIN media_copies c ON c.media_id=m.id
- GROUP BY w.id ORDER BY w.name,w.id`, target, other)
+ GROUP BY w.id ORDER BY w.name,w.id`, target)
 		if err != nil {
 			return err
 		}
@@ -117,9 +112,9 @@ func (s *Store) VideoReport(ctx context.Context, target string, also ...string) 
 		// no band override and no reason to disclose a person's identity.
 		var local, remote, fw, kept int64
 		if err := tx.QueryRowContext(ctx, `SELECT coalesce(sum(CASE WHEN coalesce(c.local_ok,1) THEN coalesce(c.size,m.size) END),0),
- coalesce(sum(CASE WHEN c.s3_ok AND c.target IN (?,?) THEN c.size END),0),
+ coalesce(sum(CASE WHEN c.s3_ok AND c.target=? THEN c.size END),0),
  coalesce(sum(CASE WHEN c.s3_ok AND c.target='frameworks' THEN c.size END),0),count(*) FILTER(WHERE m.warn!='')
- FROM media m LEFT JOIN media_copies c ON c.media_id=m.id WHERE m.card_video AND m.state='ready'`, target, other).Scan(&local, &remote, &fw, &kept); err != nil {
+ FROM media m LEFT JOIN media_copies c ON c.media_id=m.id WHERE m.card_video AND m.state='ready'`, target).Scan(&local, &remote, &fw, &kept); err != nil {
 			return err
 		}
 		out.Local += local
@@ -131,10 +126,10 @@ func (s *Store) VideoReport(ctx context.Context, target string, also ...string) 
 	return
 }
 
-func (s *Store) PreviewVideo(ctx context.Context, target string, band, rev int64, next VideoPolicy, also ...string) (out PlacementPlan, err error) {
+func (s *Store) PreviewVideo(ctx context.Context, target string, band, rev int64, next VideoPolicy) (out PlacementPlan, err error) {
 	err = s.snapshot(ctx, func(tx *sql.Tx) error {
 		var e error
-		out, e = videoPlan(ctx, tx, target, band, rev, next, also...)
+		out, e = videoPlan(ctx, tx, target, band, rev, next)
 		return e
 	})
 	return
@@ -142,8 +137,8 @@ func (s *Store) PreviewVideo(ctx context.Context, target string, band, rev int64
 
 // Account for recording overrides band by band when returning to follow.
 // The review binds each source generation and receipt, including equal-size replacements.
-func videoPlan(ctx context.Context, tx *sql.Tx, target string, band, rev int64, next VideoPolicy, also ...string) (p PlacementPlan, err error) {
-	p.target, p.also = target, firstOf(also)
+func videoPlan(ctx context.Context, tx *sql.Tx, target string, band, rev int64, next VideoPolicy) (p PlacementPlan, err error) {
+	p.target = target
 	var current, recordingRev int64
 	var def, rec string
 	var exists bool
@@ -185,7 +180,7 @@ func videoPlan(ctx context.Context, tx *sql.Tx, target string, band, rev int64, 
 			return
 		}
 		fmt.Fprintf(h, "%d %d %s %d %t %t %q %q %q %q\n", id, ws, rule, n, local, remote, dest, key, digest, source)
-		if dest != "" && !p.knows(dest) && dest != "frameworks" || remote && (digest == "" || dest == "") || !local && !remote {
+		if dest != "" && dest != target && dest != "frameworks" || remote && (digest == "" || dest == "") || !local && !remote {
 			p.Unsafe = true
 		}
 		switch next.Policy {
@@ -222,7 +217,7 @@ func videoPlan(ctx context.Context, tx *sql.Tx, target string, band, rev int64, 
 
 func (s *Store) SetVideoPolicy(ctx context.Context, a Actor, band, rev int64, next VideoPolicy, plan PlacementPlan) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
-		check, err := videoPlan(ctx, tx, plan.target, band, rev, next, plan.also)
+		check, err := videoPlan(ctx, tx, plan.target, band, rev, next)
 		if err != nil {
 			return err
 		}

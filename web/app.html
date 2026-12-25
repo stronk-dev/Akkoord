@@ -62,8 +62,17 @@ button:disabled{opacity:.5;cursor:default}
    control that draws its own hover or shadow keeps it. Plain :hover, as every hover in the app: on
    touch it lasts only until the next tap. The affordance script checks every page. */
 :where(.tap,[role=button],[role=link],[role=tab],[role=option],[data-act],label:has(>input[type=checkbox],>input[type=radio])):where(:not(:disabled,[aria-disabled=true],[data-tipoff])){cursor:pointer}
-:where(a[href],button:not(:disabled),summary,.tap,[role=button],[role=link],[role=tab],[role=option],[data-act],label:has(>input[type=checkbox],>input[type=radio])):where(:hover){box-shadow:inset 0 0 0 100vmax color-mix(in srgb,currentColor 8%,transparent)}
+@media not all and (hover:none) and (pointer:coarse){:where(a[href],button:not(:disabled),summary,.tap,[role=button],[role=link],[role=tab],[role=option],[data-act],label:has(>input[type=checkbox],>input[type=radio])):where(:hover){box-shadow:inset 0 0 0 100vmax color-mix(in srgb,currentColor 8%,transparent)}}
 :where(a[href],button:not(:disabled),summary,.tap,[role=button],[role=link],[role=tab],[role=option],[data-act],label:has(>input[type=checkbox],>input[type=radio])):where(:active){box-shadow:inset 0 0 0 100vmax color-mix(in srgb,currentColor 14%,transparent)}
+/* A finger on a list (M72): the press tint above is the only feedback, so the browser draws no tap highlight of its own;
+   the hover tint is not for a touch screen without hover (there it stuck to the row a drag started on, which looked
+   chosen); and
+   a resting finger on a row control selects no text, shows no callout and lifts no link, because on a tablet that
+   selection takes the drag that follows. Text in messages, songs and fields stays selectable. */
+html{-webkit-tap-highlight-color:transparent}
+@media (pointer:coarse){:where(button,summary,a.btn,[role=button],[role=tab],[role=option],[role=menuitem],li>a[href],nav a[href],a.rs-ln,a.tch,a.jdrow,#agList a,.tap,[data-act]){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-user-drag:none}}
+/* iPadOS lifts a link or an image for drag and drop when a finger moves after a short rest, instead of scrolling the list it sits in (M72). */
+@media (pointer:coarse){:where(a[href],img){-webkit-user-drag:none}}
 /* A link inside a sentence also underlines (a heavier line when it already is). */
 :where(p,li,td,dd,span,.small)>a[href]:where(:not([class]):hover){text-decoration-line:underline;text-decoration-thickness:.14em}
 /* One marker for "this unfolds or opens a menu": a small chevron after the label that turns when open.

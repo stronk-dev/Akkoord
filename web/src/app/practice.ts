@@ -1449,7 +1449,7 @@ button.prRing{cursor:pointer}button.prRing:hover .prGigT>b{text-decoration:under
 .pradd{display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px}.pradd input{flex:1 1 200px;min-width:0}
 .prq li.fresh{border-color:var(--acc)}.prq li.ticking{opacity:.4}
 .prtick{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;padding:0}
-.prtick .ic{opacity:.25}.prtick:hover .ic,.prtick:focus-visible .ic{opacity:1;color:#2f9e44}
+.prtick .ic{opacity:.25}.prtick:focus-visible .ic{opacity:1;color:#2f9e44}@media not all and (hover:none) and (pointer:coarse){.prtick:hover .ic{opacity:1;color:#2f9e44}}
 .prbtns{display:inline-flex;gap:2px;flex:none}.prbtns button{background:transparent;border-color:transparent}.prbtns button:hover:not(:disabled){border-color:var(--line);background:var(--bg)}
 .prExtra{display:flex;gap:6px;flex:1 0 100%;justify-content:flex-end;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:6px}
 .prExtra [data-del]{margin-left:auto}

@@ -948,7 +948,7 @@ body:has(#stage:not([hidden]))>#recNow.np-along{z-index:65}
 #recMini .rmbar::before{content:"";position:absolute;left:0;right:0;bottom:5px;height:3px;border-radius:2px;background:var(--line)}
 #recMini .rmfill{position:absolute;left:0;bottom:5px;height:3px;border-radius:2px;width:calc(var(--f,0)*100%);background:var(--acc)}
 #recMini .rmknob{position:absolute;bottom:2px;left:calc(var(--f,0)*100%);width:9px;height:9px;margin-left:-4.5px;border-radius:50%;background:var(--acc);opacity:0;transition:opacity .1s}
-#recMini .rmbar:hover .rmknob,#recMini .rmbar:focus-visible .rmknob{opacity:1}
+#recMini .rmbar:focus-visible .rmknob{opacity:1}@media not all and (hover:none) and (pointer:coarse){#recMini .rmbar:hover .rmknob{opacity:1}}
 #recMini .rmup{border:0;background:none;color:var(--mut)}
 #npBub{position:fixed;z-index:70;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;padding:4px 9px;border-radius:8px;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.25)}
 @media (max-width:700px){

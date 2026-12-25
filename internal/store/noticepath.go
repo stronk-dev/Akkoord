@@ -82,8 +82,6 @@ func OpsPath(what, label string, count int) string {
 		return "/beheer?tab=toelaten&view=uitnodigingen&focus=admHeld"
 	case "jobs":
 		return "/beheer?tab=bewaken&view=taken&jobs=failed&focus=admRuns"
-	case "moves":
-		return "/beheer?tab=bands&focus=admMoves"
 	case "backup_none", "backup_stale":
 		return "/beheer?tab=bewaken&focus=admBackup"
 	case "backup_sheet":
@@ -98,7 +96,7 @@ func OpsPath(what, label string, count int) string {
 		return "/beheer?tab=machines&focus=admMachSummary"
 	case "version":
 		return "/beheer?tab=bewaken&focus=admVersionCheck"
-	case "backup_check", "backup_away", "backup_one_disk":
+	case "backup_check", "backup_away":
 		return "/beheer?tab=bewaken&focus=admBackup"
 	case "mail":
 		return "/beheer?tab=inrichten&focus=admMailBox"
@@ -117,8 +115,6 @@ func OpsPath(what, label string, count int) string {
 		return "/beheer?tab=machines&focus=admMachSummary"
 	case "provider_key":
 		return "/beheer?tab=inrichten&view=spotify&focus=admSpotify"
-	case "update_ask":
-		return "/beheer?tab=bewaken&focus=admUpdates"
 	}
 	return "/beheer"
 }
@@ -262,8 +258,6 @@ func NoticePath(n Notice) string {
 		return "/band/leden#bezetting"
 	case "lid":
 		return "/band"
-	case "videoweg": // video the admin gave up when Frameworks was gone (fwgone.go)
-		return "/opnames"
 	case "invaller":
 		return "/band/leden"
 	case "stil": // that member's card in Leden (drift.go)
@@ -343,8 +337,6 @@ func NoticePath(n Notice) string {
 			return n.Page
 		}
 		return "/hulp"
-	case "scene-videoweg": // a musician's own video the admin gave up when Frameworks was gone (fwgone.go)
-		return "/ik/opnames"
 	case "scene-vraag":
 		return "/ik/muzikantkaart#mkVragen"
 	case "scene-bemiddeling":

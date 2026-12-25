@@ -78,19 +78,9 @@ type server struct {
 	s3seal *s3Seal
 	// sealCount: the last count of sealed and plain objects (objectseal.go).
 	sealCount sealCounter
-	// sealCountS3: the same for the S3 bucket.
-	sealCountS3 sealCounter
-	target      string
-	// s3raw: the S3 bucket as configured; s3store and s3target: the
-	// bucket when it is the second store beside the recordings machine
-	// (stores.go). With one store, remote and target are that store.
-	s3raw    *recstore.S3
-	s3store  recstore.Storage
-	s3target string
-	// freeStub stands in for the machine's free bytes in tests.
-	freeStub func() (int64, bool)
-	recMax   int64
-	recLocks recLocks
+	target    string
+	recMax    int64
+	recLocks  recLocks
 	// a musician's own recordings on the card (cardrec.go)
 	cardLocks recLocks
 	cardWork  chan int64
@@ -140,7 +130,6 @@ type server struct {
 	photoGuard  noticeGuard  // Sta jij hierop? and the consent link (publicphotos.go)
 	// Avond aanvragen (mediation.go): the same guard for the organiser form
 	eveGuard    requestGuard
-	followGuard requestGuard // the follow form's gate (followgate.go)
 	organiserMu sync.RWMutex // handover vs. status checks and subsequent actions
 	// public band pages (publicpage.go): -public-pages=false switches them off
 	publicOff    bool
@@ -231,7 +220,6 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 			o(s)
 		}
 	}
-	s.setupStores()
 	s.initFirstStart()
 	s.initMoves()
 	s.st.BroadcastVisible = s.visibleLiveNotice
@@ -667,7 +655,7 @@ func (s *server) unknownPage(mux *http.ServeMux) http.Handler {
 				return
 			}
 		}
-		traced(mux, w, r)
+		mux.ServeHTTP(w, r)
 	})
 }
 
@@ -941,9 +929,6 @@ func serverErr(w http.ResponseWriter, err error) {
 		writeJSON(w, http.StatusForbidden, map[string]any{"error": "this band is read-only", "readonly": true, "reason": store.ReasonMove})
 		return
 	}
-	// The request id ties the member's error (Probleem melden keeps it) to
-	// this line (A2 OPR-14); the route is the mux pattern, never the path.
-	id := w.Header().Get(requestHeader)
-	slog.Error("request failed", "request", id, "route", requestRoute(id), "err", err)
-	writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error", "request": id})
+	slog.Error("request failed", "err", err)
+	writeErr(w, http.StatusInternalServerError, "internal error")
 }

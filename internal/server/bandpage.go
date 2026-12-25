@@ -238,9 +238,6 @@ func (s *server) putBandPage(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	if p.Public.On {
-		s.tellPagePublic(r.Context(), m.Workspace.ID) // a band that moved here: the old server's followers wait for this (movedirect.go)
-	}
 	writeJSON(w, http.StatusOK, p)
 }
 

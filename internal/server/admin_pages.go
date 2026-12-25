@@ -114,8 +114,6 @@ func (s *server) attention(ctx context.Context, failed int) map[string]any {
 			out["backup_check"] = c.Label
 		case "backup_away":
 			out["backup_away"] = true
-		case "backup_one_disk":
-			out["backup_one_disk"] = true
 		}
 	}
 	modules := []attentionModule{}

@@ -16,21 +16,18 @@ import (
 type videoReport struct {
 	LocalHome, WorkerHome bool `json:"-"`
 	store.VideoReport
-	FWReady bool   `json:"fw_ready"`
-	FWDays  int    `json:"fw_days"`
-	Target  string `json:"target"`
-	// Targets: every store a video may go to; both "worker" and "s3" when
-	// the recordings machine and the S3 backend are open (stores.go).
-	Targets    []string `json:"targets,omitempty"`
-	Machine    string   `json:"machine,omitempty"`
-	Encoder    bool     `json:"encoder"`
-	Recordings string   `json:"recordings"`
+	FWReady    bool   `json:"fw_ready"`
+	FWDays     int    `json:"fw_days"`
+	Target     string `json:"target"`
+	Machine    string `json:"machine,omitempty"`
+	Encoder    bool   `json:"encoder"`
+	Recordings string `json:"recordings"`
 }
 
 // Recordings and videos share one backend. Do not silently substitute the
 // machine for S3, or offer it before it has the recordings duty.
 func (s *server) videoReport(ctx context.Context, bands bool) (videoReport, error) {
-	r, err := s.st.VideoReport(ctx, s.target, s.s3target)
+	r, err := s.st.VideoReport(ctx, s.target)
 	out := videoReport{VideoReport: r, Encoder: s.derives("mstream"), Recordings: s.st.ServerPolicy(ctx)}
 	if c, e := s.st.Frameworks(ctx); e == nil {
 		out.FWReady, out.FWDays = c.Ready() && s.mediaLocal() != nil, c.VideoDays
@@ -41,12 +38,6 @@ func (s *server) videoReport(ctx context.Context, bands bool) (videoReport, erro
 		} else if id := s.classHolder("recordings"); id != "" {
 			out.Target = "worker"
 			out.Machine = s.machineNames(ctx)[id]
-		}
-		if s.bothStores() {
-			out.Targets = []string{"s3"}
-			if out.Target == "worker" {
-				out.Targets = []string{"worker", "s3"}
-			}
 		}
 	}
 	mark := func(policy, rec string) {
@@ -99,7 +90,7 @@ func (s *server) adminVideoPlacement(w http.ResponseWriter, r *http.Request) {
 		v.planMu.Lock()
 		defer v.planMu.Unlock()
 	}
-	p, err := s.st.PreviewVideo(ctx, s.target, in.Band, in.Rev, in.VideoPolicy, s.s3target)
+	p, err := s.st.PreviewVideo(ctx, s.target, in.Band, in.Rev, in.VideoPolicy)
 	if err != nil {
 		adminErr(w, err)
 		return
@@ -121,14 +112,11 @@ func (s *server) adminVideoPlacement(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	toS3 := strings.HasPrefix(p.To, "s3")
-	if toS3 && (s.s3Target() == "" || s.mediaLocal() == nil) {
+	if strings.HasPrefix(p.To, "s3") && (s.remote == nil || v != nil || s.mediaLocal() == nil) {
 		block("storage")
 		return
 	}
-	// Beside S3 (stores.go), a video bound for S3 does not wait for the
-	// machine here; a copy it leaves there moves on its next check.
-	if strings.HasPrefix(p.To, "worker") || v != nil && !(toS3 && s.bothStores()) && (!fwDest && p.ToRemote > 0 || p.RetireRemote > 0 && !p.FromFrameworks) {
+	if strings.HasPrefix(p.To, "worker") || v != nil && (!fwDest && p.ToRemote > 0 || p.RetireRemote > 0 && !p.FromFrameworks) {
 		report := s.vaultReport()
 		if report == nil || report.Machine == "" || s.mediaLocal() == nil {
 			block("storage")
@@ -208,7 +196,7 @@ func (s *server) adminVideoPlacement(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if v != nil {
-		if s.st.RecordingsRemoteOn(ctx, s.bothStores()) {
+		if s.st.RecordingsRemote(ctx) {
 			s.st.SetReturning(ctx, "")
 		} else if p.RetireRemote > 0 {
 			// Keep the lane open until the restore and its verification
