@@ -3005,3 +3005,11 @@ web/src/app/nextown.ts                   podiumverzoek
 web/src/app/stagepack.ts                 podiumverzoek
 web/src/app/songs.ts                     podiumverzoek
 web/src/app/ownsounds.ts                 podiumverzoek
+
+# W84: Achter de hand on paper and on the personal brief
+test/e2e/reserveprint.mjs       SELF
+web/src/app/setlists.ts         reserveprint
+web/src/app/songs.ts            reserveprint printfor
+internal/server/reserve.go      reserveprint
+internal/server/briefperson.go  reserveprint
+internal/store/printfor.go      reserveprint printfor
