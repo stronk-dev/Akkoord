@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/stronk-dev/akkoord/internal/store"
@@ -68,5 +69,47 @@ func (s *server) remind(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.pingNotices(r, ids)
-	writeJSON(w, http.StatusOK, map[string]bool{"already": already})
+	reached, app := s.reminderReach(r.Context(), ids, q.Conv != 0)
+	writeJSON(w, http.StatusOK, map[string]any{"already": already, "reached": reached, "app": app})
+}
+
+// reminderReach splits the members a Herinner told into those it reaches
+// outside the app (a device with that kind of notice on, or a confirmed
+// address that mails it) and those who see it only in the app's bell (M38,
+// A2 BC-5: Herinner says honestly whom it cannot reach). Names only.
+func (s *server) reminderReach(ctx context.Context, ids []int64, vote bool) (reached, app []string) {
+	reached, app = []string{}, []string{}
+	kind := "datum"
+	if vote {
+		kind = "reminders"
+	}
+	pushOn := !s.st.PushOff(ctx)
+	mailSt, mailOn := s.mail.ready(ctx)
+	mailOn = mailOn && mailSt.Notices
+	for _, id := range ids {
+		var acct int64
+		var name string
+		if s.st.DB.QueryRowContext(ctx, `SELECT coalesce(account_id, 0), display_name FROM members WHERE id = ?`, id).Scan(&acct, &name) != nil {
+			continue
+		}
+		ok := false
+		if pushOn && acct != 0 {
+			if subs, err := s.st.PushSubs(ctx, acct, ""); err == nil {
+				for _, sub := range subs {
+					ok = ok || has(sub.Kinds, kind)
+				}
+			}
+		}
+		if !ok && mailOn && acct != 0 {
+			if a, found := s.st.MailAddress(ctx, acct); found && a.Verified != 0 {
+				ok = has(a.Kinds, kind)
+			}
+		}
+		if ok {
+			reached = append(reached, name)
+		} else {
+			app = append(app, name)
+		}
+	}
+	return reached, app
 }

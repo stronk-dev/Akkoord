@@ -59,7 +59,6 @@ type server struct {
 	versionCheck versionChecker
 
 	catRoute   catalogueRoute
-	leads      stageLeads
 	presenting bandSessions
 	st         *store.Store
 	app        []byte
@@ -331,6 +330,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.HandleFunc("GET /optreden/{token}/referentie/{song}", limits.limit(s.publicBriefRef))
 	mux.HandleFunc("POST /optreden/{token}/antwoord", limits.limit(s.publicBriefAnswer))
 	mux.HandleFunc("POST /optreden/{token}/tekst", limits.limit(s.publicBriefText))
+	s.setLinkRoutes(mux, limits) // M21: a set's group link (setlink.go)
 	mux.HandleFunc("GET /lesbrief/{token}", limits.limit(s.publicLesson))
 	mux.HandleFunc("GET /lesbrief/{token}/opname/{n}", limits.limit(s.publicLessonTake))
 	s.lessonInboxRoutes(mux) // a pupil's take to the teacher (lessoninbox.go)
@@ -346,7 +346,6 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("DELETE /api/devices/{ref}", s.auth(s.revokeDevice))
 	mux.Handle("POST /api/account/preview", s.auth(s.previewRecovery))
 	mux.Handle("POST /api/account/activate", s.auth(s.activateRecovery))
-	mux.Handle("POST /api/account/merge-proof", s.auth(s.mergeProof))
 	mux.Handle("GET /api/requests", s.auth(s.requests))
 	mux.Handle("POST /api/requests/{id}", s.auth(s.decide))
 	mux.Handle("GET /api/personal-joins", s.auth(s.personalJoins))
@@ -370,9 +369,6 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("POST /api/live", s.auth(s.livePost))
 	mux.Handle("GET /api/live/sessions", s.auth(s.bandSession))
 	mux.Handle("POST /api/live/sessions", s.auth(s.bandSession))
-	mux.Handle("GET /api/live/sets", s.auth(s.stageLeads))
-	mux.Handle("GET /api/live/set/{id}", s.auth(s.stagePosition))
-	mux.Handle("POST /api/live/set/{id}", s.auth(s.stagePosition))
 	mux.Handle("PATCH /api/me", s.auth(s.patchMe))
 	mux.Handle("GET /api/me/rekening", s.auth(s.getMyIBAN))
 	mux.Handle("PUT /api/me/rekening", s.auth(s.putMyIBAN))
@@ -380,6 +376,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("PUT /api/me/settings", s.auth(s.putSettings))
 	mux.Handle("GET /api/band", s.auth(s.getBand))
 	mux.Handle("PATCH /api/band", s.auth(s.patchBand))
+	mux.Handle("PUT /api/band/klaar-na", s.auth(s.putKlaarAfter)) // Klaar na repetities (M24)
 	mux.Handle("GET /api/band/logo", s.auth(s.getBandLogo))
 	mux.Handle("PUT /api/band/logo", s.auth(s.putBandLogo))
 	mux.Handle("DELETE /api/band/logo", s.auth(s.deleteBandLogo))
@@ -389,6 +386,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("POST /api/logout", s.auth(s.logout))
 	mux.Handle("GET /api/members", s.auth(s.listMembers))
 	mux.Handle("POST /api/invites", s.auth(s.createInvite))
+	mux.Handle("POST /api/members", s.auth(s.addSeat))                          // Iemand zonder account (A2 M39, seatclaim.go)
 	mux.Handle("POST /api/members/{id}/seat-claim", s.auth(s.createSeatClaim)) // seatclaim.go
 	mux.Handle("GET /api/approvals", s.auth(s.listApprovals))
 	mux.Handle("POST /api/approvals/{id}", s.auth(s.decideApproval))
@@ -414,6 +412,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("GET /api/setlists/{id}", s.auth(s.getSetlist))
 	mux.Handle("PUT /api/setlists/{id}", s.auth(s.putSetlist))
 	mux.Handle("DELETE /api/setlists/{id}", s.auth(s.deleteSetlist))
+	mux.Handle("POST /api/setlists/{id}/copy", s.auth(s.copySetlist))
 	mux.Handle("POST /api/setlists/{id}/seen", s.auth(s.seenSetlist))
 	mux.Handle("GET /api/setlists/{id}/skips", s.auth(s.setSkips))
 	mux.Handle("POST /api/setlists/{id}/skips", s.auth(s.postSetSkips))
@@ -429,26 +428,27 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("GET /api/planner", s.auth(s.getPlanner))
 	mux.Handle("PUT /api/planner/availability", s.auth(s.putAvailability))
 	mux.Handle("POST /api/planner/confirm", s.auth(s.confirmAvailability))
-	mux.Handle("GET /api/planner/unseen", s.auth(s.plannerUnseen))
 	mux.Handle("GET /api/planner/open", s.auth(s.plannerOpen))
 	mux.Handle("POST /api/planner/seen", s.auth(s.plannerSeen))
 	mux.Handle("PUT /api/planner/roles", s.auth(s.putRoles(false)))
 	mux.Handle("PUT /api/planner/required", s.auth(s.putRoles(true)))
 	// /api/sessions is the alias of /api/nights for one release (S96 B3).
 	mux.Handle("GET /api/sessions", s.auth(s.nightIndex))
-	mux.Handle("POST /api/sessions/link", s.auth(s.linkNight))
 	s.padRoutes(mux)
 	mux.Handle("GET /api/sessions/resolve", s.auth(s.resolveNight))
 	s.nightRoutes(mux)
 	mux.Handle("GET /api/planner/events/{id}", s.auth(s.getPlannerEvent))
+	mux.Handle("GET /api/planner/events/{id}/songs", s.auth(s.eventSongs)) // the songs of the date (M23)
 	mux.Handle("GET /api/planner/events/{id}/ics", s.auth(s.eventICS)) // one date as a calendar entry (W32)
 	mux.Handle("POST /api/planner/events", s.auth(s.createEvent))
 	mux.Handle("PUT /api/planner/events/{id}", s.auth(s.putEvent))
 	mux.Handle("DELETE /api/planner/events/{id}", s.auth(s.deleteEvent))
+	mux.Handle("GET /api/planner/events/{id}/series", s.auth(s.eventSeries))
 	mux.Handle("PUT /api/planner/events/{id}/state", s.auth(s.putEventState))
 	mux.Handle("PUT /api/planner/events/{id}/lineup", s.auth(s.putEventLineup))
 	mux.Handle("PUT /api/planner/lineup", s.auth(s.putBandLineup))
 	mux.Handle("POST /api/planner/events/{id}/lineup/take", s.auth(s.takeOverPart))
+	mux.Handle("POST /api/planner/events/{id}/lineup/ask", s.auth(s.askOnPart))
 	mux.Handle("GET /api/planner/events/{id}/briefs", s.auth(s.briefLinks))
 	mux.Handle("POST /api/planner/events/{id}/briefs", s.auth(s.createBriefLink))
 	mux.Handle("DELETE /api/planner/events/{id}/briefs/{ref}", s.auth(s.revokeBriefLink))
@@ -466,11 +466,13 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("POST /api/songs/{id}/files", s.auth(s.addSongFile))
 	mux.Handle("GET /api/songs/{id}/files/{fid}", s.auth(s.getSongFile))
 	mux.Handle("DELETE /api/songs/{id}/files/{fid}", s.auth(s.deleteSongFile))
+	mux.Handle("PUT /api/songs/{id}/files/{fid}", s.auth(s.replaceSongFile))
+	mux.Handle("GET /api/readings", s.auth(s.listReadings))
+	mux.Handle("PUT /api/songs/{id}/reading", s.auth(s.putReading))
 	mux.Handle("POST /api/planner/feed", s.auth(s.createFeed))
 	mux.Handle("DELETE /api/planner/feed", s.auth(s.deleteFeed))
 	s.potRoutes(mux)   // pot.go: the band pot, shared costs, shared rooms
 	s.needsRoutes(mux) // needs.go: what the band needs from a rehearsal room
-	mux.Handle("POST /api/members/{id}/merge", s.auth(s.mergeMember))
 	mux.Handle("GET /api/played/rehearsal/{id}/review", s.auth(s.reviewRehearsal))
 	mux.Handle("POST /api/played/rehearsal/{id}/review", s.auth(s.reviewRehearsal))
 	mux.Handle("GET /api/played", s.auth(s.listPlayed))
@@ -513,6 +515,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("GET /api/myviews", s.auth(s.listMyViews))
 	mux.Handle("GET /api/mysounds", s.auth(s.listMySounds))
 	mux.Handle("PUT /api/songs/{id}/mysound", s.auth(s.putMySound))
+	mux.Handle("POST /api/songs/cuename", s.auth(s.renameCueName))
 	mux.Handle("GET /api/songs/{id}/revisions/{rid}", s.auth(s.getRevision))
 	mux.Handle("POST /api/songs/{id}/revisions/{rid}/restore", s.auth(s.restoreRevision))
 	mux.Handle("GET /api/practice", s.auth(s.getPractice))
@@ -826,6 +829,10 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 				writeJSON(w, http.StatusForbidden, map[string]any{"error": "for musicians: put your Muzikantkaart on", "tier": tier, "musician": false})
 				return
 			}
+		}
+		// A draft band (draftgate.go, M36) reaches nobody outside until the admin approves.
+		if !home && s.draftRefused(w, r, m.Workspace.ID) {
+			return
 		}
 		// A read-only band (paused by the admin, or its plan expired;
 		// admin.go) refuses every change; reads, playback, export and the

@@ -28,6 +28,7 @@ import { playedHint } from './samen.ts';
 import { pairFields, pairOf, pairPath, type PairRes } from './gesprek.ts';
 import { onLive } from './live.ts';
 import { knowsHint } from './repertoire.ts';
+import { openPersonBrief, personalBriefs } from './brief.ts';
 import { listOf } from './quorum.ts';
 import { runLabel } from './freedays.ts';
 
@@ -44,7 +45,7 @@ export interface Question {
 interface Answer { id: number; name: string; instrument: string; played_with?: boolean; knows?: { known: number; of: number }; picked?: boolean; picked_by?: string; conv?: number; space?: number }
 interface Req { fee?: number; board_post?: number; id: number; event: number; kind: string; instrument: string; region: string; region_name?: string; day: string; part: string; last_minute: boolean; note?: string; asked_by: string; state: 'open' | 'found'; answers: Answer[] }
 interface Limits { dates: string[]; dates_max: number; last_minute: boolean }
-interface BandRes { event_kind: string; requests: Req[]; limits: Limits; can: Can; last_minute: boolean; instruments: string[]; regions: Region[]; region: string; ask_max: number; lid: boolean }
+interface BandRes { event_kind: string; event_state?: string; requests: Req[]; limits: Limits; can: Can; last_minute: boolean; instruments: string[]; regions: Region[]; region: string; ask_max: number; lid: boolean }
 export interface JamCall { instrument: string; at: number }
 
 export { listOf };
@@ -127,6 +128,7 @@ input.ivtg:disabled{opacity:.45;cursor:not-allowed}
 .ivp .who .small{color:var(--mut)}
 .ivhints{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px}.ivhints>span{margin-left:0}
 .ivp .acts{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+.ivp details.ivlater{flex:1 1 100%;margin:0 0 0 44px;border-top:0;padding-top:0}.ivlater summary{padding:13px 0;cursor:pointer;color:var(--mut);font-size:13px;font-weight:600}.ivlater .small{margin:0 0 6px;color:var(--mut)}
 .ivwait{margin:0;font-size:13px;color:var(--mut);display:flex;gap:8px;align-items:center}
 .ivwait .dot{width:8px;height:8px;border-radius:50%;background:var(--sup);flex:none;animation:ivp 1.6s ease-in-out infinite}
 @keyframes ivp{50%{opacity:.25}}@media (prefers-reduced-motion:reduce){.ivwait .dot{animation:none}}
@@ -428,13 +430,19 @@ function answerRow(q: Req, a: Answer, res: BandRes) {
   const who = `<span class="who"><b>${esc(a.name)} · ${esc(storedInstrument(a.instrument))}</b>${playedHint(a.played_with) || a.knows ? `<span class="ivhints">${playedHint(a.played_with)}${knowsHint(a.knows)}</span>` : ''}
     ${a.picked ? `<span class="small">${a.picked_by ? tx('firstsub.pickedBy', { name: esc(a.picked_by) }) : tx('firstsub.picked')}</span>` : ''}</span>`;
   let acts = '';
+  let later = '';
   if (a.picked) {
-    acts = `${a.conv ? `<button class="sm pri" data-iv="conv" data-conv="${a.conv}">${icon('chat')} ${tx('firstsub.chat')}</button>` : a.space ? `<button class="sm" data-iv="space" data-space="${a.space}">${icon('space')} ${tx('firstsub.space')}</button>` : ''}
-      ${res.lid ? `<button class="sm" data-iv="invite" data-name="${esc(a.name)}" data-conv="${a.conv || 0}" data-ev="${q.event || 0}" data-role="${esc(q.instrument)}" data-day="${esc(q.day)}" data-tip="${esc(tx('firstsub.inviteHint'))}">${icon('link')} ${tx('firstsub.invite')}</button>` : ''}`;
+    // One next step after Kiezen (A2 BC-19): the person's own brief for this date; an account only when they come back.
+    const brief = res.lid && !!q.event && personalBriefs({ id: q.event, day: q.day, kind: res.event_kind, state: res.event_state });
+    const invite = (cls: string) => `<button class="sm${cls}" data-iv="invite" data-name="${esc(a.name)}" data-conv="${a.conv || 0}" data-ev="${q.event || 0}" data-role="${esc(q.instrument)}" data-day="${esc(q.day)}" data-tip="${esc(tx('firstsub.inviteHint'))}">${icon('link')} ${tx('firstsub.invite')}</button>`;
+    acts = `${brief ? `<button class="sm pri" data-iv="brief" data-id="${q.event}" data-member="0" data-role="${esc(q.instrument)}" data-name="${esc(a.name)}" data-fee="${q.fee ?? 0}" data-tip="${esc(tx(res.event_kind === 'repetitie' ? 'pbrief.tipReh' : 'pbrief.tip'))}">${icon('link')} <span>${tx('pbrief.button')}</span></button>` : ''}
+      ${a.conv ? `<button class="sm${brief ? '' : ' pri'}" data-iv="conv" data-conv="${a.conv}">${icon('chat')} ${tx('firstsub.chat')}</button>` : a.space ? `<button class="sm" data-iv="space" data-space="${a.space}">${icon('space')} ${tx('firstsub.space')}</button>` : ''}
+      ${res.lid && !brief ? invite('') : ''}`;
+    if (res.lid && brief) later = `<details class="ivlater"><summary>${tx('firstsub.later', { name: esc(a.name) })}</summary><p class="small">${tx('firstsub.inviteHint')}</p>${invite('')}</details>`;
   } else if (q.state === 'open') {
     acts = `<button class="sm pri" data-iv="pick" data-req="${q.id}" data-ask="${a.id}" data-name="${esc(a.name)}">${icon('check')} ${tx('firstsub.pick')}</button>`;
   }
-  return `<li class="ivp">${av(a.name, a.id)}${who}<span class="acts">${acts}</span></li>`;
+  return `<li class="ivp">${av(a.name, a.id)}${who}<span class="acts">${acts}</span>${later}</li>`;
 }
 
 function reqHtml(q: Req, res: BandRes) {
@@ -521,6 +529,7 @@ async function slotClick(e: MouseEvent, el: HTMLElement, id: number) {
       return;
     }
     case 'pick': return pick(el, id, +b.dataset.req!, +b.dataset.ask!, b.dataset.name!);
+    case 'brief': { const q = st.res.requests.find(q => q.event === +b.dataset.id!); if (q) void openPersonBrief(b, { id: q.event, day: q.day, kind: st.res.event_kind, state: st.res.event_state }); return }
   }
 }
 
@@ -563,7 +572,10 @@ async function slotSubmit(e: SubmitEvent, el: HTMLElement, id: number) {
 function pick(el: HTMLElement, id: number, req: number, ask: number, name: string) {
   const res = state.get(id)?.res, member=owner();
   const q = res?.requests.find(x => x.id === req);
-  const gig = res?.event_kind==='optreden' && q?.kind==='invaller' ? q : undefined;
+  // One next step after Kiezen (A2 BC-19): where the date may get a personal brief, that is it, with the name
+  // and the offered fee filled in; the date invitation (an account) waits until they come back.
+  const brief = res && q?.kind === 'invaller' && q.event && personalBriefs({ id: q.event, day: q.day, kind: res.event_kind, state: res.event_state }) ? q : undefined;
+  const gig = !brief && res?.event_kind==='optreden' && q?.kind==='invaller' ? q : undefined;
   const { dialog: d, show: showForm } = formDialog('ask');
   const hid = 'ivd' + uid();
   d.className = 'dlg pairdlg'; d.setAttribute('aria-labelledby', hid);
@@ -596,6 +608,11 @@ function pick(el: HTMLElement, id: number, req: number, ask: number, name: strin
     // The chooser explicitly requested a reviewed date invite. Its bearer
     // link stays in the leader's dialog, never in the first message.
     if (gig) offerTrial(el,name,undefined,{event:gig.event,role:gig.instrument,day:gig.day,after,prepare:true});
+    if (brief && res) {
+      const b = document.createElement('button');
+      Object.assign(b.dataset, { member: '0', role: brief.instrument, name, fee: String(brief.fee ?? 0) });
+      void openPersonBrief(b, { id: brief.event, day: brief.day, kind: res.event_kind, state: res.event_state });
+    }
   };
   showForm();
   f.querySelector<HTMLInputElement>('.pairpick input:checked')?.focus();

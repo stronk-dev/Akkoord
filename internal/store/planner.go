@@ -10,9 +10,18 @@ import (
 	"time"
 )
 
-// StaleAfter: an answer nobody re-confirmed for this long counts as stale
-// (shown faded; a stale "kan" counts as "misschien" for the quorum).
+// StaleAfter: a standing answer (the weekly default a rehearsal took over,
+// Weekly) nobody re-confirmed for this long is asked again: a stale "kan"
+// counts as "misschien" for the quorum, and the regelaar asks it again
+// through the date's group link (Readiness.Reask). An answer someone gave
+// for the date itself never ages (leader, 25 Dec 2026): its age is only shown.
 const StaleAfter = 6 * 7 * 24 * time.Hour
+
+// StandingStale: a's standing answer is older than cutoff (unix s) and asks
+// to be confirmed again. Dated answers and automatic ones never are.
+func StandingStale(a Availability, cutoff int64) bool {
+	return a.Weekly && !a.Auto && a.Answer != "" && a.Confirmed > 0 && a.Confirmed < cutoff
+}
 
 // RecentChanges: changes by others this recent are marked in the grid.
 const RecentChanges = 3 * 24 * time.Hour
@@ -35,6 +44,9 @@ type PlanMember struct {
 	// Tier: lid or invaller (the planner lists only these). An invaller
 	// counts for a date only when asked for it (asked.go).
 	Tier string `json:"tier,omitempty"`
+	// Seat: nobody signs in as this member yet (A2 M39): counted once
+	// someone answers for them, else "nog niet binnen".
+	Seat bool `json:"seat,omitempty"`
 }
 
 type Availability struct {
@@ -98,6 +110,9 @@ type Event struct {
 	Note         string `json:"note"`
 	Setlist      int64  `json:"setlist,omitempty"`
 	SetlistName  string `json:"setlist_name,omitempty"`
+	// SetCopied: this save linked a copy of that set, which another
+	// appointment holds (one set per gig, M18). Only on the save's answer.
+	SetCopied int64 `json:"set_copied,omitempty"`
 	// SetlistTitles: the linked setlist's song titles (aanhang's planner only, tiers.go).
 	SetlistTitles []string `json:"setlist_titles,omitempty"`
 	CreatedBy     string   `json:"created_by"`
@@ -123,9 +138,11 @@ type Event struct {
 	Lineup    []LineupSlot `json:"lineup,omitempty"`
 	LineupOwn bool         `json:"lineup_own,omitempty"`
 	// Asked: the band's invallers asked to play this event; Subs: the
-	// instruments of substitutes found for it (asked.go). Planner only.
-	Asked []int64  `json:"asked,omitempty"`
-	Subs  []string `json:"subs,omitempty"`
+	// instruments of substitutes found for it (asked.go), SubNames who
+	// fills each (same order; "" when unknown). Planner only.
+	Asked    []int64  `json:"asked,omitempty"`
+	Subs     []string `json:"subs,omitempty"`
+	SubNames []string `json:"sub_names,omitempty"`
 
 	// RSVP and Watch: aanhang's planner only (tiers.go plannerFor), so their
 	// Agenda shows the gig whole (W32). RSVP: *Kom je?* is theirs to answer
@@ -206,7 +223,7 @@ type Planner struct {
 	FirstVisit bool     `json:"first_visit,omitempty"`
 	Changes    []Change `json:"changes"`
 	StaleDays  int      `json:"stale_days"`
-	MyStale    int      `json:"my_stale"` // my answers from today on that are stale
+	MyStale    int      `json:"my_stale"` // my standing answers from today on that are stale
 	// MyConfirmed: when I last confirmed my whole schedule (unix s, 0 = never).
 	MyConfirmed int64 `json:"my_confirmed"`
 	Now         int64 `json:"now"` // server time, unix ms
@@ -233,17 +250,22 @@ func column(ctx context.Context, db *sql.DB, q string, args ...any) ([]string, e
 // LastSeen is always the visit before.
 func (s *Store) Planner(ctx context.Context, m Member, from, to string, markSeen bool) (Planner, error) {
 	ws := m.Workspace.ID
+	// A standing weekly rehearsal always has its dates RuleHorizon ahead (M25);
+	// the planner's month and week views extend it further (server planner).
+	if err := s.ExtendRules(ctx, ws, ""); err != nil {
+		return Planner{}, err
+	}
 	p := Planner{Members: []PlanMember{}, Availability: []Availability{}, StaleDays: int(StaleAfter / (24 * time.Hour)), Now: nowMS()}
 	// A coach is never asked and never counts (askedRule, G26 Q4): not a
 	// member of the planner, and their answers are left out below.
-	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.display_name, coalesce(a.updated_at, 0), m.tier FROM members m LEFT JOIN member_avatars a ON a.member_id = m.id
+	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.display_name, coalesce(a.updated_at, 0), m.tier, m.account_id IS NULL FROM members m LEFT JOIN member_avatars a ON a.member_id = m.id
 		WHERE m.workspace_id = ? AND m.removed_at IS NULL AND m.coach = 0 ORDER BY m.id`, ws)
 	if err != nil {
 		return p, err
 	}
 	for rows.Next() {
 		m := PlanMember{Roles: []string{}, AllRoles: []string{}}
-		if err := rows.Scan(&m.ID, &m.Name, &m.Avatar, &m.Tier); err != nil {
+		if err := rows.Scan(&m.ID, &m.Name, &m.Avatar, &m.Tier, &m.Seat); err != nil {
 			rows.Close()
 			return p, err
 		}
@@ -329,7 +351,7 @@ func (s *Store) Planner(ctx context.Context, m Member, from, to string, markSeen
 	for i := range p.Events {
 		id := p.Events[i].ID
 		p.Events[i].Lineup, p.Events[i].LineupOwn = lineups[id], own[id]
-		p.Events[i].Asked, p.Events[i].Subs = asks.asked[id], asks.subs[id]
+		p.Events[i].Asked, p.Events[i].Subs, p.Events[i].SubNames = asks.asked[id], asks.subs[id], asks.subNames[id]
 	}
 	if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM calendar_feeds WHERE workspace_id = ?)`, ws).Scan(&p.Feed); err != nil {
 		return p, err
@@ -344,7 +366,7 @@ func (s *Store) Planner(ctx context.Context, m Member, from, to string, markSeen
 	if p.Changes, err = s.changes(ctx, m, since, 200); err != nil {
 		return p, err
 	}
-	if err := s.DB.QueryRowContext(ctx, `SELECT count(*) FROM availability WHERE member_id = ? AND day >= date('now', 'localtime') AND confirmed_at < ?`,
+	if err := s.DB.QueryRowContext(ctx, `SELECT count(*) FROM availability WHERE member_id = ? AND weekly = 1 AND day >= date('now', 'localtime') AND confirmed_at < ?`,
 		m.ID, time.Now().Add(-StaleAfter).Unix()).Scan(&p.MyStale); err != nil {
 		return p, err
 	}
@@ -401,23 +423,6 @@ func (s *Store) changes(ctx context.Context, m Member, since int64, limit int) (
 	return out, rows.Err()
 }
 
-// Unseen counts changes by others since the member last opened the planner.
-// Before their first visit there is nothing to compare with: a newcomer
-// gets no count of everything changed since joining (U80, U85).
-func (s *Store) Unseen(ctx context.Context, m Member) (int, error) {
-	if first, err := s.firstPlannerVisit(ctx, m.ID); err != nil || first {
-		return 0, err
-	}
-	since, err := s.lastSeen(ctx, m.ID)
-	if err != nil {
-		return 0, err
-	}
-	var n int
-	err = s.DB.QueryRowContext(ctx, `SELECT count(*) FROM planner_changes c JOIN members mb ON mb.id = c.member_id
-		WHERE c.workspace_id = ? AND coalesce(c.by_member, c.member_id) != ? AND c.at > ? AND mb.removed_at IS NULL`, m.Workspace.ID, m.ID, since).Scan(&n)
-	return n, err
-}
-
 // AskDays: how far ahead "needs my answer" looks, from today.
 const AskDays = 30
 
@@ -447,6 +452,8 @@ var askOpen = `e.state != 'geschrapt' AND e.day BETWEEN ? AND ?
 		AND NOT (e.day = ? AND ? >= ` + eventStartSQL + `)
 		AND EXISTS (SELECT 1 FROM members am WHERE am.id = ? AND am.workspace_id = e.workspace_id AND am.removed_at IS NULL AND ` + askedOf("am") + `
 			AND NOT EXISTS (SELECT 1 FROM availability a WHERE a.member_id = am.id AND a.day = e.day AND a.part = e.part)
+			-- A personal afwezig (M27, away.go) that counts here is the answer kan niet.
+			AND NOT (am.away_off = 0 AND EXISTS (SELECT 1 FROM away_ranges ar WHERE ar.account_id = am.account_id AND e.day BETWEEN ar.day_from AND ar.day_to))
 			AND NOT (am.tier = 'lid' AND NOT EXISTS (SELECT 1 FROM members so
 				WHERE so.workspace_id = am.workspace_id AND so.id <> am.id AND so.removed_at IS NULL AND so.tier = 'lid')))`
 
@@ -510,19 +517,6 @@ func (s *Store) OpenAsks(ctx context.Context, m Member, today string) ([]OpenAsk
 		}
 	}
 	return out, rows.Err()
-}
-
-// UnseenGigs: Unseen for aanhang, who see only confirmed gigs change.
-func (s *Store) UnseenGigs(ctx context.Context, m Member) (int, error) {
-	since, err := s.lastSeen(ctx, m.ID)
-	if err != nil {
-		return 0, err
-	}
-	var n int
-	err = s.DB.QueryRowContext(ctx, `SELECT count(*) FROM planner_changes c JOIN members mb ON mb.id = c.member_id
-		WHERE c.workspace_id = ? AND c.member_id != ? AND c.at > ? AND mb.removed_at IS NULL AND c.event_kind = 'optreden'
-		AND EXISTS (SELECT 1 FROM events e WHERE e.workspace_id = c.workspace_id AND e.day = c.day AND e.part = c.part AND e.kind = 'optreden' AND e.state = 'bevestigd')`, m.Workspace.ID, m.ID, since).Scan(&n)
-	return n, err
 }
 
 type execer interface {
@@ -762,15 +756,31 @@ func (s *Store) CreateEvent(ctx context.Context, m Member, e Event) (Event, erro
 	if err := s.checkSetlist(ctx, m.Workspace.ID, e.Setlist); err != nil {
 		return Event{}, err
 	}
-	id, err := insertEvent(ctx, s.DB, m, e)
+	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
+		return Event{}, err
+	}
+	defer tx.Rollback()
+	asked := e.Setlist
+	if e.Setlist, err = ownSet(ctx, tx, m.Workspace.ID, 0, e.Setlist); err != nil {
+		return Event{}, err
+	}
+	id, err := insertEvent(ctx, tx, m, e)
+	if err != nil {
+		return Event{}, err
+	}
+	if err := tx.Commit(); err != nil {
 		return Event{}, err
 	}
 	// A losse opname of that day may now have its afspraak (S96 Q1).
 	if err := s.JoinDayNights(ctx, m.Workspace.ID, e.Day, m.ID); err != nil {
 		return Event{}, err
 	}
-	return s.Event(ctx, m.Workspace.ID, id)
+	out, err := s.Event(ctx, m.Workspace.ID, id)
+	if err == nil && out.Setlist != asked {
+		out.SetCopied = asked
+	}
+	return out, err
 }
 
 // insertEvent also participates in the atomic conversion of a loose session.
@@ -809,6 +819,10 @@ func (s *Store) UpdateEvent(ctx context.Context, m Member, baseRev int64, e Even
 	if err := tx.QueryRowContext(ctx, `SELECT day, part FROM events WHERE workspace_id=? AND id=?`, m.Workspace.ID, e.ID).Scan(&old.Day, &old.Part); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return Event{}, err
 	}
+	asked := e.Setlist
+	if e.Setlist, err = ownSet(ctx, tx, m.Workspace.ID, e.ID, e.Setlist); err != nil {
+		return Event{}, err
+	}
 	// Moving to another day part (or changing what it is) counts as a new
 	// booking for the automatic answers in the members' other bands.
 	res, err := tx.ExecContext(ctx, `UPDATE events SET state_at = CASE WHEN day != ?1 OR part != ?2 OR kind != ?3 THEN ?12 ELSE state_at END,
@@ -820,6 +834,15 @@ func (s *Store) UpdateEvent(ctx context.Context, m Member, baseRev int64, e Even
 		e.Day, e.Part, e.Kind, nullable(e.Start), e.Place, e.Note, nullable(e.Setlist), m.ID, now(), m.Workspace.ID, e.ID, nowMS(), baseRev, detailsArg(e.Details))
 	if err != nil {
 		return Event{}, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		// Stale: nothing of this save stays, not even a copy of the set.
+		tx.Rollback()
+		cur, err := s.Event(ctx, m.Workspace.ID, e.ID)
+		if err != nil {
+			return Event{}, err
+		}
+		return cur, ErrStale
 	}
 	// Moving an afspraak takes its evening along (S96 M2): its takes,
 	// photos, kladblok and notes stay on its page.
@@ -836,8 +859,8 @@ func (s *Store) UpdateEvent(ctx context.Context, m Member, baseRev int64, e Even
 	if err != nil {
 		return Event{}, err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return cur, ErrStale
+	if cur.Setlist != asked {
+		cur.SetCopied = asked
 	}
 	if err := checkGigSupport(ctx, s.DB, m.Workspace.ID, e.ID, s.clock()); err != nil {
 		return cur, err
@@ -978,7 +1001,12 @@ func (s localCells) busyDays(ctx context.Context, ws int64, from, to string) ([]
 	for i := range out {
 		out[i].Badges = badges[out[i].Band]
 	}
-	return out, nil
+	// A personal afwezig (M27, away.go) is one more automatic kan niet.
+	away, err := s.awayDays(ctx, ws, from, to)
+	if err != nil {
+		return nil, err
+	}
+	return append(out, away...), nil
 }
 
 // withAuto merges the automatic answers into band ws's hand answers: for
@@ -1134,36 +1162,6 @@ func (s *Store) Feed(ctx context.Context, token string) (Workspace, error) {
 
 // ---------- merging duplicate members ----------
 
-// MergeMember folds member `from` into member `into` (same band, both active):
-// devices, availability (into's answer wins), roles (union), the avatar (if
-// `into` has none) and authorship move over, then `from` is deleted.
-func (s *Store) MergeMember(ctx context.Context, ws, from, into int64, proof, targetSession string) error {
-	if from == into {
-		return ErrConflict
-	}
-	tx, err := s.DB.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	// Take the write lock and verify both sessions before touching either identity.
-	err = affected(tx.ExecContext(ctx, `UPDATE sessions SET merge_hash=NULL WHERE account_id=(SELECT account_id FROM members WHERE id=?)
- AND merge_hash=? AND merge_into=? AND merge_until>unixepoch()
- AND EXISTS(SELECT 1 FROM sessions WHERE token_hash=? AND account_id=(SELECT account_id FROM members WHERE id=?))
- AND (SELECT count(*) FROM members WHERE id IN (?,?) AND workspace_id=? AND removed_at IS NULL)=2`,
-		from, HashToken(proof), into, HashToken(targetSession), into, from, into, ws))
-	if err != nil {
-		return err
-	}
-	if err := mergeMemberTx(ctx, tx, from, into); err != nil {
-		return err
-	}
-	// Only the band seat merges (band leader, 20 Dec 2026): lids never move
-	// an account. The other account stays its owner's, with its card,
-	// recordings, gesprekken and logins, also when it is left without a band.
-	return tx.Commit()
-}
-
 // mergeMemberTx moves everything of member from (same band) to member into
 // and deletes from. The accounts stay (linkTx folds a whole account only
 // with the person's own proof or the admin's CLI).
@@ -1196,12 +1194,18 @@ func mergeMemberTx(ctx context.Context, tx *sql.Tx, from, into int64) error {
 		// Own keys sounds (W80): the remaining member's own win.
 		`INSERT OR IGNORE INTO own_sounds(member_id, song_id, cue, patch, updated_at)
 			SELECT ?2, song_id, cue, patch, updated_at FROM own_sounds WHERE member_id = ?1`,
+		// PDF reading views (M29): the remaining member's own win.
+		`INSERT OR IGNORE INTO song_readings(member_id, song_id, file_id, updated_at)
+			SELECT ?2, song_id, file_id, updated_at FROM song_readings WHERE member_id = ?1`,
+		`INSERT OR IGNORE INTO own_sound_words(member_id, cue, patch, updated_at)
+			SELECT ?2, cue, patch, updated_at FROM own_sound_words WHERE member_id = ?1`,
 		// Personal collecties belong to the account (moved below when it goes).
 		`UPDATE voicing_sheets SET owner_id = ?2 WHERE owner_id = ?1`,
 		`DELETE FROM work_items WHERE member_id = ?1 AND done_at IS NULL AND EXISTS (SELECT 1 FROM work_items o
 			WHERE o.member_id = ?2 AND o.done_at IS NULL AND o.song_id IS work_items.song_id AND o.sheet_id IS work_items.sheet_id
               AND (o.sheet_id IS NOT NULL OR o.song_id IS NOT NULL) AND o.section = work_items.section
-              AND o.part_key=work_items.part_key AND o.shapes=work_items.shapes AND (o.shapes!='' OR o.change=work_items.change))`,
+              AND o.part_key=work_items.part_key AND o.shapes=work_items.shapes AND (o.shapes!='' OR o.change=work_items.change)
+              AND o.take_id IS work_items.take_id AND coalesce(o.take_start,0)=coalesce(work_items.take_start,0))`,
 		`UPDATE work_items SET member_id = ?2 WHERE member_id = ?1`,
 		`INSERT OR IGNORE INTO member_roles(member_id, role, usual) SELECT ?2, role, usual FROM member_roles WHERE member_id = ?1`,
 		// A fresh version, so no cached URL of into's earlier avatar shows this one.

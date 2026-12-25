@@ -229,7 +229,7 @@ try {
     await B.go(old);
     // The section's own content has loaded and the view has scrolled to it (it may settle for a moment).
     const at = `const s=document.getElementById('${sec}'),v=document.getElementById('vBand');if(!s||s.hidden||!s.querySelector('.bpane')?.childElementCount)return null;const t=s.getBoundingClientRect().top-v.getBoundingClientRect().top;
-      return {path:location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''),hash:location.hash,tab:document.querySelector('#bTabs a.on')?.dataset.tab,top:Math.round(t),st:Math.round(v.scrollTop),max:v.scrollHeight-v.clientHeight,scrolled:t>=-2&&(t<200||v.scrollTop>=v.scrollHeight-v.clientHeight-2)}`; // at the top, or the page ends below it
+      return {path:location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''),hash:location.hash,tab:document.querySelector('#bTabs a.on')?.dataset.tab,top:Math.round(t),st:Math.round(v.scrollTop),max:v.scrollHeight-v.clientHeight,empty:s.hasAttribute('data-empty'),scrolled:s.hasAttribute('data-empty')?v.scrollTop<=2:t>=-2&&(t<200||v.scrollTop>=v.scrollHeight-v.clientHeight-2)}`; // at the top, or the page ends below it; an empty section (Werklijsten with none given, M54) stays out of sight and Leden opens at its top
     const r = await B.until(`const r=await (async()=>{${at}})();return r?.scrolled?r:null`, 8000) || await B.ev(at);
     check(r && r.path === to && r.hash === '#' + sec && r.tab === (to === '/band' ? 'overzicht' : 'leden') && r.scrolled, `band tabs: ${old} opens ${to}#${sec}, scrolled to the section`, r);
   }
@@ -295,7 +295,7 @@ try {
       membersFirst:h.top>=v.top-2&&h.bottom<=Math.min(innerHeight,v.bottom),crewToLid:/jullie/.test(g('bCrewSeats').querySelector('p')?.textContent??'')&&!/^Je ziet/.test(g('bCrewSeats').querySelector('p')?.textContent??''),
       toegang:g('lnToegang')?.textContent.includes('Wie uitnodigt, beslist')&&g('lnToegang').querySelector('a')?.getAttribute('href').endsWith('/band/instellingen#toegang'),fits:${fitsNow}}`;
   const ln = await B.until(lnCheck, 8000);
-  check(ln && ln.wacht === 'none' && ln.chip === 'none' && ln.chips.join() === 'Leden,Links en zoeken,Bezetting,Bandregels,Leerlijst' && ln.order && ln.links && ln.toegang && ln.fits,
+  check(ln && ln.wacht === 'none' && ln.chip === 'none' && ln.chips.join() === 'Leden,Links en zoeken,Bezetting,Bandregels,Werklijsten' && ln.order && ln.links && ln.toegang && ln.fits,
     'leden (390): nothing waits so no Wacht op jullie; the members with Uitnodigen, Links en zoeken, then Wie speelt wat and Vaste crew; chips in that order; a Toegang line', ln);
   check(ln && ln.membersFirst && ln.crewToLid, 'leden (390): the members heading in the first screen, not below the crew; Vaste crew explains itself to the lid', ln);
   // S50 visual review: Leden at 390 and 1440, light and dark, the first screen and the line-up further down.
@@ -382,7 +382,7 @@ try {
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await B.size(w, h); await sleep(250);
     const c = await B.ev(plCount);
-    check(c.length === 7 && c.includes('Meerdere dagen') && c.includes('Delen') && c.some(x => x.startsWith('Filter')) && !(await B.ev(`return !!document.querySelector('#plHead :is([data-a=stats],[data-a=feed],.plrolesd)')`)), `planner ${w}: ${c.length} controls above the grid, Filter beside Delen, no roles block, Statistiek or Agenda`, c.join(' | '));
+    check(c.length === 7 && c.includes('Meerdere dagen') && c.includes('Datum prikken') && c.some(x => x.startsWith('Filter')) && !(await B.ev(`return !!document.querySelector('#plHead :is([data-a=stats],[data-a=feed],.plrolesd)')`)), `planner ${w}: ${c.length} controls above the grid, Filter beside Datum prikken, no roles block, Statistiek or Agenda`, c.join(' | '));
   }
   await B.size(1280, 900);
   const pointer = fine => B.ev(`window.__mm??=window.matchMedia;window.matchMedia=q=>q==='(hover:hover) and (pointer:fine)'?{matches:${fine},media:q,addEventListener(){},removeEventListener(){},addListener(){},removeListener(){}}:window.__mm.call(window,q);document.querySelector('#plHead [data-a=prev]').click();document.querySelector('#plHead [data-a=next]').click()`);

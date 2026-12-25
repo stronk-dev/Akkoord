@@ -16,7 +16,7 @@
 // "Zo zien leerlingen het" first and shares it on a new link. The pupil sees
 // "Oefenen voor <dag>" at the top without a tap, plays the take inside the
 // assignment and jumps to the right chords. When the set changes under an
-// assignment, the page hides it and the panel says Controleer oefenlijst.
+// assignment, the page hides it and the panel says Controleer werklijst.
 // No attendance, no names, no lyrics.
 // usage: node test/e2e/lesbrief.mjs <baseURL> <invite> [screenshot dir]
 import { oneTransport } from './onetransport.mjs';
@@ -108,7 +108,8 @@ try {
   check(/Lesbrief · Bandklas/.test(view) && /Dinsdag 15:00-16:00/.test(view) && /Lokaal 3/.test(view), 'signed out: when and where', view);
   const bars = i => `return [...document.querySelectorAll('.song')[${i}].querySelectorAll('.bars')].map(r=>[...r.querySelectorAll('.bar')].map(b=>b.textContent).join(' ')).join(' / ')`;
   const grip = (i, inst, label) => `const s=document.querySelectorAll('.song')[${i}];const h=[...s.querySelectorAll('.grips h4')].find(h=>h.textContent===${JSON.stringify(inst)});return !!h&&!!h.nextElementSibling.querySelector('svg[aria-label=${JSON.stringify(label)}]')`;
-  check(await O.ev(`const t=[...document.querySelectorAll('.dates li')];return t.length===2&&t.every(li=>li.querySelector('.tile b'))&&t[0].querySelector('.what').textContent==='Les of repetitie'&&t[1].querySelector('.what').textContent==='Optreden'&&!!t[1].matches('.gig')`), 'dates as tiles, in words: les of repetitie, optreden', await O.ev(`return document.querySelector('.dates')?.innerText`));
+  // One set per gig (M18): the gig on day 9 links a copy of Winterset, so the lesbrief (which stays with the original) lists the rehearsal only.
+  check(await O.ev(`const t=[...document.querySelectorAll('.dates li')];return t.length===1&&!!t[0].querySelector('.tile b')&&t[0].querySelector('.what').textContent==='Les of repetitie'&&!t[0].matches('.gig')`), 'dates as tiles, in words: les of repetitie; the gig with its own copy of the set is not on it', await O.ev(`return document.querySelector('.dates')?.innerText`));
   check(/Kadelicht/.test(view) && /Toonsoort G/.test(view) && /Tempo 96 bpm/.test(view) && await O.ev(bars(0)) === 'G D / Em C' && await O.ev(`return document.querySelector('.song .sec h4')?.textContent==='Couplet'`), 'the song with key, tempo and its chord chart as section bars', await O.ev(bars(0)));
   check(await O.ev(grip(0, 'Gitaar', 'G 320003')) && await O.ev(grip(0, 'Ukelele', 'G 0232')), 'grip diagrams per instrument', await O.ev(`return document.querySelector('.grips')?.outerHTML.slice(0,300)`));
   check(/Toonsoort D/.test(view) && await O.ev(bars(1)) === 'D G' && await O.ev(grip(1, 'Gitaar', 'D x57775')), 'a transposed song: chords and grips in the lesson key, computed in the teacher\'s browser', await O.ev(bars(1)));
@@ -190,7 +191,7 @@ try {
   if (SHOTS) await A.shot(SHOTS + '/lesbrief-practice-panel-1440.png');
   await A.click('#lbPanel [data-b=make]');
   const url2 = await A.until(`return document.getElementById('lbUrl')?.value`, 8000);
-  check(/\/lesbrief\//.test(url2 || '') && /oefenlijst voor .*1 opdracht/.test(await A.text('#lbLinks')), 'the link is made; the list names the practice list', await A.text('#lbLinks'));
+  check(/\/lesbrief\//.test(url2 || '') && /werklijst voor .*1 opdracht/.test(await A.text('#lbLinks')), 'the link is made; the list names the practice list', await A.text('#lbLinks'));
   await A.size(390, 844); await sleep(250);
   if (SHOTS) await A.shot(SHOTS + '/lesbrief-practice-panel-390.png');
   check(await A.ev(`const p=document.getElementById('lbPanel');return p.scrollWidth<=p.clientWidth+1&&[...p.querySelectorAll('.lbtask select')].every(s=>s.getBoundingClientRect().height>=44)`), 'the assignment fits a phone, with 44 px choices');
@@ -216,7 +217,7 @@ try {
   check(!(await O.ev(`return !!document.querySelector('#oefenen .task')`)) && /Eén opdracht staat er even niet bij/.test(await O.ev(`return document.body.innerText`)), 'the page hides the assignment instead of pointing at the wrong song');
   await openPanel();
   const warn = await A.until(`return document.querySelector('#lbLinks [data-b=practice].warn')?.textContent`, 4000);
-  check(/Controleer oefenlijst/.test(warn || ''), 'the panel asks Controleer oefenlijst', warn);
+  check(/Controleer werklijst/.test(warn || ''), 'the panel asks Controleer werklijst (M54)', warn);
   await A.click('#lbLinks [data-b=practice].warn');
   check(await A.until(`return document.querySelector('#lbPanel [data-b=save]')&&document.querySelectorAll('#lbPanel .lbtask').length===1`), 'the list opens for this link');
   await pick('#lbPanel .lbtask [data-f=item]', 0);
@@ -225,5 +226,23 @@ try {
   check(await A.until(`return !document.querySelector('#lbPanel [data-b=save]')&&!document.querySelector('#lbLinks [data-b=practice].warn')`, 6000), 'saved: the warning is gone');
   await O.send('Page.navigate', { url: url2 }); await sleep(800);
   check(await O.ev(`return document.querySelector('#oefenen .task b')?.textContent==='1. Kadelicht'&&(document.querySelector('#oefenen .task audio')?.getAttribute('src')||'').endsWith('/opname/1')`), 'the pupil sees the checked assignment again, with the same take');
+
+  // ---------- M31: a scat Lesbrief numbers the singers ----------
+  // R16 a teacher wrote who sings which line with the pupils' names; a
+  // parent forwarding the Lesbrief sees zanger 1, zanger 2, never a name.
+  const duet = (await A.ev(req('POST', '/api/songs', { body: 'Title: Duet\nKey: G\n\n[Couplet]\n> Zang: Mila\nG        D\nvlinderkoorts in de stille straat\n> Zang: Daan + 2e stem\nEm   C\nmaanlicht over het plein\n\n[Refrein]\n> Zang: Mila\nC   G\nnachtvlinder danst\n' }))).j.id;
+  const dset = (await A.ev(req('POST', '/api/setlists', { name: 'Duetset', items: [{ song: duet }] }))).j;
+  const durl = (await A.ev(req('POST', `/api/setlists/${dset.id}/lesbrief`, { times: 'Dinsdag', scat: true }))).j?.url;
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await O.size(w, h);
+    await O.send('Page.navigate', { url: durl }); await sleep(800);
+    const dv = await O.ev(`return {t:document.body.innerText,cues:[...document.querySelectorAll('.cue')].map(c=>c.textContent),fits:document.documentElement.scrollWidth<=innerWidth}`);
+    check(JSON.stringify(dv.cues) === JSON.stringify(['Zang: zanger 1', 'Zang: zanger 2 + 2e stem', 'Zang: zanger 1']) && !/Mila|Daan|vlinderkoorts|maanlicht|nachtvlinder/.test(dv.t) && dv.fits, `${w}: the scat Lesbrief says zanger 1 and zanger 2, no pupil's name, no lyric`, dv);
+    if (SHOTS) for (const theme of ['light', 'dark']) {
+      await O.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] }); await sleep(200);
+      await O.ev(`document.querySelector('.cue')?.scrollIntoView({block:'center'})`); await O.shot(`${SHOTS}/m31-lesbrief-${w}-${theme}.png`);
+    }
+    await O.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+  }
   finish();
 } catch (e) { finish(e) }

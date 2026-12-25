@@ -13,18 +13,23 @@ import (
 type BeginFacts struct {
 	Joined      time.Time // the membership's start
 	BandCreated time.Time
-	Tier        string
-	Founder     bool // the account that made the band, else its first member
-	HasRoles    bool
-	Others      int  // other people in the band (any tier but oud-lid)
-	Songs       int  // the band's songs (no versions, not archived)
-	Klaar       int  // of which Klaar
-	MySongs     bool // the member put a song in or proposed one (a first revision by them, still in the band)
-	Events      int  // planner events ever (a rehearsal or a gig)
-	Ask         *BeginAsk
-	Gig         *BeginGig
-	Set         *BeginGig // the band's next date with a setlist, a rehearsal as much as a gig (W33)
-	Take        *BeginTake
+	// FoundingUntil: the end of the founding week (M20), while it runs: the
+	// band's group links admit at once until then. Zero otherwise.
+	FoundingUntil time.Time
+	// Draft: the band waits for the admin (A2 M36): invites work after approval.
+	Draft bool
+	Tier          string
+	Founder       bool // the account that made the band, else its first member
+	HasRoles      bool
+	Others        int  // other people in the band (any tier but oud-lid)
+	Songs         int  // the band's songs (no versions, not archived)
+	Klaar         int  // of which Klaar
+	MySongs       bool // the member put a song in or proposed one (a first revision by them, still in the band)
+	Events        int  // planner events ever (a rehearsal or a gig)
+	Ask           *BeginAsk
+	Gig           *BeginGig
+	Set           *BeginGig // the band's next date with a setlist, a rehearsal as much as a gig (W33)
+	Take          *BeginTake
 
 	// Begin hier per role (F16): what ticks each row off. Monotone where the
 	// thing is a habit, not a date: once answered, opened or planned, the row
@@ -45,7 +50,7 @@ type BeginFacts struct {
 	SecondWay   bool // set by the caller: a way in without this device (store.SecondWay)
 	GigPage     *BeginGig
 	FanGig      *BeginGig // aanhang: the next gig they may say Ja, ik kom to
-	FanAnswered bool      // aanhang: said Ja, ik kom to a gig of this band
+	FanAnswered bool      // aanhang: answered a gig of this band (Ja, ik kom or Nee)
 	FanTakes    bool      // aanhang: a recording the band shares with aanhang
 	GigNotices  bool      // notices for gigs on a device or by e-mail
 	// Coach (DESIGN §10.2 "Coach", design I20 §8.8): an invaller with the label.
@@ -107,18 +112,22 @@ type BeginTake struct {
 // Begin reads the facts of member (of account acct) in band ws; today is YYYY-MM-DD.
 func (s *Store) Begin(ctx context.Context, ws, member, acct int64, today string) (BeginFacts, error) {
 	var f BeginFacts
-	var joined, created, by int64
+	var joined, created, by, founded int64
 	err := s.DB.QueryRowContext(ctx, `SELECT m.created_at, m.tier, m.coach, EXISTS(SELECT 1 FROM member_roles x WHERE x.member_id = m.id),
-		w.created_at, coalesce(w.created_by_account, 0),
+		w.created_at, coalesce(w.created_by_account, 0), CASE WHEN w.draft = 1 THEN 0 ELSE coalesce(w.live_at, w.created_at) END, w.draft,
 		NOT EXISTS(SELECT 1 FROM members o WHERE o.workspace_id = m.workspace_id AND o.id != m.id AND (o.created_at < m.created_at OR o.created_at = m.created_at AND o.id < m.id))
 		FROM members m JOIN workspaces w ON w.id = m.workspace_id WHERE m.id = ? AND m.workspace_id = ? AND m.removed_at IS NULL`, member, ws).
-		Scan(&joined, &f.Tier, &f.Coach, &f.HasRoles, &created, &by, &f.Founder)
+		Scan(&joined, &f.Tier, &f.Coach, &f.HasRoles, &created, &by, &founded, &f.Draft, &f.Founder)
 	if err != nil {
 		return f, err
 	}
 	f.Joined, f.BandCreated = time.Unix(joined, 0), time.Unix(created, 0)
 	if by != 0 {
 		f.Founder = by == acct
+		// A draft has no week yet: it starts with the approval (live_at, M36).
+		if end := founded + int64(FoundingWeek/time.Second); founded != 0 && end > s.clock() {
+			f.FoundingUntil = time.Unix(end, 0)
+		}
 	}
 	s.DB.QueryRowContext(ctx, `SELECT count(*) FROM members WHERE workspace_id = ? AND id != ? AND removed_at IS NULL AND tier != 'oud-lid'`, ws, member).Scan(&f.Others)
 	s.DB.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(status = 'klaar'), 0) FROM songs
@@ -200,7 +209,8 @@ func (s *Store) Begin(ctx context.Context, ws, member, acct int64, today string)
 		{`SELECT EXISTS(SELECT 1 FROM learn_lists WHERE member_id = ?)`, []any{member}, &f.Learn},
 		{`SELECT EXISTS(SELECT 1 FROM work_items WHERE member_id = ? AND learn_list IS NOT NULL AND done_at IS NOT NULL)`, []any{member}, &f.LearnSeen},
 		{`SELECT count(*) FROM work_items WHERE member_id = ? AND learn_list IS NOT NULL`, []any{member}, &f.LearnSongs},
-		{`SELECT EXISTS(SELECT 1 FROM event_rsvps r JOIN events e ON e.id = r.event_id WHERE r.account_id = ? AND e.workspace_id = ?)`, []any{acct, ws}, &f.FanAnswered},
+		{`SELECT EXISTS(SELECT 1 FROM event_rsvps r JOIN events e ON e.id = r.event_id WHERE r.account_id = ?1 AND e.workspace_id = ?2)
+			OR EXISTS(SELECT 1 FROM event_rsvp_declines d JOIN events e ON e.id = d.event_id WHERE d.account_id = ?1 AND e.workspace_id = ?2)`, []any{acct, ws}, &f.FanAnswered},
 		{`SELECT EXISTS(SELECT 1 FROM recordings r WHERE r.workspace_id = ?1 AND r.state != 'uploading' AND r.parent_id IS NULL AND ` + visibleSQL("?2") + `)`, []any{ws, member}, &f.FanTakes},
 		{`SELECT EXISTS(SELECT 1 FROM push_subscriptions WHERE account_id = ?1 AND ',' || kinds || ',' LIKE '%,events,%')
 			OR EXISTS(SELECT 1 FROM mail_addresses WHERE account_id = ?1 AND verified_at IS NOT NULL AND ',' || kinds || ',' LIKE '%,events,%')`, []any{acct}, &f.GigNotices},

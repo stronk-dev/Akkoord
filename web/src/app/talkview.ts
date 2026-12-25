@@ -63,7 +63,7 @@ interface Profile { use_profile?: boolean; band: number; name: string; listed: b
   names?: { member: number; name: string; roles?: string[]; photo?: string }[] }
 interface ContactPerson { member: number; name: string; instrument?: string; state?: string }
 interface Conn { id: number; from: number; from_name: string; to: number; to_name: string; by: string; note?: string; state: string; incoming: boolean; space?: number; created_at: number }
-export interface Notice { path?: string; crew_start?: string; crew_part?: string; credit?: number; night?: string; expense?: number; event?: number; what?: string; event_kind?: string; new_day?: string; subject_id?: number; id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number; subject?: string; tier?: string; joining?: boolean; one_lid?: boolean; for?: string; until?: number; refuser?: string; seat?: boolean; request?: number; post?: number; instrument?: string; plan_label?: string; page?: string; plein?: number; plein_title?: string; follow_band?: number; follow_card?: number; following?: boolean; lines?: { owner: string; title: string; page: string }[] }
+export interface Notice { path?: string; crew_start?: string; crew_part?: string; credit?: number; night?: string; expense?: number; event?: number; what?: string; event_kind?: string; new_day?: string; subject_id?: number; id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number; subject?: string; tier?: string; joining?: boolean; one_lid?: boolean; for?: string; until?: number; refuser?: string; seat?: boolean; group?: boolean; request?: number; post?: number; instrument?: string; plan_label?: string; page?: string; plein?: number; plein_title?: string; follow_band?: number; follow_card?: number; following?: boolean; lines?: { owner: string; title: string; page: string }[] }
 
 /** Scene → Bands (/scene/bands) and another band's card (/scene/bands/{id}). */
 export type DirRoute = { kind: 'bands' } | { kind: 'band'; id: number };
@@ -89,7 +89,7 @@ const audTip = (): Record<string, string> => ({
   direct: tr('talk.audDirectTip'),
 });
 /** The inbox filters: the ids stay Dutch (they are in the URL), the buttons follow the language. */
-const groupName = (g: string) => (({ Alles: tr('talk.all'), Ongelezen: tr('talk.unread'), Privé: tr('talk.audPrivate'), Ruimtes: tr('talk.spaces'), Band: tr('rail.band'), Pleinen: tr('talk.pleinen'), Onderwerpen: tr('talk.topics'), Voorstellen: tr('talk.proposals') }) as Record<string, string>)[g] ?? g;
+const groupName = (g: string) => (({ Alles: tr('talk.all'), Ongelezen: tr('talk.unread'), Privé: tr('talk.audPrivate'), Ruimtes: tr('talk.spaces'), Band: tr('rail.band'), Pleinen: tr('talk.fromPleinen'), Onderwerpen: tr('talk.topics'), Voorstellen: tr('talk.proposals') }) as Record<string, string>)[g] ?? g;
 const go = (path: string) => { if (here() + location.search + location.hash !== path) history.pushState(null, '', path); dispatchEvent(new PopStateEvent('popstate')) };
 
 function parse(p: string): Route {
@@ -272,14 +272,15 @@ function proposalStrip(open: Chord[], recent: Chord[], now: number) {
 const rowDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' });
 
 async function showInbox(main: HTMLElement) {
-  document.title = tr('talk.inbox') + ' · Akkoord';
+  // M54 (A2 COH-7): the page is titled like its tab, Overleg; Inbox stays the name of the list's side link.
+  document.title = tr('rail.overleg') + ' · Akkoord';
   // + is the one door at every width (S48, U93): the thing first (E70), a
   // bandmate, then a space with another band (R15, rare); the list starts high.
-  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="${tr('login.back')}">${icon('back')}</a><h2>${tr('talk.inbox')}</h2><span class="sp"></span><span class="tkallread"></span>${full() ? `<button type="button" class="sm tkadd caret" id="tkInboxAdd" aria-haspopup="menu" aria-label="${tr('talk.aboutThing')}, ${tr('talk.messageMember')}${may('beheer') ? `, ${tr('talk.newSpace')}` : ''}" data-tip="${tr('talk.aboutThing')}, ${tr('talk.messageMember')}${may('beheer') ? `, ${tr('talk.newSpace')}` : ''}">${icon('plus')}</button>` : ''}</header>
+  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="${tr('login.back')}">${icon('back')}</a><h2>${tr('rail.overleg')}</h2><span class="sp"></span><span class="tkallread"></span>${full() ? `<button type="button" class="sm tkadd caret" id="tkInboxAdd" aria-haspopup="menu" aria-label="${tr('talk.aboutThing')}, ${tr('talk.messageMember')}${may('beheer') ? `, ${tr('talk.newSpace')}` : ''}" data-tip="${tr('talk.aboutThing')}, ${tr('talk.messageMember')}${may('beheer') ? `, ${tr('talk.newSpace')}` : ''}">${icon('plus')}</button>` : ''}</header>
     <div class="tkpanel" id="talkIndex">
       <div id="inboxRequests"></div>
       <input type="search" aria-label="${tr('talk.searchLabel')}" placeholder="${tr('talk.searchPh')}">
-      <div class="jlinks" role="group" aria-label="${tr('talk.filterLabel')}"></div>
+      <div class="jlinks seg" role="group" aria-label="${tr('talk.filterLabel')}"></div>
       <section id="inboxChords" hidden></section>
       <div class="jcard" aria-live="polite">${tr('common.loading')}</div>
     </div>`;
@@ -295,8 +296,8 @@ async function showInbox(main: HTMLElement) {
     // E70: talk at the thing first; a private message and a space after it.
     const thing: CtxItem = { label: tr('talk.aboutThing'), icon: 'chat', run: () => void startTopic() };
     // A read-only band still talks (S47): + then offers only the bandmates, no topic, channel or space.
-    if (bandReadonly()) { if (mates.length) menu(add, mates, tr('talk.inbox'), 'end', { sheet: true }); return }
-    menu(add, [thing, '-', ...mates, ...(mates.length ? ['-' as const] : []), ...links], tr('talk.inbox'), 'end', { sheet: true });
+    if (bandReadonly()) { if (mates.length) menu(add, mates, tr('rail.overleg'), 'end', { sheet: true }); return }
+    menu(add, [thing, '-', ...mates, ...(mates.length ? ['-' as const] : []), ...links], tr('rail.overleg'), 'end', { sheet: true });
   };
   const box = main.querySelector<HTMLElement>('#talkIndex')!;
   void showRequests(box.querySelector<HTMLElement>('#inboxRequests')!);
@@ -1011,7 +1012,7 @@ function personalNotice(n: Notice) {
   const tierName = TIER_NAME[(n.tier || 'lid') as Tier].toLowerCase();
   // A claimed seat (V12): someone took over the seat of an imported band; refusing gives the seat back.
   const head = `<b>${esc(uiText(n.seat ? 'seat.joinedAs' : 'personal.joinedAs', { name: n.subject ?? '', tier: tierName }))}</b>`;
-  const link = esc(n.seat ? uiText(n.by ? 'seat.linkForBy' : 'seat.linkFor', { by: n.by ?? '' }) : uiText(n.by ? 'personal.linkForBy' : 'personal.linkFor', { name: n.for ?? '', by: n.by ?? '' }));
+  const link = esc(n.seat ? uiText(n.by ? 'seat.linkForBy' : 'seat.linkFor', { by: n.by ?? '' }) : n.group ? uiText('personal.viaGroup') : uiText(n.by ? 'personal.linkForBy' : 'personal.linkFor', { name: n.for ?? '', by: n.by ?? '' }));
   if (n.what === 'geweigerd') return `${head} · ${link}. ${esc(uiText(n.seat ? 'seat.refusedBy' : 'personal.refusedBy', { name: n.refuser || uiText('uiShell.hetLid') }))}`;
   return `${head} · ${link}. ${esc(n.until ? uiText('personal.refuseUntil', { time: new Date(n.until * 1000).toLocaleString(locale(), { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) }) : uiText('personal.refuseOver'))}`;
 }

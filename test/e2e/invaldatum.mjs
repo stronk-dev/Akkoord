@@ -47,7 +47,7 @@ try {
   const until = day(6);
   const longUntil = await N.ev(`return new Date('${until}T12:00').toLocaleDateString('nl-NL',{weekday:'long',day:'numeric',month:'long'})`);
   const dlg = await N.until(`const d=document.querySelector('#trialInvite');return d&&d.open&&d.textContent.replace(/\\s+/g,' ')`);
-  check(dlg && dlg.includes('Invaller voor deze datum') && dlg.includes('bas') && dlg.includes('leerlijst') && dlg.includes(longUntil) && dlg.includes('andere datums blijven'), 'the dialog says what it does: that part on that date, the set as leerlijst, access through the day after', dlg);
+  check(dlg && dlg.includes('Invaller voor deze datum') && dlg.includes('bas') && dlg.includes('werklijst') && dlg.includes(longUntil) && dlg.includes('andere datums blijven'), 'the dialog says what it does: that part on that date, the set as leerlijst, access through the day after', dlg);
   await shot(N, 'dialoog-390');
   await N.click('#trialInvite [data-create]');
   const link = await N.until(`return document.querySelector('#trialResult input')?.value`);
@@ -84,7 +84,8 @@ try {
   const g1 = p.events.find(e => e.id === gig.id), g2 = p.events.find(e => e.id === next.id);
   check(g1?.lineup_own && g1.lineup.find(s => s.role === 'bas')?.member === vera, 'the gig keeps its own line-up: Vera on bass', g1?.lineup);
   check(!g2?.lineup_own && g2?.lineup.find(s => s.role === 'bas')?.member === bram, 'the next gig still has Bram on bass', g2?.lineup);
-  const bassOf = async ev => ((await api(N, 'GET', `${root}?set=${set.id}${ev ? `&event=${ev}` : ''}`)).j?.parts || []).find(x => x.key === 'role:bas');
+  // One set per gig (M18): the next gig links its own copy of the set.
+  const bassOf = async ev => ((await api(N, 'GET', `${root}?set=${ev === next.id ? next.setlist : set.id}${ev ? `&event=${ev}` : ''}`)).j?.parts || []).find(x => x.key === 'role:bas');
   const b1 = await bassOf(gig.id), b2 = await bassOf(next.id);
   check(b1?.players?.length === 1 && b1.players[0].id === vera && b1.cue === 'Slap', 'Kadelicht that evening: Vera plays bass, the cue stays', b1);
   check(b2?.players?.[0]?.id === bram, 'Kadelicht on the next gig: Bram', b2);

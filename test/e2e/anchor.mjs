@@ -124,7 +124,7 @@ try {
   b = await chordBox('C');
   await mouse('mousePressed', b); await mouse('mouseReleased', b, 0);
   check(await A.until(`return inspT.textContent==='C'&&!!document.querySelector('#chordLook svg')&&
-    chordLook.textContent.includes('Voorstel uit de bibliotheek')&&chordLook.querySelector('[data-section-grip]')?.textContent==='Alleen in deze sectie'&&
+    chordLook.textContent.includes('Uit de bibliotheek')&&chordLook.querySelector('[data-section-grip]')?.textContent==='Alleen in deze sectie'&&
     !document.querySelector('#inspB .gb,#inspB [data-o]')`),'a tap in reading mode shows the grip and its source without edit controls');
   await A.click('#chordLook [data-section-grip]');
   check(await A.until(`return !!document.querySelector('#inspB .gb')&&!!document.querySelector('#inspB [data-scope="1"].on')&&!document.querySelector('#chordLook')`), 'the direct section action opens the picker scoped to just this section');

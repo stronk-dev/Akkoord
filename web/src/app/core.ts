@@ -4,7 +4,7 @@ import { t as uiText, uiAttribute, uiTable, type Speech } from './i18n.ts';
 
 import { useInstrument } from '../music/instrument.ts';
 import { byId, gripId } from '../music/instruments.ts';
-import { instrumentFor, sheetParts, profileInstruments, ownInstrument, gripPlace, type PartLite, type Playing } from './instrumentfor.ts';
+import { instrumentFor, sheetParts, profileInstruments, ownInstrument, gripPlace, cueParts, type PartLite, type Playing } from './instrumentfor.ts';
 import { icon } from './icons.ts';
 import { t as translate } from './i18n.ts';
 import { effective, type Doc } from './prefsync.ts';
@@ -33,13 +33,15 @@ export interface Me { id: number; name: string; workspace: { id: number; name: s
   may?: TierRule[];
   /** A coach in this band (DESIGN §10.2 "Coach"): an invaller who reads and comments; no votes, money or line-up. */
   coach?: boolean;
+  /** M20: a band refused this person after a personal or founding group link let them in (the last 7 days): said once, in one line. */
+  refused?: { band: string; at: number };
   /** In no band (tier geen): ever let in, so the whole home stays (Muzikantkaart, Scene, invallerlijst, pleinen; ownership step 4). */
   home?: boolean;
   /** Not lid or invaller in this band, but a musician account-wide (lid or invaller in another band, or the Muzikantkaart on): the Scene's Pleinen, Prikbord and Muzikanten are theirs (server: store.Musician). */
   musician?: boolean;
   can_coffee?: boolean;
   /** Server admin (only ever sent to the admin), the one-time offer, a band paused by the admin (DESIGN §6.4). */
-  admin?: boolean; admin_offer?: boolean; /** The Bemiddelaar role (the mediated evening). */ mediator?: boolean; /** Ik → Privacy: don't show the band where I am (presence detail). */ hide_where?: boolean; /** A member's own Spotify link (spotify.ts), only while the admin offers it. */ spotify?: 'none' | 'linked' | 'expired'; band_status?: { fallback?: string; state: 'grace' | 'readonly'; reason?: 'admin' | 'plan' | 'rustend' | 'opheffen' | 'shutdown' | 'move'; note?: string; /** reason move (V10): this server's side of the move and the other server's host */ move?: { role: 'source' | 'target'; state: string; peer?: string }; /** unix ms: the band is being closed and is deleted then (bandclose.ts) */ closes?: number } }
+  admin?: boolean; admin_offer?: boolean; /** The Bemiddelaar role (the mediated evening). */ mediator?: boolean; /** Ik → Privacy: don't show the band where I am (presence detail). */ hide_where?: boolean; /** M36: unix s when the admin approved this band after it waited as a draft (last 7 days). */ band_live?: number; /** A member's own Spotify link (spotify.ts), only while the admin offers it. */ spotify?: 'none' | 'linked' | 'expired'; band_status?: { fallback?: string; state: 'grace' | 'readonly' | 'draft'; reason?: 'admin' | 'plan' | 'rustend' | 'opheffen' | 'shutdown' | 'move' | 'afgewezen'; note?: string; /** reason move (V10): this server's side of the move and the other server's host */ move?: { role: 'source' | 'target'; state: string; peer?: string }; /** unix ms: the band is being closed and is deleted then (bandclose.ts) */ closes?: number } }
 
 // ---------- the band of this tab (docs/BANDS.md) ----------
 // A person can be in several bands. Each tab is in one, named by its URL:
@@ -157,10 +159,14 @@ let netHook: (fromNetwork: boolean) => void = () => {};
 export const setNetHook = (f: typeof netHook) => { netHook = f };
 
 const otherBand = (path: string) => { const m = /^\/api\/b\/([a-z0-9-]+)\//.exec(path); return !!m && m[1] !== (bandSlug || app.me?.workspace.slug) };
+/** Calls of the app still waiting for an answer (the tour's plan waits for a page that is still loading, M71). */
+let inFlight = 0;
+export const callsInFlight = () => inFlight;
 export async function api<T = any>(method: string, path: string, body?: unknown, quiet = false, capture?: string): Promise<ApiRes<T>> {
   const identity = owner();
   const mut = !quiet && method !== 'GET';
   if (mut) busy(1);
+  inFlight++;
   try {
     const r = await fetch(path, {
       method, credentials: 'same-origin',
@@ -181,10 +187,15 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
       // The live stream drops this tab's echoes.
       dispatchEvent(new Event('akkoord-library-changed'));
     }
+    // A2 M36: a draft band reaches nobody outside yet. Said after the caller's own
+    // message (a toast replaces the one before), so the reason is what stays.
+    if (r.status === 403 && j?.draft) setTimeout(() => toast(translate('draft.blocked'), 6000), 60);
+    // A2 M28: the person's own answer on a date (secondway.ts asks after the first one).
+    if (method === 'PUT' && r.ok && path === '/api/planner/availability' && !(body as { for?: number } | undefined)?.for) dispatchEvent(new Event('akkoord-answered'));
     netHook(!r.headers.get('X-Akkoord-Offline'));
     return { ok: r.ok, status: r.status, j };
   } catch { netHook(false); return { ok: false, status: 0, j: null as T } }
-  finally { if (mut) busy(-1) }
+  finally { inFlight--; if (mut) busy(-1) }
 }
 
 export const load = <T>(k: string, d: T): T => { try { const v = JSON.parse(localStorage.getItem(k) ?? 'null'); return v ?? d } catch { return d } };
@@ -214,6 +225,7 @@ export interface Settings {
   duplex: boolean; // double-sided: the punched side alternates, each song of a set starts on a new sheet
   printFoot: boolean; // page number (and the title from page 2 on) at the bottom
   setIndex: boolean; // a setlist prints its running order first
+  setReserve: 'off' | 'list' | 'sheets'; // the evening's Achter de hand on a printed set: off, under the running order, or also its sheets at the back (W84)
   // screen (Opmaak → Scherm): the room around the sheet on this screen and on stage
   screenMargin: 'narrow' | 'normal' | 'wide';
   // chords
@@ -260,7 +272,7 @@ export interface ViewMemo { mode?: string; gebied?: string }
 const LS_SET = 'akkoord.settings'; // the account's document (before Dec 2026: this device's settings)
 const LS_DEV = 'akkoord.settings.device'; // device-only overrides, key -> value
 export const DEFAULTS: Readonly<Settings> = { instrument: 'guitar', lefty: false, lab: 'g', diaSize: 1, grips: 'top', textSize: 'normal', hideTabs: false, hideSolos: false, otherParts: 'hide', sheetPart: '', printAllParts: false, maxPages: 2, columns: 'auto',
-  paper: 'a4', margin: 'normal', punch: 'none', duplex: false, printFoot: true, setIndex: true, screenMargin: 'normal', accidentals: 'auto', sheetReading: 'auto', capoView: 'shapes', hNotation: false, chordColor: 'red', chordBold: true, theme: 'auto', stageScale: 1, stageLayout: 'auto', stageLight: 'auto', lowVideo: false, embeds: true, ytHost: 'nocookie', spPlay: true, spDevice: 'auto', penDraw: true, penTaps: true, lang: '',
+  paper: 'a4', margin: 'normal', punch: 'none', duplex: false, printFoot: true, setIndex: true, setReserve: 'list', screenMargin: 'normal', accidentals: 'auto', sheetReading: 'auto', capoView: 'shapes', hNotation: false, chordColor: 'red', chordBold: true, theme: 'auto', stageScale: 1, stageLayout: 'auto', stageLight: 'auto', lowVideo: false, embeds: true, ytHost: 'nocookie', spPlay: true, spDevice: 'auto', penDraw: true, penTaps: true, lang: '',
   hiddenNight: {}, reviewedRehearsals: [], prikView: {}, prikFilter: {}, agendaView: {}, agendaFilter: {}, listeningFilter: {}, topicMine: false, sceneEverywhere: false, sceneWelcome: '', musiciansView: {}, musiciansFilter: {}, bandsView: {}, bandsFilter: {}, bar3: '', bar3Days: {}, bar3Shown: '', talkThingSeen: false, planFilter: {}, start: {} };
 /** Settings that may differ per device (they depend on the screen, or on what this browser is signed in to). */
 export const SCREEN_KEYS: (keyof Settings)[] = ['diaSize', 'textSize', 'screenMargin', 'stageLayout', 'stageScale', 'stageLight', 'theme', 'lowVideo', 'embeds', 'ytHost', 'spDevice', 'penDraw', 'penTaps'];
@@ -296,7 +308,7 @@ let songParts: readonly PartLite[] | null = null;
  */
 export interface PrintPerson { id: number; name: string; instrument: string; usual: string[]; settings: Partial<Settings>; views: Map<number, { semis: number; capo: number | null }>; speech: Speech | null }
 /** The settings a print takes from the person it is for: paper, fit, what shows and how chords read (store.PrintSettingKeys). */
-export const PRINT_KEYS: (keyof Settings)[] = ['paper', 'margin', 'punch', 'duplex', 'printFoot', 'setIndex', 'maxPages', 'columns', 'textSize',
+export const PRINT_KEYS: (keyof Settings)[] = ['paper', 'margin', 'punch', 'duplex', 'printFoot', 'setIndex', 'setReserve', 'maxPages', 'columns', 'textSize',
   'printAllParts', 'hideTabs', 'hideSolos', 'grips', 'capoView', 'sheetReading', 'sheetPart', 'accidentals', 'hNotation', 'lefty', 'lab', 'diaSize', 'instrument', 'chordColor', 'chordBold'];
 let stand: PrintPerson | null = null;
 /** The bandmate a print is rendering for, else null. Anything of the printing
@@ -319,7 +331,7 @@ export function asPerson<T>(p: PrintPerson | null, fn: () => T): T {
 }
 function instrumentProfile() {
   if (stand) return { band: stand.instrument || undefined, usual: stand.usual, account: stand.settings.instrument as string | undefined };
-  return { band: bandOver.instrument as string | undefined, usual: app.me?.usual, card: app.me?.card_instruments,
+  return { band: bandOver.instrument as string | undefined, usual: app.me?.usual, roles: app.me?.roles, card: app.me?.card_instruments,
     account: (device.instrument ?? account.instrument) as string | undefined };
 }
 export const suggestedInstruments = () => profileInstruments(instrumentProfile());
@@ -329,6 +341,12 @@ export const ownInstrumentNow = (choice = true) => { const p = instrumentProfile
 export function playing(parts: readonly PartLite[] | null = songParts): Playing {
   const profile = instrumentProfile();
   return instrumentFor(stand?.id ?? app.me?.id ?? 0, parts, { ...profile, account: profile.account ?? DEFAULTS.instrument });
+}
+/** Whose lines and cues are mine on the sheet (W79, M46): the parts my line marks follow, those marked
+ *  Backing (2e stem), and the instrument a keys cue checks (never the app's default guitar). */
+export function cueSinging(parts: readonly PartLite[] | null = songParts) {
+  const pl = playing(parts), p = instrumentProfile();
+  return { sung: cueParts(pl, laneChoices(parts).mine, p), backing: pl.backing ?? [], inst: pl.source === 'account' && !p.account ? undefined : pl.inst?.id };
 }
 export function laneChoices(parts: readonly PartLite[] | null = songParts) {
   return app.me && (stand || full()) ? sheetParts(stand?.id ?? app.me.id, parts, instrumentProfile(), settings.sheetPart)
@@ -879,6 +897,13 @@ export function anchorPopup(el: HTMLElement, r: DOMRect, opts: { align?: 'start'
     x = opts.align === 'end' ? r.right - w : r.left;
     y = r.bottom + gap;
     if (y + h > vh - 6 && r.top - gap - h >= 6) y = r.top - gap - h;
+    // Too tall for either side (a long Ik menu on a landscape tablet): stay against
+    // the trigger on the roomier side and scroll inside, never cover the trigger.
+    else if (y + h > vh - 6) {
+      const below = vh - 6 - y, above = r.top - gap - 6;
+      el.style.maxHeight = `${Math.max(below, above)}px`; el.style.overflowY = 'auto';
+      if (above > below) y = r.top - gap - el.offsetHeight;
+    }
   }
   placePopup(el, x, y);
 }
@@ -1061,13 +1086,16 @@ export function menu(anchor: HTMLElement, items: CtxItem[], label: string, align
 /** A small modal: a title, a note (trusted HTML), optionally one field. Resolves
  *  with the field's value (or true without a field), or null when cancelled.
  *  Focus goes back to where it was. A bottom sheet on a phone. */
-export function modal(o: { title: string; icon?: string; note?: string; field?: { label: string; value?: string; type?: string; optional?:boolean; min?:number; max?:number }; ok: string; cancel?: string }): Promise<string | true | null> {
+/** A modal's one choice under its field (radios): on OK, value holds the picked option. */
+export interface ModalChoice { label: string; value: string; options: { value: string; label: string; hint?: string }[] }
+export function modal(o: { title: string; icon?: string; note?: string; field?: { label: string; value?: string; type?: string; optional?:boolean; min?:number; max?:number }; choice?: ModalChoice; ok: string; cancel?: string }): Promise<string | true | null> {
   return new Promise(resolve => {
     const { dialog: d, show } = formDialog('ask');
     const id = 'dlg' + uid();
     d.className = 'dlg'; d.setAttribute('aria-labelledby', id);
     d.innerHTML = `<form method="dialog"><h2 id="${id}">${o.icon ? icon(o.icon) : ''}<span>${esc(o.title)}</span></h2>
       ${o.field ? `<label class="dlgf"><span>${esc(o.field.label)}</span><input name="v" ${o.field.optional ? '' : 'required'} maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(o.field.value ?? '')}"${o.field.type ? ` type="${o.field.type}"` : ''}></label>` : ''}
+      ${o.choice ? `<fieldset class="dlgf dlgChoice"><legend>${esc(o.choice.label)}</legend>${o.choice.options.map(c => `<label><input type="radio" name="c" value="${esc(c.value)}"${c.value === o.choice!.value ? ' checked' : ''}><span>${esc(c.label)}${c.hint ? `<small>${esc(c.hint)}</small>` : ''}</span></label>`).join('')}</fieldset>` : ''}
       ${o.note ? `<p class="small">${o.note}</p>` : ''}
       <div class="dlga"><button type="button" value="">${esc(o.cancel ?? translate('common.cancel'))}</button><button class="pri" value="ok">${esc(o.ok)}</button></div></form>`;
     document.body.append(d);
@@ -1076,7 +1104,11 @@ export function modal(o: { title: string; icon?: string; note?: string; field?: 
     const end = (v: string | true | null) => { if (done) return; done = true; if (d.open) d.close(); d.remove(); resolve(v) };
     const f = d.querySelector('form')!, inp = f.querySelector('input');
     const cancel = f.querySelector<HTMLButtonElement>('[type=button]')!;
-    f.onsubmit = e => { e.preventDefault(); if (!inp) { end(true); return } const v = inp.value.trim(); if (v || o.field?.optional) end(v) };
+    f.onsubmit = e => {
+      e.preventDefault();
+      if (o.choice) o.choice.value = f.querySelector<HTMLInputElement>('input[name=c]:checked')?.value ?? o.choice.value;
+      if (!inp) { end(true); return } const v = inp.value.trim(); if (v || o.field?.optional) end(v);
+    };
     d.onclose = () => end(null);
     const surface = show({ onDismiss: () => end(null) });
     cancel.onclick = () => { void surface.dismiss() };

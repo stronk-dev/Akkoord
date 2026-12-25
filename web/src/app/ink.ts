@@ -72,6 +72,18 @@ const roots = new Set<HTMLElement>(); // containers with rendered pages we draw 
 const ghosts = new Map<string, { st: Stroke; by: string; at: number; song: number; layer?: number; count?: number }>();
 
 const myLayer = () => (target === 'band' ? 0 : !app.me ? -2 : target === 'priv' ? PRIV : app.me.id);
+// A PDF reading view (M29/M30) is the member's own: its pages take only the private layer.
+const pdfOf = (el: Element | null | undefined) => el?.closest<HTMLElement>('.ak-pdf[data-pdf]')?.dataset.pdf ?? (el as HTMLElement | null)?.querySelector?.<HTMLElement>('.ak-pdf[data-pdf]')?.dataset.pdf;
+const layerOn = (page: Element) => pdfOf(page) ? (app.me ? PRIV : -2) : myLayer();
+/** The surface the pen works on shows a PDF: the file id, else undefined. */
+const pdfSurface = () => {
+  const st = document.getElementById('stage'), r = st && !st.hidden && roots.has(st) ? st : activeRoot; // Podium covers the song page
+  return r?.isConnected ? pdfOf(r) : undefined;
+};
+/** The layer the pen bar works on: the private one on a PDF. */
+const barLayer = () => pdfSurface() ? (app.me ? PRIV : -2) : myLayer();
+/** Is the stroke one this surface could show? A PDF's strokes belong to its pages, the rest to the sheet. */
+const ofSurface = (st: Stroke) => { const f = pdfSurface(); return f ? st.s === 'pdf:' + f : !st.s.startsWith('pdf:') };
 const savable = (layer: number) => layer >= 0 || layer === PRIV;
 const uid = () => Math.random().toString(36).slice(2, 10);
 
@@ -292,6 +304,7 @@ export async function restoreErased(id: number, ids: string[]): Promise<boolean>
 // ---------- geometry ----------
 /** Row height (px, unscaled) of the text on a page. */
 function rowOf(page: HTMLElement): number {
+  if (page.dataset.pdf) return page.offsetWidth / 40 || 16; // a PDF page (M30): rows scale with its width, never with a font
   const el = page.querySelector<HTMLElement>('.ak-cl,.ak-ly,.ak-lb,.ak-tb');
   return el?.offsetHeight || parseFloat(getComputedStyle(page).fontSize) * 1.2 || 16;
 }
@@ -365,7 +378,9 @@ function pathD(pts: number[][], ox: number, oy: number, row: number): string {
 function strokeSvg(st: Stroke, a: Anchor, row: number, extra = ''): string {
   const hl = st.tool === 'hl';
   // The stroke attribute is the stored colour (print, light pages); the style draws the page's counterpart (E31).
-  const paint = `stroke:${P.inkPaint(st.tool, st.color)}${hl ? ';opacity:var(--ak-ink-hlo,.38);mix-blend-mode:var(--ak-ink-blend,multiply)' : ''}`;
+  // --ak-dash: the pen's own pattern, drawn only in amber and red stage light (M59).
+  const dash = P.inkDash(st.tool, st.color, st.w * row);
+  const paint = `stroke:${P.inkPaint(st.tool, st.color)}${hl ? ';opacity:var(--ak-ink-hlo,.38);mix-blend-mode:var(--ak-ink-blend,multiply)' : ''}${dash ? `;--ak-dash:${dash}` : ''}`;
   return `<path d="${pathD(st.p, a.x0, a.y0, row)}" fill="none" stroke="${esc(st.color ?? (hl ? HL : COLORS[1]))}" stroke-width="${(st.w * row).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round"${hl ? ' opacity=".38"' : ''} style="${esc(paint)}"${extra}/>`;
 }
 
@@ -417,6 +432,18 @@ function drawPage(page: HTMLElement, id = songOf(page), aud = audienceOf(page)) 
     h += `</g>`;
   }
   svg.innerHTML = h;
+  if (page.dataset.pdf) asideLine(page, id, aud);
+}
+/** After Vervangen with another page count (M30): the strokes of this PDF that no page
+ *  can place stay in the layer, set aside, and one line on the page says so. */
+function asideLine(page: HTMLElement, id: number | null, aud: InkAudience) {
+  const k = page.querySelector<HTMLElement>('.ak-pdfanchor [data-k]')?.dataset.k, s = 'pdf:' + page.dataset.pdf;
+  let n = 0;
+  for (const l of id == null ? [] : ink(id).layers.values()) if (layerFor(l, aud)) for (const st of l.strokes) if (st.s === s && st.k !== k) n++;
+  let p = page.querySelector<HTMLElement>(':scope>.ak-pdfaside');
+  if (!n) { p?.remove(); return }
+  if (!p) { p = document.createElement('p'); p.className = 'ak-pdfaside'; page.append(p) }
+  p.textContent = tn('pdfInk.aside', n);
 }
 // A Podium screen of chunks (.ak-screen) holds a page per chunk: ink goes on those.
 function pagesIn(root: HTMLElement) { return [...root.querySelectorAll<HTMLElement>('.ak-page')].filter(p => !p.classList.contains('ak-cover') && !p.classList.contains('ak-screen')) }
@@ -528,12 +555,13 @@ function penFree(page: HTMLElement, t?: Element | null): boolean {
 
 /** A new stroke from page point (x, y) with the current tool; null when no section is near. */
 function startStroke(page: HTMLElement, sid: number, e: PointerEvent, t: Tool, pending: boolean): Drawing | null {
+  if (t === 'ptr' && pdfOf(page)) t = 'pen'; // nobody else sees a PDF page: pointing there means writing
   const { x, y } = local(page, e.clientX, e.clientY);
   const a = anchorAt(page, x, y);
   if (!a) return null;
   const row = rowOf(page);
   const st: Stroke = { id: uid(), tool: t === 'hl' ? 'hl' : 'pen', color: t === 'hl' ? HL : color, w: t === 'hl' ? 0.8 : 0.09, s: a.s, o: a.o, k: a.k, p: [], t: Math.floor(Date.now() / 1000) };
-  return { song: sid, page, pid: e.pointerId, pen: e.pointerType === 'pen', a, row, pts: [], lp: [], st, live: null, lastSend: -Infinity, layer: t === 'ptr' ? null : myLayer(),
+  return { song: sid, page, pid: e.pointerId, pen: e.pointerType === 'pen', a, row, pts: [], lp: [], st, live: null, lastSend: -Infinity, layer: t === 'ptr' ? null : layerOn(page),
     unit: a.unit,
     ...(pending ? { pending: true, free: true, x0: e.clientX, y0: e.clientY, t0: performance.now(), tgt: e.target as Element } : {}) };
 }
@@ -835,7 +863,7 @@ function predicted(d: Drawing, e: PointerEvent): number[][] {
 // rewritten whole each move). The last half segment and the predicted points go on a second
 // canvas that is cleared each move: the line reaches the tip, and a wrong guess leaves nothing.
 // On the lift the stroke goes into the SVG overlay (saved, simplified) and both canvases go.
-interface Live { c: HTMLCanvasElement; t: HTMLCanvasElement; cx: CanvasRenderingContext2D; tx: CanvasRenderingContext2D; k: number }
+interface Live { c: HTMLCanvasElement; t: HTMLCanvasElement; cx: CanvasRenderingContext2D; tx: CanvasRenderingContext2D; k: number; len: number }
 // The two canvases stay on their page between strokes (hidden and cleared): no allocation when the pen comes down.
 const lives = new WeakMap<HTMLElement, Live>();
 function liveBegin(d: Drawing) {
@@ -846,7 +874,7 @@ function liveBegin(d: Drawing) {
   if (!l || !l.c.isConnected) {
     const mk = (cls: string) => { const c = document.createElement('canvas'); c.className = cls; page.append(c); return c };
     const c = mk('ak-ink-live'), t = mk('ak-ink-tail');
-    l = { c, t, cx: c.getContext('2d')!, tx: t.getContext('2d')!, k };
+    l = { c, t, cx: c.getContext('2d')!, tx: t.getContext('2d')!, k, len: 0 };
     lives.set(page, l);
   }
   const hl = d.st.tool === 'hl';
@@ -854,6 +882,9 @@ function liveBegin(d: Drawing) {
   const cs = getComputedStyle(page), key = P.inkKey(d.st.tool, d.st.color), v = (n: string) => cs.getPropertyValue(n).trim();
   const paint = (key && v('--ak-ink-' + key)) || (d.st.color ?? (hl ? HL : COLORS[1]));
   const look = hl ? `;opacity:${v('--ak-ink-hlo') || '.38'};mix-blend-mode:${v('--ak-ink-blend') || 'multiply'}` : '';
+  // In amber and red light the live stroke has the pattern the saved one gets (M59).
+  const mono = /^(amber|red)$/.test(page.closest<HTMLElement>('#stage')?.dataset.light ?? '');
+  const dash = mono ? P.inkDash(d.st.tool, d.st.color, d.st.w * d.row).split(' ').filter(Boolean).map(Number) : [];
   for (const [c, x] of [[l.c, l.cx], [l.t, l.tx]] as const) {
     const w = Math.ceil(W * k), h = Math.ceil(H * k);
     if (c.width !== w || c.height !== h) { c.width = w; c.height = h } else { x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, w, h) }
@@ -861,10 +892,10 @@ function liveBegin(d: Drawing) {
     c.hidden = false;
     x.setTransform(k, 0, 0, k, 0, 0);
     x.lineWidth = d.st.w * d.row; x.lineCap = 'round'; x.lineJoin = 'round';
-    x.strokeStyle = paint;
+    x.strokeStyle = paint; x.setLineDash(dash);
     delete c.dataset.n; delete c.dataset.pred; delete c.dataset.predAll;
   }
-  l.k = k;
+  l.k = k; l.len = 0;
   d.live = l;
   for (let i = 1; i < d.lp.length; i++) liveSeg(l, d.lp, i);
   liveTail(d, []);
@@ -875,6 +906,8 @@ function liveSeg(l: Live, P: number[][], i: number) {
   if (i < 1) return;
   const from = i === 1 ? P[0] : mid(P[i - 2], P[i - 1]), to = mid(P[i - 1], P[i]);
   const x = l.cx;
+  // The pattern runs on across segments (M59): each starts where the last one ended.
+  x.lineDashOffset = l.len; l.len += Math.hypot(to[0] - from[0], to[1] - from[1]);
   x.beginPath(); x.moveTo(from[0], from[1]); x.quadraticCurveTo(P[i - 1][0], P[i - 1][1], to[0], to[1]); x.stroke();
   l.c.dataset.n = String(P.length);
 }
@@ -885,6 +918,7 @@ function liveTail(d: Drawing, pred: number[][]) {
   const x = l.tx;
   x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, l.t.width, l.t.height); x.setTransform(l.k, 0, 0, l.k, 0, 0);
   const from = n > 1 ? mid(P[n - 2], P[n - 1]) : P[0];
+  x.lineDashOffset = l.len;
   x.beginPath(); x.moveTo(from[0], from[1]); x.lineTo(P[n - 1][0] + (n > 1 ? 0 : 0.01), P[n - 1][1]);
   for (const q of pred) x.lineTo(q[0], q[1]);
   x.stroke();
@@ -923,7 +957,7 @@ function finish() {
 function erase(page: HTMLElement, x: number, y: number, hw = false) {
   const id = songOf(page);
   if (id == null) return;
-  const row = rowOf(page), layer = myLayer(), l = ink(id).layers.get(layer);
+  const row = rowOf(page), layer = layerOn(page), l = ink(id).layers.get(layer);
   if (!l) return;
   const R = row * 0.5;
   for (const st of [...l.strokes]) {
@@ -1057,6 +1091,11 @@ export function inkDrawing() { return !!drawing }
 export function showsInkSong(song: number) {
   return rootSong.get($('stage').hidden ? $('pages') : $('stage')) === song;
 }
+/** The pen's line across its swatch, shown only in amber and red stage light (M59), where the colours look alike. */
+function swatchLine(c: string): string {
+  const dash = P.inkDash('pen', c, 3);
+  return `<svg class="swl" viewBox="0 0 30 30" aria-hidden="true"><path d="M5 15H25"${dash ? ` stroke-dasharray="${dash}"` : ''}/></svg>`;
+}
 /** Colours, markeerstift, gum, aanwijzen and the layer: the same in the pen bar and the palette.
  *  In a Samen session Aanwijzen leads, with its name: pointing at a bar on everyone's screen is
  *  what the pen is for then (P58 B9). */
@@ -1065,7 +1104,7 @@ function toolsHtml(): string {
   const samen = inSession();
   const lead = samen ? `<span class="grp ptr1"><button data-tool="ptr" class="ptr1${tool === 'ptr' ? ' on' : ''}" data-tip="${uiAttribute('uiLiedjes.liveBijIedereenInDe')}">${icon('pointer')}<span>${uiText('uiLiedjes.aanwijzen')}</span></button></span>` : '';
   const look = canPoint() ? `<button data-a="look" class="ptr1" data-tip="${uiAttribute('uiLiedjes.brengVolgersNaarJeLaatst')}">${icon('eye')} ${uiText('uiLiedjes.kijkHier')}</button>` : '';
-  return lead + look + `<span class="grp">${COLORS.map(c => `<button data-color="${c}" class="sw${tool === 'pen' && color === c ? ' on' : ''}" style="--c:${P.inkPaint('pen', c)}" data-tip="${uiAttribute('set.pen')}" aria-label="${uiAttribute('set.pen')}"></button>`).join('')}</span>` +
+  return lead + look + `<span class="grp">${COLORS.map(c => `<button data-color="${c}" class="sw${tool === 'pen' && color === c ? ' on' : ''}" style="--c:${P.inkPaint('pen', c)}" data-tip="${uiAttribute('set.pen')}" aria-label="${uiAttribute('set.pen')}">${swatchLine(c)}</button>`).join('')}</span>` +
     `<span class="grp">${btn('hl', 'marker', uiText('uiLiedjes.markeerstift'))}${btn('eraser', 'eraser', GUM_TIP)}${samen ? '' : btn('ptr', 'pointer', PTR_TIP)}</span>` +
     targetsHtml();
 }
@@ -1074,6 +1113,8 @@ function toolsHtml(): string {
 function targetsHtml(): string {
   // The floating palette shows the icons only (its width is what keeps it beside the pen); the bar has the words.
   const b = (t: Target, label: string, tip: string, ic: string) => `<button data-target="${t}" class="${target === t ? 'on' : ''}" aria-pressed="${target === t}" aria-label="${esc(label)}. ${esc(tip)}" data-tip="${esc(label)}: ${esc(tip)}">${ic}<span class="tl">${esc(label)}</span></button>`;
+  // On a PDF reading view only Alleen ik: nobody else reads that page (M30).
+  if (pdfSurface()) return `<span class="seg grp" role="group" aria-label="${uiAttribute('ownNotes.whoReads')}"><button data-target="priv" class="on" aria-pressed="true" disabled aria-label="${uiAttribute('ownNotes.onlyMe')}. ${uiAttribute('pdfInk.privTip')}" data-tip="${uiAttribute('ownNotes.onlyMe')}: ${uiAttribute('pdfInk.privTip')}">${icon('lock')}<span class="tl">${esc(uiText('ownNotes.onlyMe'))}</span></button></span>`;
   return `<span class="seg grp" role="group" aria-label="${uiAttribute('ownNotes.whoReads')}">` +
     b('priv', uiText('ownNotes.onlyMe'), uiText('ownNotes.penPrivTip'), icon('lock')) +
     b('me', uiText('uiLiedjes.mijnLaag'), uiText('uiLiedjes.tekenOpJeEigenLaag'), icon('user')) +
@@ -1092,9 +1133,9 @@ function drawnIds(id: number | null): Set<string> {
 function layersHtml(): string {
   const cur = songId == null ? null : ink(songId);
   const all = cur ? [...cur.layers.values()].filter(l => l.strokes.length) : [];
-  const mine = cur?.layers.get(myLayer());
+  const mine = cur?.layers.get(barLayer());
   const drawn = drawnIds(songId);
-  const loose = mine ? mine.strokes.filter(s => !drawn.has(s.id)) : [];
+  const loose = mine ? mine.strokes.filter(s => !drawn.has(s.id) && ofSurface(s)) : [];
   return `<details class="layers"><summary data-tip="${uiAttribute('uiLiedjes.lagenTonenOfVerbergenAfdrukken')}" aria-label="${uiAttribute('uiLiedjes.lagen')}">${icon('layers')}</summary><div>` +
     `<span class="small" style="max-width:28ch;white-space:normal">${uiText('uiLiedjes.zichtbaarheidLagen')}</span>` +
     (all.length ? all.map(l => `<label><input type="checkbox" data-layer="${l.layer}"${prefs.hidden.includes(l.layer) ? '' : ' checked'}> ${layerName(l)} <span class="small">${l.strokes.length}</span></label>`).join('') : `<span class="small">${uiText('uiLiedjes.nogNietsGetekend')}</span>`) +
@@ -1146,8 +1187,9 @@ function barClick(e: Event) {
   if (b.dataset.a === 'redo' && id != null) redoInk(id);
   if (b.dataset.a === 'loose' && id != null) {
     const drawn = drawnIds(id);
-    const l = ink(id).layers.get(myLayer());
-    for (const s of [...(l?.strokes ?? [])]) if (!drawn.has(s.id)) delStroke(id, myLayer(), s.id);
+    const layer = barLayer(), l = ink(id).layers.get(layer);
+    for (const s of [...(l?.strokes ?? [])]) if (!drawn.has(s.id) && ofSurface(s)) delStroke(id, layer, s.id);
+    redrawPages(); // the set-aside line on a PDF page goes with them
   }
   drawBar();
 }

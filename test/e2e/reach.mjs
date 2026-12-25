@@ -925,10 +925,10 @@ async function fixture() {
   const playerGig = await must(S, 'POST', '/api/planner/events', { day: day(60), part: 'avond', kind: 'optreden', state: 'bevestigd', start: '21:00', place: 'De Hoeve', setlist: demo.set });
   await must(S, 'PUT', `/api/planner/events/${playerGig.id}/lineup`, { slots: [{ role: 'zang', member: +memberId('Sanne', ws) }, { role: 'gitaar' }] });
   const playerBrief = (await must(S, 'POST', `/api/planner/events/${playerGig.id}/briefs`, { person: { name: 'Ruben', role: 'gitaar', fee: 5000 } })).path;
-  // S87: Ruben got the link yesterday; today the band linked the set again, so his page opens with
+  // S87: Ruben got the link yesterday; today the band linked the set again (the gig's own copy, M18), so his page opens with
   // "Gewijzigd op …: set" on top (dep-set-gewijzigd). The triggers of migration 0264 stamp the change.
   sql(`UPDATE event_brief_links SET created_at=created_at-86400 WHERE event_id=${playerGig.id};
-    UPDATE events SET setlist_id=NULL WHERE id=${playerGig.id}; UPDATE events SET setlist_id=${demo.set} WHERE id=${playerGig.id}`);
+    UPDATE events SET setlist_id=NULL WHERE id=${playerGig.id}; UPDATE events SET setlist_id=${playerGig.setlist} WHERE id=${playerGig.id}`);
   // Before each run: Ruben has not said yes (his last answer was Toch niet), so Ik speel mee is the one tap.
   const playerUnsure = async () => { await fetch(BASE + playerBrief + '/antwoord', { method: 'POST', body: new URLSearchParams({ answer: 'nee' }), redirect: 'manual' }) };
   // A crew task at that gig with its link for a friend at the door (E15, O09 crew-link): the gig link
@@ -1088,7 +1088,7 @@ async function fixture() {
   // a retry) uses up a personal link, so Jules makes a pool now; one group link takes every request.
   const invitePool = { personal: [], group: '' };
   try {
-    for (let i = 1; i <= 8; i++) invitePool.personal.push((await must(people.Jules, 'POST', '/api/invites', { tier: 'lid', for: `Pien${i}` })).path);
+    for (let i = 1; i <= 12; i++) invitePool.personal.push((await must(people.Jules, 'POST', '/api/invites', { tier: 'lid', for: `Pien${i}` })).path);
     invitePool.group = (await must(people.Jules, 'POST', '/api/invites', { tier: 'lid' })).path;
   } catch (e) { console.log('note: no invite pool', e.message) }
   const freshPersonal = () => invitePool.personal.shift() || '/';
@@ -1097,7 +1097,7 @@ async function fixture() {
   const unjoin = async p => {
     try { await p.ev(`const t=JSON.parse(localStorage.getItem('akkoord.pending')||'null')?.ticket;if(t)await fetch('/api/claim',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({ticket:t,cancel:true})});localStorage.clear();sessionStorage.clear()`) } catch { /* another origin */ }
     await browserSend('Storage.clearCookies', { browserContextId: p.ctx });
-    const ids = sql(`SELECT group_concat(id) FROM members WHERE display_name LIKE 'Pien_' AND removed_at IS NULL`);
+    const ids = sql(`SELECT group_concat(id) FROM members WHERE display_name LIKE 'Pien%' AND removed_at IS NULL`);
     if (ids) sql(`DELETE FROM notices WHERE kind='aanvraag' AND what IN (${ids.split(',').map(i => `'m${i}'`).join(',')}); UPDATE members SET removed_at=unixepoch() WHERE id IN (${ids})`);
   };
   // A personal invite from Jules for Vera's friend Lotte (DESIGN §6.1, E16): single use, in at once.

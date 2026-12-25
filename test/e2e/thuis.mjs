@@ -90,7 +90,7 @@ try {
   await J.click('nav.rail a[data-nav=ik]');
   // The same Ik as anyone's (UX §4ad): Overzicht, without a band; the ways back in stay on the start page.
   check(await J.until(`return location.pathname==='/ik'&&document.querySelector('#ikTabs a.on')?.dataset.tab==='overzicht'&&/geen band/.test(document.querySelector('#ikOverview .tkctx')?.textContent||'')&&!!document.getElementById('ovAccount')`), 'no band: Ik opens on Overzicht, who you are and your account', await J.ev(`return location.pathname`));
-  check(await J.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab).join(',')`) === 'overzicht,agenda,wiebetaaldwat,muzikantkaart,uitnodigen,instellingen', 'no band: Ik includes the personal agenda and shared expenses');
+  check(await J.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab).join(',')`) === 'overzicht,agenda,wiebetaaldwat,muzikantkaart,uitnodigen,opnames,instellingen', 'no band: Ik includes the personal agenda, shared expenses and Mijn opnames (where to add one, as on a phone, M69)');
   check(await J.ev(`return document.querySelector('#ovAccount [data-string=recovery][data-tuned=false]')?.offsetWidth>0 &&
     !!document.querySelector('#ovAccount [data-string=device]')`), 'no band: the account tuner is personal');
   // The home in no band (U35): the card editor, and Scene → Prikbord as themselves.

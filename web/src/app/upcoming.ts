@@ -8,7 +8,7 @@ export function periodFor(day: string, today: string) {
   return index < 7 ? 'this' : index < 14 ? 'next' : day.slice(0, 7);
 }
 
-interface Availability { member: number; day: string; part: string; answer: Answer; confirmed_at: number; auto?: boolean; override?: boolean; exception?: boolean; by?: number; by_name?: string }
+interface Availability { member: number; day: string; part: string; answer: Answer; confirmed_at: number; weekly?: boolean; auto?: boolean; override?: boolean; exception?: boolean; by?: number; by_name?: string }
 export interface UpcomingPlan {
   members: LMember[];
   availability: Availability[];
@@ -25,7 +25,7 @@ export function upcomingCoverage(plan: UpcomingPlan, today: string, me: number) 
   const exceptions = new Set<string>();
   for (const a of plan.availability) {
     if (a.exception || a.auto || a.override) exceptions.add(`${a.day} ${a.part}`);
-    const stale = isStale(a.day, a.confirmed_at, today, plan.now / 1000, plan.stale_days);
+    const stale = isStale(a, today, plan.now / 1000, plan.stale_days);
     answers.set(`${a.day} ${a.part} ${a.member}`, effective(a.answer, stale)!);
   }
   return (e: UpcomingDate) => {

@@ -37,11 +37,6 @@ export async function appointment(id:number) {
     if(a.ok)return a.j.event;
   }
 }
-export async function eventSession(id:number){
-  const ev=await appointment(id);
-  if(!ev)return;
-  return {key:nightKey(ev.day,ev.part,ev.id),section:sectionOf() || (ev.kind==='repetitie'?'agenda':'plan'),ev};
-}
 export function sessionHref(key:string,section:string) {
   // An evening with an appointment has one page (K47, K27): its plan, notes, Gespeeld and costs are there;
   // the night page is only "Alle opnames van de avond".

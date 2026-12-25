@@ -65,9 +65,9 @@ export const MOMENTS = ['hands-free', 'one-hand', 'glance', 'desk'];
 const ik = [nav('ik', { vp: 1440 }), tap('#whoBtn', { vp: 390 }), tap({ t: 'geld, muzikantkaart', in: '.pop', sel: '[role=menuitem]' }, { vp: 390 })];
 // Grepen is a tool of the loop (U85; off the desktop rail too, 19 Dec 2026): Oefenen → Grepen at every width.
 const grepen = [nav('oefenen'), tap('#prGrips')];
-// Agenda on a phone (U85): the Planner and Setlijsten in one tab. Komend comes first (what is
-// next, its set, and the line "Nog jouw antwoord" that points to each day sheet: Kom je? is
-// answered there only, U99a); Maand and Setlijsten are one tap away.
+// Agenda on a phone (U85): the Planner in one tab. Komend comes first (what is next, its set,
+// and the line "Nog jouw antwoord" that points to each day sheet: Kom je? is answered there
+// only, U99a); Maand is one tap away. Setlijsten is a place of its own (M32): Meer → Setlijsten.
 const agenda = nav('agenda', { vp: 390 });
 const upcoming = [agenda, nav('planner', { vp: 1440 })];
 const month = [...upcoming, tap('#vAgenda [data-agseg=maand]')];
@@ -375,6 +375,9 @@ export const JOURNEYS = c => {
       steps: [tap('#lItems li[data-i="1"] a.t')], goal: { sel:'#vSongs.active #pages .ak-ly', t:'Korte voorzet' } }),
     J('lid-setlist', 'lid', 'weekly', 'phone', "Open the gig's setlist", { gigDay: true, moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Setlijsten (and the event)',
       steps: [...nextSet], alts: [[straksSet]], goal: '#lItems li[data-i]' }),
+    // M32 (A2 R1-13, "Overal eigen plek"): Setlijsten is a place of its own on both widths: the rail at 1440, Meer → Setlijsten on a phone; never a tab of Agenda.
+    J('lid-setlijsten-place', 'lid', 'weekly', 'phone', 'Find all the band\'s setlists, not one date\'s set (M32)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'Setlijsten (the rail; Meer → Setlijsten on a phone)',
+      steps: [nav('setlijsten')], goal: '#vSets.active #lList li' }),
     // U85: on a phone Agenda opens on Komend, each rehearsal and gig with its set; at 1440 Vandaag → Straks names the next one and its set.
     J('lid-agenda-next', 'lid', 'weekly', 'phone', "What's next, and what's its set? (U85)", { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Agenda → Komend (phone); Vandaag → Straks',
       steps: [agenda, nav('vandaag', { vp: 1440 })], goal: '#agList .agrow .agset, #tStraks [data-setlist]' }),
@@ -754,12 +757,12 @@ export const JOURNEYS = c => {
       steps:[...(c.costYear===String(new Date().getFullYear())?[]:[pick('#potYear',c.costYear)]),
         tap('[data-p=new][data-kind=kosten]'),pick('#potForm [name=event]',String(c.demo.live))],
       goal:see('Huur microfoon',{sel:'#potForm [data-cost-note] li'})}),
-    J('lid-wbw-add', 'lid', 'monthly', 'phone', 'Add a cost: I paid for strings and a cab', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: "Ik → Geld → Uitgave toevoegen (evening optional; the event's Kosten too)", act: true,
-      steps: [...ik, ikSec('wiebetaaldwat', '^Geld')], goal: '#wbwAdd [data-w=new]' }),
+    J('lid-wbw-add', 'lid', 'monthly', 'phone', 'Add a cost: I paid for strings and a cab', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: "Ik → Mijn geld → Uitgave toevoegen (evening optional; the event's Kosten too)", act: true,
+      steps: [...ik, ikSec('wiebetaaldwat', '^Mijn geld')], goal: '#wbwAdd [data-w=new]' }),
     J('lid-me', 'lid', 'monthly', 'phone', 'Who am I here: my bands, roles, money, account (U43)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Ik → Overzicht',
       steps: [...ik], goal: '.ovband' }),
-    J('lid-balance', 'lid', 'monthly', 'phone', 'Do I owe anyone? ("Alles verrekend" or jij krijgt / jij geeft per person, U67)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Ik → Geld: per band, then per person (I09; Vandaag → Geld after a gig) (Ik Geld tile)',
-      steps: [...ik, ikSec('wiebetaaldwat', '^Geld')], alts: [[nav('vandaag'), tap('#tMoney')]], goal: '#wbwTotal' }),
+    J('lid-balance', 'lid', 'monthly', 'phone', 'Do I owe anyone? ("Alles verrekend" or jij krijgt / jij geeft per person, U67)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Ik → Mijn geld: per band, then per person (I09; Vandaag → Geld after a gig) (Ik Geld tile)',
+      steps: [...ik, ikSec('wiebetaaldwat', '^Mijn geld')], alts: [[nav('vandaag'), tap('#tMoney')]], goal: '#wbwTotal' }),
     // U92: on a phone Band opens on a section list with a live line per tab, so the cash is on the landing.
     ...[
       ['lid-fund-en','en','lid','Money'],
@@ -854,7 +857,7 @@ export const JOURNEYS = c => {
     J('lid-embed', 'lid', 'rare', 'desk', 'Stop embedded YouTube/Spotify players', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen', act: true,
       steps: inst('luisteren', 'f-embeds'), goal: '[data-set=embeds]' }),
     J('lid-spotify', 'lid', 'rare', 'desk', 'Link my Spotify account', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen', noPath: 'switched off on this server (an admin enables it in Beheer); the row is absent' }),
-    J('lid-spotify-refused', 'lid', 'once', 'desk', 'See why Spotify refused my link and what to do next', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 1, home: 'Ik → Instellingen → Luisteren en diensten', noPath: 'needs Spotify switched on and a refusing account; covered by spotify.mjs (0 taps after the consent: the card names the reason beside Spotify-toegang vragen)' }),
+    J('lid-spotify-refused', 'lid', 'once', 'desk', 'See why Spotify refused my link and what to do next', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 1, home: 'Ik → Instellingen → Spelers en diensten', noPath: 'needs Spotify switched on and a refusing account; covered by spotify.mjs (0 taps after the consent: the card names the reason beside Spotify-toegang vragen)' }),
     J('lid-spotify-playlist', 'lid', 'monthly', 'desk', 'Put a setlist in my Spotify, off my profile', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Setlijst → Meer → Naar Spotify', noPath: 'needs a linked Spotify, switched off on this server; covered by spotify.mjs (2 taps from the setlist: Meer, Naar Spotify, then Opslaan in Spotify)' }),
     J('passief-afspeellijst', 'lid', 'monthly', 'phone', 'Hear the set in the car from the playlist a bandmate shared, without linking my own Spotify', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'Setlijst (the Spotify row under the title)', noPath: 'needs Spotify switched on and a bandmate who saved and shared the set; covered by spotify.mjs (1 tap from the set the group-app link opens: the playlist row, which opens Spotify)' }),
     J('lid-spotify-whole', 'lid', 'once', 'phone', 'Hear the whole song instead of a 30 s Spotify preview', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 1, home: 'Meespelen (the 30 s note: Zet Hele nummers aan)', noPath: 'needs a linked Spotify, switched off on this server; covered by spotify.mjs (1 tap from the note, then Spotify\'s consent)' }),
@@ -1397,7 +1400,7 @@ export const JOURNEYS = c => {
     // W30 (A1 3C): R1 with a stand-in puts the song she has open on the stand-in's leerlijst; the chip says whose list it is on.
     // On a phone the chip's action is in ⋯ (leader, 24 Dec).
     J('leider-leerlijst-geven', 'leider', 'monthly', 'desk', "Put the open song on the stand-in's leerlijst", {
-      moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:2, prep:c.sheetShown, home:'Song → Leerlijst chip (lids) → Vera (on a phone ⋯ → Op leerlijst van…)', act:true, fold:true,
+      moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:2, prep:c.sheetShown, home:'Song → Op de werklijst van chip (lids) → Vera (on a phone ⋯ → Op de werklijst van…)', act:true, fold:true,
       steps:[...songs,T('Zomerregen',{sel:'[data-k]'}),tap('#sLearnOf',{vp:1440}),objMore,tap('.pop [data-a=learn]',{vp:390})], goal:{t:'Vera',sel:'[data-choice]'},
       trigger:{kind:'the open song',path:`/liedjes/${c.ids.zomerregen}`,steps:[tap('#sLearnOf',{vp:1440}),objMore,tap('.pop [data-a=learn]',{vp:390})]} }),
     J('lid-song-click', 'lid', 'weekly', 'phone', 'Start the chart tempo while picking up an instrument', {
@@ -1537,13 +1540,13 @@ export const JOURNEYS = c => {
       goal: '#scDates:not(:empty)' }),
     J('leider-until', 'leider', 'rare', 'desk', "Set or move an invaller's last day", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: "Band → Leden → the invaller's card", act: true,
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' }), T('Vera', { sel: '[data-person]' })], goal: '[data-until-of]' }),
-    J('leider-leerlijst', 'leider', 'monthly', 'desk', 'Give the invaller songs to learn', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Band → Leden → Leerlijst', act: true,
-      // Leerlijst maken on Leden starts on the invaller without a list (U70).
-      steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' })], goal: '#learnMake button.pri' }),
+    J('leider-leerlijst', 'leider', 'monthly', 'desk', 'Give the invaller songs to learn', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Agenda → the gig → its set block: Werklijst uit deze set', act: true,
+      // M54 (A2 COH-3): one Werklijst; it is given from the gig it is for, no longer from Band → Leden.
+      steps: [...upcoming, tap(`#agList [data-gig="${c.demo.jam}"] .agwhen`)], goal: '#afLearn:not([hidden]) #afLearnGo' }),
     // E91: learn these 40 by Friday. From the gig itself, its set (in set order, with the set's key, capo and
     // version) onto the invaller's werklijst: the gig page's set block, the invaller picked, one button.
     J('invaller-40', 'leider', 'monthly', 'desk', "Give the stand-in exactly this gig's songs to learn", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3,
-      home: 'Agenda → the gig → its set block: Leerlijst uit deze set (invaller picked) → Leerlijst maken', act: true,
+      home: 'Agenda → the gig → its set block: Werklijst uit deze set (invaller picked) → Op de werklijst zetten', act: true,
       steps: [...upcoming, tap(`#agList [data-gig="${c.demo.jam}"] .agwhen`)], goal: '#afLearn:not([hidden]) #afLearnGo' }),
     // I09: readiness has one home, on top of the gig's page; Vandaag → Straks and Band → Overzicht point there.
     J('leider-ready', 'leider', 'weekly', 'desk', 'Is the band ready for the gig? (U45)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 1, home: 'the gig page → Klaar voor …? (first block; Straks and Band → Overzicht point there)',
@@ -1613,8 +1616,8 @@ export const JOURNEYS = c => {
       steps: [...nextSet, tap('[data-a=options]', { vp: 1440 }), setMore, T('^Lesbrief', { sel: '[data-a=lesbrief],.pop [role=menuitem]' }), tap('#lbPanel [data-b=addtask]'), tap('#lbPanel [data-b=preview]')],
       goal: '#lbPreview:not([hidden])' }),
     J('leider-welke-set', 'leider', 'weekly', 'desk', 'Which set fits the next show? Compare its tempo outline with the others', {
-      moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: 'Setlijsten → Eerstvolgende setlijst',
-      steps: [nav('setlijsten', { vp: 1440 }), agenda, tap('#vAgenda [data-agseg=sets]', { vp: 390 })],
+      moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: 'Setlijsten (Meer → Setlijsten on a phone, M32) → Eerstvolgende setlijst',
+      steps: [nav('setlijsten')],
       goal: '#lNext .verloop svg[role=img], #lList .setarc[role=img]' }),
     // J53-1: ordering the set at the desk, "does it flow?": Het verloop draws the set as a tempo map where the duration strip was (0 taps
     // in the page); a member on the phone finds the same drawing under the running order. A block opens its song, as the row does.
@@ -1678,9 +1681,9 @@ export const JOURNEYS = c => {
       steps: [nav('oefenen')], goal: see('^Voor .+ · van|^Van de band', { in: '#prLearnG', sel: 'h3' }),
       trigger: { kind: 'gig pack link (Leren voor dit optreden)', path: gig, steps: [T('Leren voor dit optreden', { in: '#insp' })] } }),
     J('inv-learn-push', 'invaller', 'weekly', 'phone', 'A notice that songs were put on my leerlijst (U48)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'bell / push → Oefenen → Voor {gig} · van …',
-      steps: [tap('#noticeBtn'), T('leerlijst', { not: 'nav.rail' })], goal: see('^Voor .+ · van|^Van de band', { in: '#prLearnG', sel: 'h3' }) }),
+      steps: [tap('#noticeBtn'), T('op je werklijst', { not: 'nav.rail' })], goal: see('^Voor .+ · van|^Van de band', { in: '#prLearnG', sel: 'h3' }) }),
     J('inv-learn-vandaag', 'invaller', 'daily', 'phone', 'The leerlijst from the start page', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'Vandaag → Leren voor {gig} (counts only, links to the one list)',
-      steps: [nav('vandaag')], goal: { t: 'Leren voor|Mijn leerlijst', in: '#tLeren', sel: 'a' } }),
+      steps: [nav('vandaag')], goal: { t: 'Leren voor|Mijn werklijst', in: '#tLeren', sel: 'a' } }),
     // U96: an invaller's loop has three stations; Oefenen is her leerlijst, one tap. The line is on
     // Band → Overzicht (P0-24); Vandaag keeps the leerlijst tile.
     J('inv-loop-next', 'invaller', 'weekly', 'phone', "A glance: my three steps as invaller, and my leerlijst from there (U96; on Band → Overzicht since P0-24)", { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Band → Overzicht → Muziek maken (Oefenen, Spelen, Terugluisteren); Oefenen opens her leerlijst',
@@ -1804,7 +1807,8 @@ export const JOURNEYS = c => {
     // I20 F12: a new member's first set, through the tour's chapter De set en het podium (Voor jou in a full band).
     J('lid-eerste-set', 'nieuw', 'once', 'phone', 'Learn the set from the tour', {
       moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 2, home: 'Vandaag → the line → Rondleiding → De set en het podium', prep: c.tourFresh,
-      steps: [tap('#tourLineGo'), tap('#tourBook [data-chapter=set]')], goal: '#appTour[data-step^="set."][data-ready] [data-next]' }),
+      // On a phone the chapter opens with its wayfinder card, "Setlijsten vind je onder Meer" (M32: Setlijsten is a place under Meer).
+      steps: [tap('#tourLineGo'), tap('#tourBook [data-chapter=set]')], goal: '#appTour[data-step^="set."][data-ready] [data-next], #appTour[data-step=wayfinder] .tourRing:not([hidden])' }),
     // I20 F12: the founder's song list into the band; chapter Liedjes erin ends on Nu echt with the same import.
     J('oprichter-lijst-importeren', 'leider', 'once', 'phone', 'Import the band’s song list in one go', {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Liedjes → + Liedje → Hele map of zip (also the tour: Liedjes erin → Nu echt)', act: true,
@@ -1853,17 +1857,24 @@ export const JOURNEYS = c => {
     // These start where the newcomer starts: the link as pasted in a chat, signed out. Each arrival
     // takes a fresh personal link from the fixture's pool (a personal link works once); afterwards the
     // visitor is signed out again and the newcomer leaves the band (c.unjoin). Counted: the 16+ tick,
-    // Meedoen, Later on the second-way sheet, then Vandaag. The journeys below start where Mila landed.
-    J('new-invite-landing', 'bezoeker', 'once', 'phone', 'The invite link: where am I, what first?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, who: 'R2',
-      home: '/i/{code} (persoonlijk, name filled in) → 16+ → Meedoen → the second-way sheet: Later → Vandaag: Welkom in {band}, Begin hier',
-      now: 'measured from Vandaag only; the banner, the 16+ tick and the second-way sheet were outside the count (A1 C9)',
+    // Meedoen, then Vandaag. A2 M28: Meedoen makes the passkey in the same tap where the browser can
+    // (this runner has none: no -public-url), and the second-way sheet waits for the first answer.
+    J('new-invite-landing', 'bezoeker', 'once', 'phone', 'The invite link: where am I, what first?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 2, who: 'R2',
+      home: '/i/{code} (persoonlijk, name filled in) → 16+ → Meedoen (the passkey in the same tap) → Vandaag: Welkom in {band}, Begin hier',
+      now: 'W95: 16+ → Meedoen → the second-way sheet: Later → Vandaag (3)',
       start: c.freshPersonal || '/', prep: secondWayDue, cleanup: c.unjoin,
-      steps: [tap('#inbAgeBox'), tap({ t: '^Meedoen$', in: '#inbA', sel: 'button' }), tap('dialog[open] [data-sw=later]')], goal: { t: 'Welkom in De Demoband', sel: 'h2' } }),
+      steps: [tap('#inbAgeBox'), tap({ t: '^Meedoen$', in: '#inbA', sel: 'button' })], goal: { t: 'Welkom in De Demoband', sel: 'h2' } }),
     // A2 FT-5: from the link in a direct message to the first real answer, Kan on the next date (budget 5).
     J('nieuw-link-tot-kan', 'bezoeker', 'once', 'phone', 'From the personal invite in a chat to my first answer: Kan on the next rehearsal', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 5, maxTaps: 5, who: 'R4', act: true,
-      home: '/i/{code} → 16+ → Meedoen → Later → Vandaag → Straks: Kom je? → Kan',
+      home: '/i/{code} → 16+ → Meedoen → Vandaag → Straks: Kom je? → Kan',
+      now: 'W95: 16+ → Meedoen → Later → Kom je? → Kan (5)',
       start: c.freshPersonal || '/', prep: secondWayDue, cleanup: c.unjoin,
-      steps: [tap('#inbAgeBox'), tap({ t: '^Meedoen$', in: '#inbA', sel: 'button' }), tap('dialog[open] [data-sw=later]'), tap('#tKom')], goal: '#inspB .plkom [data-ans=kan]' }),
+      steps: [tap('#inbAgeBox'), tap({ t: '^Meedoen$', in: '#inbA', sel: 'button' }), tap('#tKom')], goal: '#inspB .plkom [data-ans=kan]' }),
+    // A2 M28: who joined without a passkey is asked for a second way in only after the first answer.
+    J('nieuw-kan-dan-tweede-weg', 'bezoeker', 'once', 'phone', 'After my first Kan: how do I get back in if I lose my phone?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 5, maxTaps: 5, who: 'R4', act: true,
+      home: '/i/{code} → 16+ → Meedoen → Kom je? → Kan → the second-way sheet opens by itself',
+      start: c.freshPersonal || '/', prep: secondWayDue, cleanup: c.unjoin,
+      steps: [tap('#inbAgeBox'), tap({ t: '^Meedoen$', in: '#inbA', sel: 'button' }), tap('#tKom'), tap('#inspB .plkom [data-ans=kan]')], goal: '#secondWay[open] #swPhrase' }),
     // A2 FT-1, FT-5: the group link (what Begin hier proposes to a founder) needs a lid's yes. The bandmate
     // types a name, ticks 16+ and asks; the wait screen says the lids now see it (they get the notice at once).
     J('nieuw-groepslink-vragen', 'bezoeker', 'once', 'phone', 'Ask to join with the band\'s link from the group chat, and see what happens next', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, who: 'R3',
@@ -1895,8 +1906,8 @@ export const JOURNEYS = c => {
     // Jules knows a guitarist who is not on Akkoord: Ik → Uitnodigen, a link with a note, shared in WhatsApp.
     J('lid-invite-musician', 'lid', 'rare', 'phone', 'Invite a musician I know onto Akkoord (no band access)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Uitnodigen → Uitnodiging maken (Delen / Kopiëren)', act: true,
       steps: [...ik, ikSec('uitnodigen', 'Uitnodigen')], alts: [[nav('ik'), ikSec('uitnodigen', 'Uitnodigen')]], goal: '#ivNew button' }),
-    J('visitor-second-band', 'bezoeker', 'once', 'phone', 'Sign in before accepting another band’s invitation on a new device', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: '/i/{code} → Log in → device code', act: true,
-      start: c.bandInvite || '/', steps: [tap('#inbLogin')], goal: '#loginCard[open] #loginCode',
+    J('visitor-second-band', 'bezoeker', 'once', 'phone', 'Sign in before accepting another band’s invitation on a new device', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: '/i/{code} → Log in → passkey or Koppel dit apparaat', act: true,
+      start: c.bandInvite || '/', steps: [tap('#inbLogin')], goal: '#loginCard[open] #loginPair',
       trigger: { kind: 'a band invitation', path: c.bandInvite || '/', steps: [tap('#inbLogin')] } }),
     // E16 (DESIGN §6.1): Jules typed Lotte's name when he made the link and sent it in a private chat. She opens it
     // on her phone: her name is filled in, she ticks 16+ and Meedoen lets her in at once (no check number, no lid
@@ -1975,7 +1986,7 @@ export const JOURNEYS = c => {
       steps: [...ik, tap('#ovOwn .tmain', { vp: 1440 }), tap('#ikSecs [data-tab=opnames]', { vp: 390 })], goal: '#ownAdd' }),
     // E93 (C21): weeks after the end, a dep looks up the own notes they wrote on the old band's songs.
     J('dep-notes', 'zonderband', 'monthly', 'phone', 'My own notes on a band\'s songs, after I stopped playing there (E93)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, who: 'R5',
-      home: 'Ik → Overzicht → Eigen aantekeningen (also Afscheid → Eigen aantekeningen)',
+      home: 'Ik → Overzicht → Mijn notities (also Afscheid → Mijn notities)',
       steps: [...ik, tap('#ovNotes .tmain', { vp: 1440 }), tap('#ikSecs [data-tab=aantekeningen]', { vp: 390 })], goal: see('rustig inzetten', { sel: '#ikNotes [data-kn-item=note]' }) }),
     J('nob-request', 'zonderband', 'rare', 'desk', 'Start a band of my own', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'band chip → Nieuwe band beginnen', act: true,
       steps: [tap('#bandBtn'), menu('Nieuwe band beginnen')], goal: 'dialog.dlg[open] input' }),
@@ -2095,7 +2106,7 @@ export const JOURNEYS = c => {
       steps: [tap('#admBtn'), ...admTab('machines')], goal: '#admMove #admStorage [data-durable]' }),
     J('adm-failed-jobs', 'admin', 'rare', 'desk', 'See what failed on a machine and retry it (Taken, M13)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Beheer → Bewaken → Taken',
       steps: [tap('#admBtn'), ...admTab('bewaken'), tap('.admsubs [data-view=taken]'), tap('#admJobs [data-view=failed]')], goal: '#admJobs[data-view=failed] [data-view=failed][aria-pressed=true]',
-      trigger: { kind: 'Overzicht: Mislukte taken', path: '/beheer?tab=bewaken&view=taken&focus=admRuns&jobs=failed' } }),
+      trigger: { kind: 'Overzicht: Mislukte verwerking', path: '/beheer?tab=bewaken&view=taken&focus=admRuns&jobs=failed' } }),
     J('adm-plan', 'admin', 'rare', 'desk', "Change a band's plan", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Beheer → Bands → the band',
       steps: [tap('#admBtn'), ...admTab('bands'), tap({ t: 'De Demoband', in: '#admBands', sel: 'a' })], goal: '.admbandplan select[data-plan]' }),
     J('adm-mediator', 'admin', 'rare', 'desk', 'Make someone a bemiddelaar', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Beheer → Mensen → Accounts',

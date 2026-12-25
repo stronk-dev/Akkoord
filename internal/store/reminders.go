@@ -265,3 +265,67 @@ func (s *Store) Remind(ctx context.Context, m Member, q Reminder) ([]int64, bool
 	}
 	return ids, false, nil
 }
+
+// AskOnce asks members ids about date ev once, the way a new date asks
+// (M37: putting someone on a date asks them; A2 BC-4): the same reminder
+// notice as Herinner, by push and mail under their "datum" kind, only for
+// who the date now asks, has not answered, is not held elsewhere, has not
+// muted reminders and has not been asked about it before. It never claims
+// the band's reminder of the day, so a Herinner later that day still goes
+// to the others. Returns who was asked.
+func (s *Store) AskOnce(ctx context.Context, m Member, ev int64, ids []int64) ([]int64, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	ws := m.Workspace.ID
+	e, err := s.Event(ctx, ws, ev)
+	if err != nil {
+		return nil, err
+	}
+	q := Reminder{Event: ev, Day: e.Day, Part: e.Part}
+	if !q.liveEvent(ctx, s.DB, ws, s.clockNow()) {
+		return nil, nil
+	}
+	busy, err := s.reminderBusy(ctx, ws, q)
+	if err != nil {
+		return nil, err
+	}
+	skip, err := s.unasked(ctx, ws, ev)
+	if err != nil {
+		return nil, err
+	}
+	where, args := q.waiting()
+	at := nowMS()
+	var out []int64
+	for _, id := range ids {
+		if busy[id] || skip[id] || id == m.ID {
+			continue
+		}
+		var ok bool
+		if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM members sender `+where+` AND sender.id = ? AND m.id = ?)
+			AND NOT EXISTS (SELECT 1 FROM notices WHERE member_id = ? AND kind = 'reminder' AND event_id = ?)`,
+			append(append([]any{ws}, args...), m.ID, id, id, ev)...).Scan(&ok); err != nil {
+			return out, err
+		}
+		if !ok {
+			continue
+		}
+		if _, err := s.DB.ExecContext(ctx, `INSERT INTO notices(member_id, kind, by_member, created_at, event_id, day, what) VALUES (?, 'reminder', ?, ?, ?, ?, ?)`,
+			id, m.ID, at, ev, e.Day, e.Part); err != nil {
+			return out, err
+		}
+		s.noticed(0, id, 0)
+		out = append(out, id)
+	}
+	return out, nil
+}
+
+// Unasked: the band's invallers date ev does not ask (askedRule), read
+// before a change that may add or remove them (a line-up save, a delete).
+func (s *Store) Unasked(ctx context.Context, ws, ev int64) map[int64]bool {
+	skip, err := s.unasked(ctx, ws, ev)
+	if err != nil {
+		return map[int64]bool{}
+	}
+	return skip
+}

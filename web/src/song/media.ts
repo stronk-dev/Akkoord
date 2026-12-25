@@ -60,4 +60,3 @@ export function youtubeEmbed(id: string, origin: string, start = 0, host: Youtub
 }
 
 export const spotifyUri = (m: Extract<Media, { kind: 'spotify' }>) => `spotify:${m.type}:${m.id}`;
-export const spotifyEmbed = (m: Extract<Media, { kind: 'spotify' }>) => `https://open.spotify.com/embed/${m.type}/${m.id}`;

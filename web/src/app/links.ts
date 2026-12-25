@@ -25,10 +25,10 @@ let secondLid = false;
 export const setSecondLid = (on: boolean) => { secondLid = on };
 /** The open approvals as last loaded (Leden marks the members they are about). */
 export const openApprovals = () => approvalList;
-interface Link { ref: string; kind: 'device' | 'invite' | 'personal' | 'direct' | 'share' | 'scat'; name: string; creator: string; created: number; expires: number; uses: number }
+interface Link { ref: string; kind: 'device' | 'invite' | 'personal' | 'direct' | 'share' | 'scat' | 'set'; name: string; creator: string; created: number; expires: number; uses: number }
 /** Someone a personal invite let in, while the lids may still refuse them (store/personal.go). */
-interface Joined { member: number; name: string; for: string; tier: Tier; by?: string; at: number; until: number; /** took over a seat (V12): refusing gives it back */ seat?: boolean }
-const types = uiTable(() => ({ device: 'Apparaat', invite: uiText('uiShell.uitnodiging'), personal: uiText('personal.linkKind'), direct: uiText('uiShell.directeToegang'), share: uiText('learn.collection'), scat: uiText('uiShell.zonderTekst') }));
+interface Joined { member: number; name: string; for: string; tier: Tier; by?: string; at: number; until: number; /** took over a seat (V12): refusing gives it back */ seat?: boolean; /** came in through the founding group link (M20) */ group?: boolean }
+const types = uiTable(() => ({ device: 'Apparaat', invite: uiText('uiShell.uitnodiging'), personal: uiText('personal.linkKind'), direct: uiText('uiShell.directeToegang'), share: uiText('learn.collection'), scat: uiText('uiShell.zonderTekst'), set: uiText('uiShell.setZonderTekst') }));
 const time = (sec: number) => new Date(sec * 1000).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 export let enterCode: string;
@@ -136,9 +136,9 @@ function renderJoined(box: HTMLElement | null, qs: Joined[]) {
   if (!box) return;
   const armed = (id: number) => armedJoin.member === id && armedJoin.until > Date.now();
   box.hidden = !qs.length;
-  changed(box, qs.length ? `<h3>${uiText('personal.joinedTitle')}</h3><p class="small">${uiText(qs.some(q => q.seat) ? 'seat.joinedHint' : 'personal.joinedHint')}</p>` + qs.map(q =>
+  changed(box, qs.length ? `<h3>${uiText('personal.joinedTitle')}</h3><p class="small">${uiText(qs.some(q => q.seat) ? 'seat.joinedHint' : qs.every(q => q.group) ? 'personal.joinedHintGroup' : 'personal.joinedHint')}</p>` + qs.map(q =>
     `<div class="grant" data-joined="${q.member}"${q.seat ? ' data-seat="1"' : ''}><div><b>${esc(uiText(q.seat ? 'seat.joinedAs' : 'personal.joinedAs', { name: q.name, tier: TIER_NAME[q.tier].toLowerCase() }))}</b>
-      <span class="small">${esc(q.seat ? uiText(q.by ? 'seat.linkForBy' : 'seat.linkFor', { by: q.by ?? '' }) : uiText(q.by ? 'personal.linkForBy' : 'personal.linkFor', { name: q.for, by: q.by ?? '' }))} · ${esc(time(q.at))}</span>
+      <span class="small">${esc(q.seat ? uiText(q.by ? 'seat.linkForBy' : 'seat.linkFor', { by: q.by ?? '' }) : q.group ? uiText('personal.viaGroup') : uiText(q.by ? 'personal.linkForBy' : 'personal.linkFor', { name: q.for, by: q.by ?? '' }))} · ${esc(time(q.at))}</span>
       <span class="small">${esc(uiText('personal.refuseUntil', { time: time(q.until) }))}</span></div>
       <div class="row"><button data-refuse="${q.member}" data-name="${esc(q.name)}"${armed(q.member) ? ' data-armed="1"' : ''}>${uiText(armed(q.member) ? 'personal.refuseSure' : 'personal.refuse')}</button></div></div>`).join('') : '');
 }
@@ -206,6 +206,7 @@ async function makeLink(button: HTMLButtonElement, device: boolean) {
     <span class="small">${uiText('uiShell.typDezeCodeOpJe')} <b>${uiText('invite.signIn')}</b> ${uiText('uiShell.staatOpElkePaginaZolang')}</span>` : `<strong class="plate">${esc(r.j.token)}</strong>
     <span class="small">${r.j.for ? `${esc(uiText('personal.madeFor', { name: r.j.for }))} ` : ''}${uiText('uiShell.uitnodigingAls')} <b>${esc(TIER_NAME[t].toLowerCase())}</b>${r.j.until ? ` tot en met <b>${esc(new Date(r.j.until + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }))}</b>, daarna ${r.j.after === 'oud-lid' ? 'oud-lid' : 'aanhang'}` : ''}${r.j.for
       ? esc(uiText(t === 'aanhang' || !secondLid ? 'personal.madeHint' : 'personal.madeHintFourEyes', { name: r.j.for, until: time(r.j.expires) }))
+      : r.j.founding_until ? esc(uiText('founding.madeHint', { date: new Date(r.j.founding_until * 1000).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' }) }))
       : uiText('uiShell.n14DagenGeldigEenLid') + (t === 'aanhang' || !secondLid ? '' : uiText('uiShell.daarnaKeurtEenTweedeLid')) + '.'}</span>${r.j.held ? `<span class="small" id="bHeld"><b>${uiText('uiShell.dezeLinkWachtEerstOp')}</b> ${uiText('uiShell.nieuweUitnodigingenVanJullieBand')}</span>` : ''}`) + `
     <a class="small" href="${esc(r.j.path)}">${esc(url)}</a>
     <div class="row">${device ? '' : `${shareButton('data-share-invite', 'sm pri')}<button type="button" class="sm" data-invite-qr>${icon('camera')} ${esc(uiText('prik.qrShow'))}</button>`}<button class="sm" data-copy-link>${copied ? uiText('live.camCopied') : uiText('context.copyLink')}</button>

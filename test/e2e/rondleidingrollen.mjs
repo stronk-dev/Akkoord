@@ -9,6 +9,8 @@
 // card, the invallerlijst, the jams and the way into a band; Een server
 // beheren never shows an example, and its first ring stands on Server
 // inrichten itself (the Basis card), not on the Uitbreidingen below it.
+// M71: with every read answering after 3.2 s (a slow phone) a chapter keeps
+// all its steps; the plan no longer drops a control that comes late.
 // Coachen (19, after E97): Dirk coaches De Wolven: his Voor jou starts with
 // it; his bands on Vandaag, the set, a remark on a take tried on the screen,
 // and the lesbrief. Invallen names Ik → Invalwerk. At 390 and 1440.
@@ -195,7 +197,9 @@ try {
   check((await tour(D)).chapters.some(c => c.chapter === 'coachen' && c.done_at), 'Coachen is ticked in his account');
 
   // ---------- 16 Het hoognodige: Henk, 390 and 1440 ----------
-  check((await call(A, 'POST', '/api/planner/events', { day: DAY(3), part: 'avond', kind: 'repetitie', state: 'voorstel', setlist: sl.id })).status === 201, 'setup: a rehearsal proposed in three days');
+  // One set per gig (M18): the gig holds the set, so the rehearsal links its own copy.
+  const rehearsal = await call(A, 'POST', '/api/planner/events', { day: DAY(3), part: 'avond', kind: 'repetitie', state: 'voorstel', setlist: sl.id });
+  check(rehearsal.status === 201 && rehearsal.j.setlist > 0, 'setup: a rehearsal proposed in three days');
   for (const [w, h] of [[390, 844], [1440, 900]]) {
     await H.size(w, h);
     await book(H);
@@ -221,7 +225,7 @@ try {
     if (shots) { await H.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] }); await shot(H, `ess-${w}-1-dark`); await H.send('Emulation.setEmulatedMedia', { features: [] }) }
     await next(H);
     s = await step(H, 'hoognodige', 1);
-    check(s.path.endsWith('/setlijsten/' + sl.id) && s.text.includes(nl['songs.print']), `${w} 16.2: the set of that date, with Afdrukken named`, s);
+    check(s.path.endsWith('/setlijsten/' + rehearsal.j.setlist) && s.text.includes(nl['songs.print']), `${w} 16.2: the set of that date, with Afdrukken named`, s);
     await next(H);
     s = await step(H, 'hoognodige', 2);
     check(s.path.endsWith('/ik/agenda') && s.text.includes(nl['firstday.subscribe']), `${w} 16.3: In je eigen agenda`, s);
@@ -332,5 +336,18 @@ try {
     }
     check(await O.until(`return !document.querySelector('#appTour')`), `${w} 21: Klaar`);
   }
+
+  // ---------- M71: a slow phone. Every read of the app answers after 3.2 s, past the plan's 2.5 s
+  // look: the chapter still counts all five steps (it once shrank, down to "1 van 1") ----------
+  await O.size(390, 844);
+  await book(O);
+  await O.ev(`if(!window.__slowFetch){const f=window.fetch.bind(window);window.__slowFetch=1;window.fetch=async(u,o)=>{const p=String(u&&u.url||u);if(p.startsWith('/api/')&&(!o||!o.method||o.method==='GET'))await new Promise(r=>setTimeout(r,3200));return f(u,o)}}`);
+  await start(O, 'server');
+  s = await step(O, 'server', 0, 90000);
+  check(s.path?.endsWith('/beheer') && s.count === count('tour.chServer', 1, 5), 'M71 390 slow reads: Een server beheren still counts 1 of 5', s);
+  for (let i = 1; i < 5; i++) { await next(O); s = await step(O, 'server', i, 60000) }
+  check(s.count === count('tour.chServer', 5, 5), 'M71 390 slow reads: the last step is 5 of 5, none dropped', s);
+  await next(O);
+  check(await O.until(`return !document.querySelector('#appTour')`, 30000), 'M71: Klaar');
   finish();
 } catch (e) { finish(e) }

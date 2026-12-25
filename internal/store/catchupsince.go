@@ -28,17 +28,18 @@ import (
 // changes again, its lines marked from the last time I played it). Dates
 // leave only when answered.
 
-// songChanges appends the songs changed since m last played them.
+// songChanges appends the songs changed since m last played them: practised,
+// or on the songs of a date they said kan to (its set, else its rehearsal
+// programme: M23), or in a night's Gespeeld.
 func (c *Catchup) songChanges(ctx context.Context, tx *sql.Tx, m Member, today string) error {
 	rows, err := tx.QueryContext(ctx, `WITH plays(song, t, day, via) AS (
   SELECT song_id, at, date(at, 'unixepoch', 'localtime'), 'oefenen' FROM practice_log
    WHERE workspace_id = ?1 AND member_id = ?2 AND song_id IS NOT NULL
   UNION ALL
-  SELECT CAST(json_extract(i.value, '$.song') AS INTEGER), unixepoch(e.day, '+1 day'), e.day, e.kind
-   FROM events e JOIN setlists l ON l.id = e.setlist_id AND l.workspace_id = e.workspace_id
-   JOIN json_each(l.body_json, '$.items') i
+  SELECT ds.song_id, unixepoch(e.day, '+1 day'), e.day, e.kind
+   FROM (`+dateSongsSQL("?1")+`) ds JOIN events e ON e.id = ds.event_id
    JOIN availability a ON a.member_id = ?2 AND a.day = e.day AND a.part = e.part AND a.answer = 'kan'
-   WHERE e.workspace_id = ?1 AND e.state = 'bevestigd' AND e.day < ?3 AND json_extract(i.value, '$.song') IS NOT NULL
+   WHERE e.state = 'bevestigd' AND e.day < ?3
   UNION ALL
   SELECT ps.song_id, unixepoch(p.day, '+1 day'), p.day, p.kind FROM played p JOIN played_songs ps ON ps.played_id = p.id
    JOIN events e ON e.id = p.event_id AND e.workspace_id = p.workspace_id

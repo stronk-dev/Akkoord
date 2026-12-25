@@ -43,11 +43,11 @@ interface Doc {
 /** The press kit (presskit.go): the picks, which parts have content, its link. */
 type KitPart = 'bio' | 'photos' | 'tracks' | 'live' | 'plot' | 'contact';
 /** The clip (W75): one short clip from a public release or an Openbaar take. */
-interface KitClip { kind: 'release' | 'take'; id: number; title: string; day?: string; duration?: number }
+interface KitClip { kind: 'release' | 'take' | 'replay'; id: number; title: string; day?: string; duration?: number; video?: boolean }
 interface Kit {
   kit: Record<KitPart | 'on', boolean> & { contact_text: string; contact_at?: number; clip_kind: '' | KitClip['kind']; clip_id?: number; clip_start: number };
   has: { bio: boolean; photos: boolean; tracks: number; live: number; plot: boolean; ask: boolean }; url?: string;
-  clips?: KitClip[]; clip_ok?: boolean; clip_len?: number;
+  clips?: KitClip[]; clip_ok?: boolean;
 }
 
 export const LINKS: [keyof Links, string, string][] = [
@@ -447,14 +447,15 @@ function clipSeconds(v: string): number | null {
 }
 const clipClock = (n: number) => `${Math.floor(n / 60)}:${String(Math.floor(n % 60)).padStart(2, '0')}`;
 
-/** Clip (W75): which public release or Openbaar take, and from which second.
- *  The kit and the public page play at most clip_len seconds from there. */
+/** Clip (W75, M63): which public release, Openbaar take or public replay,
+ *  and from which second. The kit and the public page play it as-is from
+ *  there: audio as audio, a video release or replay as video, no cap. */
 function clipForm() {
   if (!kit) return '';
   const k = kit.kit, clips = kit.clips || [];
   const val = (c: { kind: string; id: number }) => `${c.kind}:${c.id}`;
   const cur = k.clip_kind ? `${k.clip_kind}:${k.clip_id}` : '';
-  const opt = (c: KitClip) => `<option value="${val(c)}"${val(c) === cur ? ' selected' : ''}>${esc(c.title)}${c.duration ? ` · ${clipClock(c.duration)}` : ''}</option>`;
+  const opt = (c: KitClip) => `<option value="${val(c)}"${val(c) === cur ? ' selected' : ''}>${esc(c.title)}${c.video ? ` · ${uiText('uiBand.kitClipVideo')}` : ''}${c.duration ? ` · ${clipClock(c.duration)}` : ''}</option>`;
   const group = (kind: KitClip['kind'], label: string) => {
     const list = clips.filter(c => c.kind === kind);
     return list.length ? `<optgroup label="${esc(label)}">${list.map(opt).join('')}</optgroup>` : '';
@@ -462,7 +463,7 @@ function clipForm() {
   const gone = k.clip_kind && !kit.clip_ok ? `<p class="small warn" id="bpClipGone" role="status">${uiText('uiBand.kitClipGone')}</p>` : '';
   const none = !clips.length ? `<p class="small" id="bpClipEmpty">${uiText('uiBand.kitClipEmpty')}</p>` : '';
   return `<form id="bpClipForm" class="form" data-owner="${owner()}"><h5>${uiText('uiBand.kitClip')}</h5><p class="small">${uiText('uiBand.kitClipHint')}</p>${gone}${none}
-    ${clips.length || k.clip_kind ? `<div class="row"><label class="field"><span>${uiText('uiBand.kitClipLabel')}</span><select name="clip"><option value="">${uiText('uiBand.kitClipNone')}</option>${group('release', uiText('uiBand.kitClipReleases'))}${group('take', uiText('uiBand.kitClipTakes'))}</select></label>
+    ${clips.length || k.clip_kind ? `<div class="row"><label class="field"><span>${uiText('uiBand.kitClipLabel')}</span><select name="clip"><option value="">${uiText('uiBand.kitClipNone')}</option>${group('release', uiText('uiBand.kitClipReleases'))}${group('take', uiText('uiBand.kitClipTakes'))}${group('replay', uiText('uiBand.kitClipReplays'))}</select></label>
     <label class="field"><span>${uiText('uiBand.kitClipFrom')}</span><input name="start" inputmode="numeric" autocomplete="off" size="6" value="${clipClock(k.clip_start || 0)}"></label></div>
     <div class="actions"><button class="pri">${icon('check')} ${uiText('uiBand.kitClipSave')}</button></div>` : ''}</form>`;
 }
@@ -521,18 +522,6 @@ async function savePage(patch: Partial<Page> & { bio?: string; city?: string }, 
   return true;
 }
 
-/** Switch the band's public page on (a lid, from the release dialog): the
- *  same PUT as the switch in Band → Bandpagina. Resolves the page's slug, or ''
- *  with a toast when it could not. */
-export async function publicPageOn(): Promise<string> {
-  const r = await api<Doc>('GET', '/api/band/page', undefined, true);
-  if (!r.ok) { toast(uiText('uiBand.lukteNietProbeerHetOnder'), 5000, 'shake'); return '' }
-  if (!r.j.public_allowed) { toast(r.j.public_refused === 'plan' ? uiText('uiBand.julliePlanHeeftGeenOpenbare') : uiText('uiBand.openbareBandpaginaSStaanOp'), 5000, 'shake'); return '' }
-  doc = r.j;
-  if (!(await savePage({ public: { ...r.j.page.public, on: true } }))) return '';
-  const again = await api<Doc>('GET', '/api/band/page', undefined, true);
-  return again.ok ? again.j.page.public.slug || 'on' : 'on';
-}
 
 /** A wide picture (the group photo): long edge at most 1600 px, never cropped; WebP where the browser can, else JPEG. Re-encoding drops the file's metadata; the server strips it again. */
 async function shrinkWide(f: Blob): Promise<Blob> {

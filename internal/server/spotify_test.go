@@ -5,12 +5,15 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/stronk-dev/akkoord/internal/store"
 )
 
 // spotifyEnv: a server whose member-link client talks to the fake Spotify,
@@ -485,5 +488,41 @@ func TestSpotifyTrackOf(t *testing.T) {
 		if got := spotifyTrackOf(body); got != want {
 			t.Errorf("%q: %q", body, got)
 		}
+	}
+}
+
+// Naar Spotify takes the evening's Achter de hand too (M44, A2 BC-9): after
+// the set's songs, the band's reserve with the set's own adds and minus its
+// leave-outs and the songs on the set, marked as reserve.
+func TestSpotifyListTakesTheReserve(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "De Wolven")
+	a := joined(t, ts, st, ws, "Bram")
+	song := func(title string) int64 {
+		var s struct{ ID int64 }
+		want(t, a.do("POST", "/api/songs", map[string]string{"body": "Title: " + title + "\nhttps://open.spotify.com/track/2222222222BBBBBBBBBBBB\n\n[Couplet]\nC\nla"}, &s), 201)
+		return s.ID
+	}
+	zon, maan, wind, ster := song("Zon"), song("Maan"), song("Wind"), song("Ster")
+	for _, id := range []int64{maan, wind, zon} {
+		want(t, a.do("PUT", "/api/setlists/reserve/"+itoa(id), nil, nil), 204)
+	}
+	var set struct{ ID int64 }
+	want(t, a.do("POST", "/api/setlists", map[string]any{"name": "Kroon", "items": []SetItem{{Song: zon}}, "reserve": map[string]any{"add": []int64{ster}, "skip": []int64{wind}}}, &set), 201)
+	var me store.Member
+	want(t, a.do("GET", "/api/me", nil, &me), 200)
+	h := New(st.DB).(Handler)
+	defer h.Close()
+	l, err := h.jobs.s.spotifyList(ctx, me, "setlist", set.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, s := range l.songs {
+		got = append(got, fmt.Sprint(s.Title, s.Reserve))
+	}
+	if strings.Join(got, ",") != "Zonfalse,Maantrue,Stertrue" {
+		t.Fatalf("set then the evening's reserve by title: %v", got)
 	}
 }

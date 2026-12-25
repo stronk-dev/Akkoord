@@ -155,7 +155,7 @@ const CSS = `
 .tile .tmore{font-size:13.5px;justify-self:start;color:var(--accent-text);text-decoration:none;font-weight:600}.tile .tmore:hover{text-decoration:underline}
 .tile .tlines{display:grid;gap:0;border-top:1px solid var(--line)}.tile .tline{display:flex;align-items:center;gap:8px;min-height:44px;padding:4px 0;border:0;border-bottom:1px solid var(--line);background:none;color:inherit;font:inherit;font-size:14.5px;text-align:left;text-decoration:none;cursor:pointer;width:100%}.tile .tline span{flex:1;min-width:0;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tile .tline svg{width:16px;height:16px;flex:none;color:var(--accent-text)}.tile .tline:hover b{text-decoration:underline}
 .tile .tkomrow{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line)}.tile .tkomrow:has(.tkcov){flex-wrap:wrap;padding-bottom:8px}.tile .tkcov{flex-basis:100%;display:flex;align-items:flex-start;gap:6px;margin:-2px 0 0;color:var(--mut);overflow-wrap:anywhere}.tile .tkcov svg{width:14px;height:14px;flex:none;margin-top:2px}.tile .tkomrow .tline{border-bottom:0;flex:1;min-width:0}.tile .tkans{display:flex;gap:8px;flex:none}.tile .tkans button{min-height:44px;min-width:44px}
-.tile .tregel .tkans{align-items:center}.tile .tregeldone{display:inline-flex;align-items:center;gap:4px;min-height:44px;color:var(--mut);white-space:nowrap}.tile .tregeldone svg{width:14px;height:14px}
+.tile .tregel .tkans{align-items:center}@media (max-width:700px){.tile .tregel.acts{flex-wrap:wrap;padding-bottom:8px}.tile .tregel.acts .tline{flex-basis:100%}.tile .tregel.acts .tkans{flex:1 1 100%;flex-wrap:wrap}.tile .tregel.acts .tkans button{flex:1 1 0}}.tile .tregeldone{display:inline-flex;align-items:center;gap:4px;min-height:44px;color:var(--mut);white-space:nowrap}.tile .tregeldone svg{width:14px;height:14px}
 @media(max-width:700px){.tile .tkomrow.ans{flex-wrap:wrap;padding-bottom:8px}.tile .tkomrow.ans .tkans{flex-basis:100%}.tile .tkomrow.ans .tkans button{flex:1}
   .tile .tkomrow.ans.same{padding-block:6px}.tile .tkomrow.ans.same .tkom{flex:none;width:auto}.tile .tkomrow.ans.same .tkom>span{display:none}.tile .tkomrow.ans.same .tkans{flex:1 1 200px}}
 .tile .tready{display:inline-flex;align-items:center;gap:4px;min-height:44px;justify-self:start;font-size:14.5px;font-weight:600;color:var(--accent-text);text-decoration:none}.tile .tready:hover{text-decoration:underline}.tile .tready svg{width:16px;height:16px}
@@ -268,7 +268,8 @@ const CSS = `
   #vToday .tkop.long .tksum{font-size:20px}
   .tiled>.tile[data-sd=strip]:not(.tlist){display:grid}
   .tiled>.tile[data-sp=strip]:not(.tlist){display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-  .tiled>.tile[data-sp=strip] .tmain{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;flex:1}
+  .tiled>.tile[data-sp=strip] .tmain{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;flex:1 1 12em}
+  .tiled>.tile[data-sp=strip] .tlines{flex-basis:100%}
   .tiled>.tile[data-sp=strip] .tv{font-size:18px}
   .tquick [data-q=record]{order:0}
 }

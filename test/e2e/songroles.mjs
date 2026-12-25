@@ -33,8 +33,10 @@ try{
   const song=(await call(a,'POST','/api/songs',{body:'Title: Zomerregen\n\n[Refrein]\nAm\n'})).j.id;
   const roles='/api/songroles/'+song;
   const set=(await call(a,'POST','/api/setlists',{name:'Vrijdagavond',items:[{song}]})).j.id;
-  const evening=async day=>(await call(a,'POST','/api/planner/events',{day,part:'avond',kind:'repetitie',setlist:set})).j.id;
-  const first=await evening('2030-07-12'),second=await evening('2030-07-13');
+  const evening=async day=>(await call(a,'POST','/api/planner/events',{day,part:'avond',kind:'repetitie',setlist:set})).j;
+  // One set per gig (M18): the second evening links its own copy of the set.
+  const firstEv=await evening('2030-07-12'),secondEv=await evening('2030-07-13');
+  const first=firstEv.id,second=secondEv.id,secondSet=secondEv.setlist;
   await call(a,'PUT','/api/planner/availability',{day:'2030-07-12',part:'avond',answer:'niet'});
   await call(b,'PUT','/api/planner/availability',{day:'2030-07-12',part:'avond',answer:'kan'});
   await a.go('/liedjes/'+song);
@@ -67,12 +69,16 @@ try{
     const choice=path+'[name=voiceKind]';
     check(await a.ev(`return document.querySelectorAll('${choice}').length===2&&!document.querySelector('${choice}:checked')`),'a new voice needs an explicit kind');
     if(await a.ev(`return !!document.querySelector('${choice}')`))await a.click(choice+'[value=own]');
-    await a.type(path+'[name=cue]','Tweede refrein');
+    // Inzet (M46): a picker over the song's sections that writes the cue into the text.
+    check(await a.until(`return !document.querySelector('${path}select[data-entry]')?.disabled`),'Inzet lists the song\'s sections');
+    await a.type(path+'select[data-entry]','0');
     await a.click(path+'[type=submit]');
     check(await text(a,path+'.srBody',label),'created '+label);
   };
   await add('Tweede stem hoog');
   await add('Tweede stem laag');
+  check(await a.until(`const b=(await (await fetch('/api/songs/${song}')).json()).body;return /\\[Refrein\\]\\n(> Tweede stem (hoog|laag): valt in\\n){2}/.test(b)&&b.includes('hoog: valt in')&&b.includes('laag: valt in')`),'Inzet wrote each part\'s cue under [Refrein] in the song text');
+  check(await text(a,path+'.srBody','Valt in bij Refrein'),'the Bezetting reads the Inzet back from the text');
   check((await call(a,'GET',roles)).j.parts.slice(-2).every(p=>p.own_part===true),'own voice choice is saved on the song');
   check(await text(a,'#sMineParts','2 open'),'the song updates its coverage after adding open parts');
   check(await a.ev(`return [...document.querySelectorAll('.songRoles section')].every(el=>el.querySelectorAll('button').length<=2)&&!!document.querySelector('.songRoles [data-part="0"] [data-role=practice]')`),'my worklist is visible and secondary actions are collapsed');
@@ -135,7 +141,7 @@ try{
   await b.click(path+'[data-part="0"] [data-role=offer]');
   check(await text(b,path+'[data-part="0"]','aangeboden'),'offer to fill a gap on one evening');
   check(await b.until(`return [...document.querySelectorAll('.srSong')].some(s=>s.textContent.includes('Anna kan niet')&&s.textContent.includes('Pim')&&s.textContent.includes('aangeboden')&&s.textContent.includes('Vervanging nodig'))`),'available volunteer is separate from the confirmed absent player');
-  const night=async id=>(await call(b,'GET',roles+'?set='+set+'&event='+id)).j;
+  const night=async id=>(await call(b,'GET',roles+'?set='+(id===second?secondSet:set)+'&event='+id)).j;
   check((await night(first)).parts[0].players.length===2&&(await night(second)).parts[0].players.length===1,'same set on another night is untouched');
   check((await call(a,'GET',roles)).j.parts[1].players.length===1,'song lineup unaffected by the set exception');
   await b.click(path+'[data-close]');

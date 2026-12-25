@@ -34,7 +34,8 @@ export function groupByMember<T extends Slot>(slots: readonly T[]): {member:numb
   return [...Array.from(people, ([member,slots]) => ({member,slots})),...open];
 }
 export type SlotStateName = 'speelt' | 'over' | 'invaller' | 'misschien' | 'wacht' | 'open' | 'optioneel';
-export interface SlotState extends Slot { state: SlotStateName; by?: number; sub?: string }
+/** sub: the instrument of the substitute who fills it; subAt: its index in the subs given (the name in sub_names). */
+export interface SlotState extends Slot { state: SlotStateName; by?: number; sub?: string; subAt?: number }
 /** A possible player: usual roles, and tier 'invaller' for a stand-in. */
 export type LMember = QMember & { tier?: string };
 
@@ -60,14 +61,14 @@ export function resolveLineup(slots: Slot[], players: LMember[], answerOf: (id: 
     if (s.member && answerOf(s.member) === 'kan') { used.add(s.member); return { ...s, state: 'speelt', by: s.member } }
     return { ...s, state: 'open' };
   });
-  const free = [...subs];
+  const free = subs.map((s, at) => ({ s, at }));
   for (const x of out) {
     if (x.state !== 'open') continue;
     if (optionalVoice(x)) { x.state='optioneel'; continue }
     const p = players.find(p => !used.has(p.id) && answerOf(p.id) === 'kan' && p.roles.some(r => meets(x.role, r)));
     if (p) { used.add(p.id); x.state = 'over'; x.by = p.id; continue }
-    const j = free.findIndex(i => meets(x.role, i));
-    if (j >= 0) { x.state = 'invaller'; x.sub = free.splice(j, 1)[0]; continue }
+    const j = free.findIndex(i => meets(x.role, i.s));
+    if (j >= 0) { const f = free.splice(j, 1)[0]; x.state = 'invaller'; x.sub = f.s; x.subAt = f.at; continue }
     const a = x.member ? answerOf(x.member) : 'niet';
     if (a === 'misschien') x.state = 'misschien';
     else if (!a) x.state = 'wacht';
@@ -104,13 +105,15 @@ export function lineupCoverage(members: LMember[], answerOf0: (id: number) => An
   const answerOf = withSoleLid(members, answerOf0); // a band of one (E95)
   const r = resolveLineup(slots, members, answerOf, subs), want = expectedIds(members, slots, asked);
   const by: Coverage['by'] = { kan: [], misschien: [], niet: [], geen: [] };
+  const notInList: LMember[] = [];
   for (const m of members) {
     const a = answerOf(m.id);
+    if (!a && m.seat) { if (want.has(m.id)) notInList.push(m); continue } // A2 M39: a seat counts once answered for
     if (a || want.has(m.id)) by[a ?? 'geen'].push(m);
   }
   const total = by.kan.length + by.misschien.length + by.niet.length + by.geen.length, can = by.kan.length, maybe = by.misschien.length;
   return {
-    total, can, maybe, no: by.niet.length, open: by.geen.length,
+    total, can, maybe, no: by.niet.length, open: by.geen.length, notIn: notInList.length, notInList,
     green: r.complete,
     level: total ? Math.min(1, (can + maybe / 2) / total) : 0,
     covered: r.slots.filter(x => PLAYED.has(x.state)).map(x => partName(x, members)),
@@ -200,7 +203,7 @@ export interface ScorePlan {
   members: LMember[];
   lineup: Slot[];
   events: { id: number; day: string; part: string; start?: string; state: string; lineup?: Slot[]; subs?: string[] }[];
-  availability: { member: number; day: string; part: string; answer: Answer; confirmed_at: number }[];
+  availability: { member: number; day: string; part: string; answer: Answer; confirmed_at: number; weekly?: boolean; auto?: boolean }[];
   stale_days: number;
   now: number;
 }
@@ -211,7 +214,7 @@ export function lineupScore(plan: ScorePlan, today: string) {
     .slice(0, 4);
   const bars = dates.map(event => {
     const answers = new Map(plan.availability.filter(a => a.day === event.day && a.part === event.part)
-      .map(a => [a.member, effective(a.answer, isStale(a.day, a.confirmed_at, today, plan.now / 1000, plan.stale_days))]));
+      .map(a => [a.member, effective(a.answer, isStale(a, today, plan.now / 1000, plan.stale_days))]));
     const result = resolveLineup(event.lineup ?? lineup, members, id => answers.get(id), event.subs);
     const unmatched = result.slots.slice();
     function take(slot: Slot, exact: boolean) {

@@ -36,8 +36,7 @@ import (
 //	GET  /api/pleinen/{id}/messages/{msg}/scat a song card: scat only
 //	GET  /api/pleinen/{id}/messages/{msg}/audio  a take card (a take in the hub)
 //	GET  /api/pleinen/{id}/messages/{msg}/avatar the author's band-member picture, or the band logo (als band)
-//	GET  /api/pleinen/prefs, PUT /api/pleinen/prefs   quiet hours, the weekly digest
-//	GET  /api/pleinen/digest                   "uit je pleinen" (joined, this week)
+//	GET  /api/pleinen/digest                   "deze week in je pleinen" (joined, per topic, + the weekly tick)
 //	GET  /api/pleinen/hubtakes                 my band's takes in the hub (the card picker)
 //	GET  /api/pleinen/promogigs                my band's bevestigde gigs to come, each with openbaar (the card picker)
 //	PUT  /api/recordings/{id}/hub {on}         a published take into the hub (uploader or lid)
@@ -71,8 +70,6 @@ func (s *server) pleinRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/topics/{id}", s.auth(s.topicPage))
 	mux.Handle("PUT /api/topics/{id}/follow", s.auth(s.followTopic))
 	mux.Handle("POST /api/pleinen/propose", s.auth(s.proposePlein))
-	mux.Handle("GET /api/pleinen/prefs", s.auth(s.getPleinPrefs))
-	mux.Handle("PUT /api/pleinen/prefs", s.auth(s.putPleinPrefs))
 	mux.Handle("GET /api/pleinen/digest", s.auth(s.pleinDigest))
 	mux.Handle("GET /api/pleinen/hubtakes", s.auth(s.hubTakes))
 	mux.Handle("GET /api/pleinen/promogigs", s.auth(s.promoGigs))
@@ -365,35 +362,30 @@ func (s *server) hidePleinMessage(w http.ResponseWriter, r *http.Request) {
 
 // ---------- prefs and the digest ----------
 
-func (s *server) getPleinPrefs(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, s.st.PleinPrefsOf(r.Context(), member(r).Account))
-}
-
-func (s *server) putPleinPrefs(w http.ResponseWriter, r *http.Request) {
-	var p store.PleinPrefs
-	if !readJSON(w, r, &p) {
-		return
-	}
-	if err := s.st.PutPleinPrefs(r.Context(), member(r).Account, p); err != nil {
-		writeErr(w, http.StatusBadRequest, "hours 0–23, tz in minutes")
-		return
-	}
-	writeJSON(w, http.StatusOK, s.st.PleinPrefsOf(r.Context(), member(r).Account))
-}
-
-// pleinDigest: "uit je pleinen", when switched on (optional, off by default).
+// pleinDigest: "deze week in je pleinen" for Scene → Pleinen, read on
+// request (also while the weekly tick is off). weekly says where the person's
+// weekly overview carries it (Ik → Instellingen): "app" (the week in Ik with
+// these lines), "mail" (a count-free line on Monday), or "" (not ticked).
 func (s *server) pleinDigest(w http.ResponseWriter, r *http.Request) {
 	m := member(r)
-	if !s.st.PleinPrefsOf(r.Context(), m.Account).Digest {
-		writeJSON(w, http.StatusOK, map[string]any{"on": false, "pleinen": []any{}})
-		return
-	}
 	d, err := s.st.Digest(r.Context(), m, s.now())
 	if err != nil {
 		serverErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"on": true, "pleinen": d})
+	p, err := s.st.NotificationPrefs(r.Context(), m.Account)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	weekly := ""
+	if p.Digest {
+		weekly = "app"
+		if p.Email && !p.Legacy {
+			weekly = "mail"
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"weekly": weekly, "pleinen": d})
 }
 
 // ---------- takes in the hub ----------

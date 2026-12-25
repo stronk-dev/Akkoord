@@ -4,6 +4,7 @@ import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // and click, chord autocomplete, and a small toolbar of helpers.
 
 import { songHelp } from './songpanels.ts';
+import { cueLints, type CueLint } from '../song/cues.ts';
 import { lineKinds, sectionAt, FIELDS, linkParts, parseSong, tabPrefix, tabRows, type LineKind } from '../song/parse.ts';
 import { splitSystems } from '../song/staff.ts';
 import { namesFor } from '../song/tabgrid.ts';
@@ -47,6 +48,12 @@ export interface EditorHooks {
   chords(): string[];
   /** Song warnings to show under the editor. */
   warnings(): string[];
+  /** Part cues (M46): the singers in this song's Bezetting by name, for Aanwijzing → Zang. */
+  cueSingers?(): string[];
+  /** The band's members by name ([] while unknown): a cue naming nobody of them is pointed out. */
+  bandNames?(): string[];
+  /** "Vervang in alle liedjes": name someone else instead of `name` in every cue of the band's songs. */
+  renameCue?(name: string, anchor: HTMLElement): void;
   /** Right click on a chord over a lyric (row of its chord line, token index): show a menu, with `extra` items (insert a bar). */
   chordMenu?(row: number, tok: number, x: number, y: number, extra: CtxItem[]): void;
   /** "+ Sectie" → "Uit collectie…": a chord-only section from a collectie (reeks.ts). */
@@ -116,9 +123,19 @@ export function highlight() {
   hl.scrollTop = ta.scrollTop; hl.scrollLeft = ta.scrollLeft;
   alignFoldButtons();
   textChanged();
-  const w = hooks.warnings();
-  $('edWarn').hidden = !w.length;
-  $('edWarn').innerHTML = w.map(x => `${icon('warn')} ${esc(x)}`).join('<br>') + (w.some(x => /Onbekend veld/.test(x)) ? ` <button data-a="fields">${uiText('uiLiedjes.welkeVelden')}</button>` : '');
+  const w = hooks.warnings(), cl = cueHints(lines);
+  $('edWarn').hidden = !w.length && !cl.length;
+  $('edWarn').innerHTML = [w.map(x => `${icon('warn')} ${esc(x)}`).join('<br>') + (w.some(x => /Onbekend veld/.test(x)) ? ` <button data-a="fields">${uiText('uiLiedjes.welkeVelden')}</button>` : ''),
+    ...cl.map(c => `<span class="edCue">${icon('info')}${c.kind === 'marker'
+      ? `<span>${esc(uiText('cues.lintMarker', { line: lines[c.row].trim() }))}</span><button type="button" class="sm" data-a="cuefix" data-row="${c.row}">${uiText('cues.makeCue')}</button>`
+      : `<span>${esc(uiText('cues.lintName', { name: c.name ?? '' }))}</span>${hooks.renameCue && !ta.readOnly ? `<button type="button" class="sm" data-a="cuename" data-name="${esc(c.name ?? '')}">${uiText('cues.renameAll')}</button>` : ''}`}</span>`)].filter(Boolean).join(''); // each hint is its own row
+}
+/** Cue hints (M46): a cue written without '>' and a cue naming nobody in the band, at most a few at a time. */
+function cueHints(lines: string[]): CueLint[] {
+  if (!lines.some(l => l.includes(':'))) return [];
+  const laneRows = new Set(parseSong(ta.value, hooks.parts().names).sections.flatMap(s => s.lanes ?? []).map(l => l.row));
+  const seen = new Set<string>();
+  return cueLints(ta.value, laneRows, hooks.bandNames?.() ?? []).filter(c => c.kind === 'marker' || !seen.has(c.name!.toLowerCase()) && !!seen.add(c.name!.toLowerCase())).slice(0, 4);
 }
 /** A lyric under a chord line, with a tick on the character each chord belongs to. */
 function lyricHtml(l: string, chords: string): string {
@@ -804,12 +821,32 @@ function caretMoved() {
 export const editorHistory = (redo:boolean) => !!folds?.move(redo);
 export const editorNative = () => tracked;
 
-function insertNote() {
+function insertNote(marker = '> ') {
   const pos = ta.selectionStart, ls = ta.value.lastIndexOf('\n', pos - 1) + 1;
   // A note goes above the cursor's line (above its chord line, if the cursor is on the lyric).
   const row = rowColOf(ls).row, at = row > 0 && kinds[row - 1]?.kind === 'chord' && kinds[row]?.kind === 'text' ? ta.value.lastIndexOf('\n', ls - 2) + 1 : ls;
-  const marker = '> ';
   replaceRange(at, at, marker.concat('\n'), at + marker.length);
+}
+/**
+ * Aanwijzing voor … (M46): who a note is for. The band (a plain note), a
+ * voice (lead, 2e stem, samen or a singer of this song's Bezetting by name:
+ * those lines stand out for whoever sings them) or the keys' sound (the
+ * player's own patch shows beside it). Writes the same text a person would type.
+ */
+function noteItems(): CtxItem[] {
+  // The words the parser reads (cues.ts) in the writer's language: Zang/Toetsen in Dutch, Vocals/Keys otherwise.
+  const off = ta.readOnly, cue = (text: string) => () => insertNote('> ' + text), voice = uiText('cues.wordVocals') + ': ';
+  const names = (hooks.cueSingers?.() ?? []).slice(0, 6);
+  return [
+    { label: uiText('cues.forBand'), icon: 'pencil', hint: uiText('cues.forBandHint'), off, run: cue('') },
+    { label: uiText('cues.forVoice'), icon: 'mic', hint: uiText('cues.forVoiceHint'), off, sub: [
+      { label: uiText('cues.lead'), off, run: cue(voice + uiText('cues.wordLead')) },
+      { label: uiText('cues.second'), off, run: cue(voice + uiText('cues.wordSecond')) },
+      { label: uiText('cues.together'), off, run: cue(voice + uiText('cues.wordTogether')) },
+      ...(names.length ? ['-' as const, ...names.map(n => ({ label: n, off, run: cue(voice + n) }))] : []),
+    ] },
+    { label: uiText('cues.forKeys'), icon: 'sliders', hint: uiText('cues.forKeysHint'), off, run: cue(uiText('cues.wordKeys') + ': ') },
+  ];
 }
 
 // ---------- autocomplete ----------
@@ -911,13 +948,15 @@ function toggleFollow() {
 export function initEditor(h: EditorHooks) {
   hooks = h; ta = $('src') as HTMLTextAreaElement; hl = $('srcHl');
   dividerCss();
+  // Cue hints (M46): the line and its one action side by side; room for two hints before the bar scrolls.
+  if (!document.getElementById('edCueCss')) { const st = document.createElement('style'); st.id = 'edCueCss'; st.textContent = '#edWarn:has(.edCue){max-height:8.5em}#edWarn .edCue{display:flex;align-items:center;gap:8px;margin:2px 0}#edWarn .edCue>span{flex:1;min-width:0}#edWarn .edCue>button{flex:none}#edWarn .edCue button{min-height:36px;padding:4px 10px}'; document.head.append(st) }
   hookKeyboard();
   measure(); document.fonts?.ready.then(measure);
   new ResizeObserver(() => { if (ta.clientWidth) { measure(); alignFoldButtons() } }).observe(ta);
   $('edTools').innerHTML =
     `<button type="button" id="edAdd" aria-haspopup="menu"><span class="edCompact">${icon('plus')}<span>${uiText('uiAgenda.invoegen')}</span><i class="edMark" aria-hidden="true">${icon('down')}</i></span><span class="edDesk">+ ${uiText('uiLiedjes.sectie')} ▾</span></button>` +
     `<button type="button" id="edTab" class="edDesk pri" aria-keyshortcuts="B" data-tip="${uiAttribute('uiLiedjes.tabOnderDeRegelInvoegen')} (B)">+ ${uiText('uiLiedjes.tab')}</button>` +
-    `<button type="button" id="edNote" class="edDesk" data-tip="${uiAttribute('uiLiedjes.eenNotitieVoorDeBand')}">+ ${uiText('uiLiedjes.notitie')}</button>` +
+    `<button type="button" id="edNote" class="edDesk" aria-haspopup="menu" data-tip="${uiAttribute('uiLiedjes.eenNotitieVoorDeBand')}">${uiText('uiLiedjes.notitie')} ▾</button>` +
     `<button type="button" id="edField" class="edDesk" aria-haspopup="dialog" data-tip="${uiAttribute('uiLiedjes.titelToonsoortStemmingNotitiesLink')}">${uiText('editorBar.field')}</button>` +
     `<button type="button" id="edParts" class="edDesk" aria-haspopup="menu"></button>` +
     `<button type="button" id="edFollow" class="edDesk" aria-pressed="${follow}" aria-label="${uiAttribute('uiLiedjes.volgen')}" data-tip="${uiAttribute('uiLiedjes.akkoordenVolgenDeTekstEn')}">${uiText('editorBar.follow')}</button>` +
@@ -934,12 +973,12 @@ export function initEditor(h: EditorHooks) {
     menu($('edAdd'),[
       {label:uiText('uiLiedjes.sectie'),icon:'plus',hint:uiText('uiLiedjes.nieuweSectieOpDeRegel'),sub:sections},
       {label:uiText('uiLiedjes.tab'),icon:'plus',hint:uiText('uiLiedjes.tabOnderDeRegelInvoegen'),kbd:'B',run:()=>insertTab()},
-      {label:uiText('uiLiedjes.notitie'),icon:'pencil',hint:uiText('uiLiedjes.eenNotitieVoorDeBand'),run:insertNote},
+      {label:uiText('uiLiedjes.notitie'),icon:'pencil',hint:uiText('uiLiedjes.eenNotitieVoorDeBand'),sub:noteItems()},
       ...collection,
     ],uiText('uiAgenda.invoegen'));
   };
   $('edTab').onclick=()=>insertTab();
-  $('edNote').onclick=insertNote;
+  $('edNote').onclick=()=>menu($('edNote'),noteItems(),uiText('cues.menu'));
   $('edField').onclick=hooks.metadata;
   $('edFollow').onclick=toggleFollow;
   $('edParts').onclick=()=>{
@@ -983,7 +1022,19 @@ export function initEditor(h: EditorHooks) {
   document.addEventListener('focusin', e => {
     if(pop&&e.target!==ta&&!pop.contains(e.target as Node))closePop();
   });
-  $('edWarn').addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-a=fields]')) { const r = $('edWarn').getBoundingClientRect(); fieldsHelp(r.left + 10, r.top - 8) } });
+  $('edWarn').addEventListener('click', e => {
+    const t = e.target as HTMLElement;
+    if (t.closest('[data-a=fields]')) { const r = $('edWarn').getBoundingClientRect(); fieldsHelp(r.left + 10, r.top - 8) }
+    const fix = t.closest<HTMLElement>('[data-a=cuefix]');
+    if (fix && !ta.readOnly) {
+      // "Zang: 2e stem" → "> Zang: 2e stem": the line becomes the cue it was meant to be.
+      const row = +fix.dataset.row!, start = ta.value.split('\n').slice(0, row).reduce((n, l) => n + l.length + 1, 0);
+      const lead = /^\s*/.exec(ta.value.slice(start))![0].length;
+      replaceRange(start + lead, start + lead, '> ', start + lead + 2);
+    }
+    const nm = t.closest<HTMLElement>('[data-a=cuename]');
+    if (nm && hooks.renameCue) hooks.renameCue(nm.dataset.name ?? '', nm);
+  });
 
   ta.addEventListener('scroll', () => { hl.scrollTop = ta.scrollTop; hl.scrollLeft = ta.scrollLeft; if (popKind === 'hover') closePop() });
   ta.addEventListener('input', () => { if (popKind !== 'ac') closePop(); highlight(); suggest() });

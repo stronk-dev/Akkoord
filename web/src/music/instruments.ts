@@ -20,8 +20,6 @@ export interface Inst {
 }
 export const INSTS: readonly Inst[] = data.instruments as Inst[];
 export const FAMILIES: readonly Family[] = data.families.map(f => f.id as Family);
-/** A word that names a whole family ("blazers", "strijkers"). */
-export const FAMILY_WORDS: Readonly<Record<Family, readonly string[]>> = Object.fromEntries(data.families.map(f => [f.id, f.words])) as any;
 
 /** Lower case, one space between words, without punctuation other than - and '. */
 export function normWord(s: string): string {

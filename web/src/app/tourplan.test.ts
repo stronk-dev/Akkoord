@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { counter, nextPresent, resumeAt, placeCard, overlaps, forward, forYou, nextChapter, union, shadePath } from './tourplan.ts';
+import { anchorGone, counter, nextPresent, resumeAt, placeCard, overlaps, forward, forYou, nextChapter, union, shadePath } from './tourplan.ts';
 
 test('the counter counts only the steps that are there (round 1 counted a skipped step)', () => {
   const present = [true, false, true];
@@ -85,4 +85,17 @@ test('holes that overlap (the ring and the control to try, a menu it opened) sta
   // Apart they stay two holes; a hole padded into another one joins it.
   assert.equal(shadePath(100, 50, [ring, { left: 60, top: 10, width: 10, height: 10 }], 0), 'M0 0H100V50H0Z M10 10h20v10h-20Z M60 10h10v10h-10Z');
   assert.equal(shadePath(100, 50, [ring, { left: 36, top: 10, width: 10, height: 10 }], 4), 'M0 0H100V50H0Z M6 6h44v18h-44Z');
+});
+
+test('a late control on a slow device is not called absent while the page still loads (M71)', () => {
+  // Before its own wait: never absent.
+  assert.equal(anchorGone({ elapsed: 1000, wait: 2500, reads: 0, quietFor: 1000 }), false);
+  // After the wait, a read still in flight or the page still drawing: keep looking.
+  assert.equal(anchorGone({ elapsed: 4000, wait: 2500, reads: 1, quietFor: 3000 }), false);
+  assert.equal(anchorGone({ elapsed: 4000, wait: 2500, reads: 0, quietFor: 100 }), false);
+  // After the wait and still: absent.
+  assert.equal(anchorGone({ elapsed: 2600, wait: 2500, reads: 0, quietFor: 600 }), true);
+  // A page that never settles: absent at the cap, and a step's longer own wait wins over the cap.
+  assert.equal(anchorGone({ elapsed: 12000, wait: 2500, reads: 2, quietFor: 0 }), true);
+  assert.equal(anchorGone({ elapsed: 12000, wait: 20000, reads: 0, quietFor: 9000 }), false);
 });

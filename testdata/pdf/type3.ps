@@ -1,0 +1,19 @@
+%!PS
+/NoteFont 8 dict begin
+/FontType 3 def /FontMatrix [0.001 0 0 0.001 0 0] def /FontBBox [0 -300 1000 1000] def
+/Encoding 256 array def 0 1 255 { Encoding exch /.notdef put } for
+Encoding 65 /quarter put Encoding 66 /sharp put
+/CharProcs 3 dict def CharProcs begin
+/.notdef {} def
+/quarter { newpath 300 0 200 0 360 arc fill 480 0 moveto 480 800 lineto 40 setlinewidth stroke } def
+/sharp { 60 setlinewidth 200 -200 moveto 200 700 lineto stroke 400 -150 moveto 400 750 lineto stroke 100 150 moveto 500 250 lineto stroke 100 400 moveto 500 500 lineto stroke } def
+end
+/BuildGlyph { 700 0 0 -300 600 1000 setcachedevice exch begin CharProcs exch get exec end } def
+/BuildChar { 1 index /Encoding get exch get 1 index /BuildGlyph get exec } def
+currentdict end
+/Notes exch definefont pop
+/Notes findfont 40 scalefont setfont
+100 600 moveto (ABAB) show
+/Helvetica findfont 18 scalefont setfont
+100 500 moveto (Hoorn in Es) show
+showpage

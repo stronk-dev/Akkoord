@@ -189,7 +189,7 @@ try {
   await L.go('/ik/instellingen');
   check(await L.until(`return !!document.querySelector('#ntGrid [data-mailkind=talk]')`), 'Ik → Instellingen → Wat komt waar: an e-mail column with the kinds');
   check(await L.ev(`const c=k=>document.querySelector('#ntGrid [data-mailkind='+k+']').checked;return c('events')&&c('requests')&&c('datum')&&!c('talk')&&!c('reminders')`), 'events, requests and date asks on, conversations and other reminders off by default');
-  check(await L.ev(`return /Nooit songteksten/.test(document.getElementById('ikMail').textContent)`), 'it says mails never hold lyrics or message text');
+  check(await L.until(`return /Nooit songteksten/.test(document.getElementById('ikMail')?.textContent ?? '')`), 'it says mails never hold lyrics or message text');
   await L.ev(`const c=document.querySelector('#ntGrid [data-mailkind=talk]');c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}))`);
   check(await L.until(`return (await (await fetch('/api/mail')).json()).kinds.includes('talk')`), 'Overleg switched on');
   check(await L.until(`return !!document.querySelector('#ntGrid [data-ntstd=mail]')&&/e-mail 4/i.test(document.querySelector('[data-row=soorten] .srv').textContent)`), 'not the default any more: Herstel for e-mail, the row says e-mail 4');

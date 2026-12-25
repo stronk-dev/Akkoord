@@ -9,6 +9,324 @@
     ]
   },
   {
+    "id": "2026-12-25-woorden",
+    "date": "2026-12-25",
+    "title": "Eén woord voor één ding",
+    "items": [
+      "Ik → Mijn notities toont alles wat alleen jij ziet: je kanttekeningen bij liedjes, je eigen kladblok en wat je uit eerdere bands meenam.",
+      "Er is één Werklijst. Wat iemand je geeft, staat erin als groep, en Op de werklijst van… begint met Mij. Een werklijst voor een optreden geef je vanaf dat optreden.",
+      "Onder elk tekstvak staat wie het leest: de band, alleen de leden, jullie twee of iedereen op een plein.",
+      "Wat Akkoord voor je raadt heet Inschatting, een bewaarde wijziging staat in de Geschiedenis, en machinewerk in Beheer heet Verwerking.",
+      "Optie loslaten en Terughalen zeggen nu dat de datum als voorstel blijft staan, met set, notities en bezetting.",
+      "Op de Scene heet het tabblad Uitgebracht, en in Instellingen staan de Spelers."
+    ]
+  },
+  {
+    "id": "2026-12-25-eigen-invaller",
+    "date": "2026-12-25",
+    "title": "Eerst je eigen invaller",
+    "items": [
+      "Valt een partij open, dan staat Vraag {naam} voor je eigen invaller die het speelt vóór Invaller zoeken. Eén tik zet die op de datum en stelt de vraag één keer.",
+      "Een verschoven of geschrapte datum hoort alleen wie die datum vraagt, niet elke invaller van de band."
+    ]
+  },
+  {
+    "id": "2026-12-25-gemist-agenda",
+    "date": "2026-12-25",
+    "title": "Gemist laat ook de agenda zien",
+    "items": [
+      "Onder Sinds je laatste keer staat nu In de agenda: één rustige regel per gewijzigde datum, en voor een avond die je miste hoeveel bandnotities erbij kwamen. Geen meldingen, alleen als je kijkt."
+    ]
+  },
+  {
+    "id": "2026-12-25-bevestigen-compleet",
+    "date": "2026-12-25",
+    "title": "Bevestigen zodra de bezetting rond is",
+    "items": [
+      "Staat elke partij van een voorstel of optie, dan kun je op Vandaag meteen bevestigen, ook als iemand nog niet antwoordde. Je ziet wie dat is.",
+      "Naast Herinner staat nu Delen: de groepslink voor de groepsapp. Herinner zegt eerlijk wie geen melding krijgt."
+    ]
+  },
+  {
+    "id": "2026-12-25-afwezig",
+    "date": "2026-12-25",
+    "title": "Afwezig, één keer voor al je bands",
+    "items": [
+      "Ben je een tijd weg? Zet het één keer in Ik → Mijn agenda → Afwezig. Het telt als kan niet in al je bands en voor invalwerk; je bands zien alleen dat je er niet bent.",
+      "Speel je toch een keer mee, geef dan in die band zelf je antwoord. Telt het in een band nooit, zet het daar uit met Telt hier niet."
+    ]
+  },
+  {
+    "id": "2026-12-25-achter-de-hand-op-papier",
+    "date": "2026-12-25",
+    "title": "Achter de hand op papier en in het briefje",
+    "items": [
+      "Druk je een set af, dan staat onder de volgorde wat jullie achter de hand hebben: per nummer de toonsoort, het tempo en de duur. Het telt niet mee in de speelduur.",
+      "In het afdrukvenster kies je bij Achter de hand: Uit, Lijst of Met bladen. Met bladen komen de bladen van die nummers achterin, na de set. Je keuze blijft bewaard, en wie je voor een bandlid afdrukt, krijgt de keuze van dat bandlid.",
+      "Een persoonlijk briefje voor een invaller noemt de nummers achter de hand na de set, elk met akkoorden en opbouw. Onder de set staat een regel die erheen springt.",
+      "Het briefje voor de zaal blijft zonder: dat is alleen voor wie speelt."
+    ]
+  },
+  {
+    "id": "2026-12-25-klaar-na-repetities",
+    "date": "2026-12-25",
+    "title": "Klaar na een paar repetities",
+    "items": [
+      "Speelden jullie een liedje op drie repetities, dan staat het vanzelf op Klaar, ook zonder optreden. Een repetitie telt als het nummer in Gespeeld staat of op het programma is afgevinkt.",
+      "Het statusmenu zegt hoe vaak: 3× gespeeld op repetities, met de laatste keer erbij.",
+      "Drie is de standaard. Een lid kiest in het statusmenu een ander aantal voor de hele band, of alleen na een optreden.",
+      "Zet je een status met de hand, dan blijft die staan zoals altijd."
+    ]
+  },
+  {
+    "id": "2026-12-25-programma-telt-mee",
+    "date": "2026-12-25",
+    "title": "Het programma van een repetitie telt mee",
+    "items": [
+      "Heeft een repetitie geen set, dan tellen de liedjes op het programma als de liedjes van die avond. Zo'n liedje staat vanzelf op Instuderen, en het statusmenu zegt: op het programma van die dag.",
+      "Op de pagina van de repetitie leidt Oefenen naar die liedjes, in de volgorde van het programma en met het stuk dat jullie doen.",
+      "Een persoonlijk briefje voor zo'n repetitie noemt de liedjes van het programma.",
+      "Sinds je laatste keer weet dat je een liedje van het programma op de repetitie speelde."
+    ]
+  },
+  {
+    "id": "2026-12-25-achter-de-hand-overal",
+    "date": "2026-12-25",
+    "title": "Achter de hand buiten de set",
+    "items": [
+      "Liedjes die achter de hand liggen, zeggen dat nu in Liedjes. Met het filter Achter de hand zie je ze bij elkaar, en via ⋯ leg je een liedje erbij of haal je het eraf.",
+      "Nog geen set? Op Setlijsten staat de lijst Achter de hand van de band onder de sets. Daar leg je er ook een nummer bij.",
+      "Vul aan tot neemt de Klaar-liedjes die het langst niet gespeeld zijn. Wat achter de hand ligt, blijft daar voor de avond zelf.",
+      "In Gespeeld staan de nummers die achter de hand lagen. Speelde je er een van papier, dan zet één tik het erbij.",
+      "Op het podium zie je als volger nu ook wat er achter de hand ligt. Speelt er een invaller mee, dan zie je bij elk nummer dat niet op diens werklijst staat: niet op werklijst van Vera.",
+      "Naar Spotify neemt de nummers die achter de hand liggen achteraan mee."
+    ]
+  },
+  {
+    "id": "2026-12-25-midi",
+    "date": "2026-12-25",
+    "title": "MIDI: bladeren met een pad, je klank naar je keyboard",
+    "items": [
+      "Bij Pedaal (Ik, Instellingen, en op het podium) kun je nu MIDI aanzetten, in Chrome of Edge op een computer of Android. Een drumpad, MIDI-voetschakelaar of toets van je keyboard wijs je dan toe zoals een pedaaltoets. Leid je Samen, dan bladert je pad voor iedereen.",
+      "Speel je toetsen, kies dan bij Klank sturen naar je keyboard. Op het podium gaat het getal uit jouw klank (A12 Hammond wordt programma 12) als programmawissel naar je keyboard, bij elk liedje en bij de sectie met een toetsenklank. Tik op je klank om hem meteen te sturen.",
+      "Safari heeft geen MIDI; daar staat dat er nu bij. Een pedaal dat toetsen stuurt werkt overal. Alles blijft op je eigen apparaat."
+    ]
+  },
+  {
+    "id": "2026-12-25-een-manier-van-kiezen",
+    "date": "2026-12-25",
+    "title": "Wat aan staat, zie je overal hetzelfde",
+    "items": [
+      "Tabbladen en keuzes zien er nu overal hetzelfde uit: wat aan staat is zwart (in donker: wit), als streep onder een tabblad of als gevuld vakje in een rij keuzes. Rood is alleen nog voor het Podium.",
+      "Met de pijltjes links en rechts ga je in elke rij tabbladen naar de volgende of vorige."
+    ]
+  },
+  {
+    "id": "2026-12-25-podium-leesbaar",
+    "date": "2026-12-25",
+    "title": "Beter leesbaar op het podium",
+    "items": [
+      "Greepdiagrammen worden op je telefoon niet meer piepklein: zijn het veel akkoorden, dan komen ze op meer regels, ook als je de telefoon dwars op de standaard zet.",
+      "In amber en rood podiumlicht lijken de vier penkleuren op elkaar. Daarom tekent elke pen daar nu ook een eigen lijn: rood doorgetrokken, blauw gestreept, groen gestippeld en zwart streep-punt. Op de knoppen van de pen zie je welke lijn bij welke kleur hoort."
+    ]
+  },
+  {
+    "id": "2026-12-25-instellingen-waar",
+    "date": "2026-12-25",
+    "title": "Bij elke instelling staat waar die geldt",
+    "items": [
+      "In Ik → Instellingen staat bij elke instelling of die geldt op dit apparaat, voor je account (dus ook op je andere apparaten) of voor een band.",
+      "Iets alleen op dit apparaat anders zetten doe je bij die instelling zelf. Onder Dit apparaat zie je hoeveel dat er zijn; met Bekijken zie je ze allemaal op hun eigen plek.",
+      "Ik → Geld heet nu Mijn geld, zodat het niet meer lijkt op Band → Geld."
+    ]
+  },
+  {
+    "id": "2026-12-25-setlijsten-eigen-plek",
+    "date": "2026-12-25",
+    "title": "Setlijsten onder Meer op je telefoon",
+    "items": [
+      "Op je telefoon staan de setlijsten nu onder Meer, bovenaan, in plaats van als tab in de Agenda. Op de laptop blijft Setlijsten in de balk links staan.",
+      "De set van een optreden open je nog steeds vanuit de Agenda en Vandaag."
+    ]
+  },
+  {
+    "id": "2026-12-25-vertalingen-informeel",
+    "date": "2026-12-25",
+    "title": "Engels, Duits en Frans: overal informeel, en muziekwoorden kloppen",
+    "items": [
+      "In het Duits en Frans spreekt Akkoord je overal aan met du en tu, zoals in de rest van de app. De woordenlijst van elke taal zegt het nu ook.",
+      "Een toonsoort, een maat, noten en de lengte van een opname heten in elke taal wat ze in de muziek betekenen. Een tab met noten op een snaar die je weghaalt, heet in het Engels niet meer nuts.",
+      "Overal staat één beletselteken (…) in plaats van drie punten, en Opmaak, Papier en Gereedschap staan niet meer in het Nederlands in een Engelse, Duitse of Franse zin.",
+      "De teksten rond de speler, het inloggen, de versieringen en de leden (ruim 300 per taal) zijn opnieuw vertaald naar wat ze betekenen. Zo is Spotify niet meer sneller maar harder dan 100 %, heet een greep geen handvat meer, en staan zinnen die half ontbraken er weer helemaal."
+    ]
+  },
+  {
+    "id": "2026-12-25-deze-week-in-je-pleinen",
+    "date": "2026-12-25",
+    "title": "Deze week in je pleinen",
+    "items": [
+      "Bovenaan Scene → Pleinen staat Deze week in je pleinen: per plein waar je in zit de onderwerpen waar deze week iets gebeurde, wie als laatste schreef en de eerste regel. Tik op een onderwerp om het te openen.",
+      "Wil je dit ook elke maandag in je weekoverzicht, zet dan Pleinen aan bij Instellingen → Meldingen → Rust en weekoverzicht. Daar staan de regels nu ook met hun onderwerp."
+    ]
+  },
+  {
+    "id": "2026-12-25-samen-na-herstart",
+    "date": "2026-12-25",
+    "title": "Samen gaat door na een herstart van de server",
+    "items": [
+      "Start de server opnieuw terwijl jullie samen spelen, na een update in Beheer of na een storing, dan gaat Samen vanzelf verder. Wie leidt blijft op dezelfde plek, de tablets volgen weer zonder tikken, en op elk apparaat staat één regel dat de server opnieuw startte."
+    ]
+  },
+  {
+    "id": "2026-12-25-kleine-deuren",
+    "date": "2026-12-25",
+    "title": "Een invaller met naam, en de briefing meteen erbij",
+    "items": [
+      "Kies je een invaller uit de scene, dan staat die met naam in de Bezetting en opent de briefing meteen, met naam en gage al ingevuld. Speelt die vaker mee, dan volgt de uitnodiging als invaller later.",
+      "Een klus die voor je bevestigd is, toont nu ook de plek, het adres en waar je kunt parkeren.",
+      "Aanhang die Nee zegt op Kom je kijken?, krijgt die vraag ook op een ander apparaat niet meer."
+    ]
+  },
+  {
+    "id": "2026-12-25-werklijst-moment",
+    "date": "2026-12-25",
+    "title": "Het moment van de take op je werklijst",
+    "items": [
+      "Luister je een take terug en tik je op Op mijn werklijst, dan gaat het moment waar je was mee: je lus, of het deel waar je bent. In Oefenen speel je het met Speel dat moment meteen terug.",
+      "Een regel uit het Kladblok naar je werklijst houdt nu ook het deel van het liedje."
+    ]
+  },
+  {
+    "id": "2026-12-25-klank-per-woord",
+    "date": "2026-12-25",
+    "title": "Jouw klank één keer per woord, voor elk instrument",
+    "items": [
+      "Vul je jouw klank in bij een woord van de band, zoals orgel, dan staat hij voortaan bij dat woord in al je liedjes. Klinkt het in één liedje anders, kies dan Alleen dit liedje.",
+      "Ook gitaar, bas, drums en blazers krijgen een klank per sectie: zet > Gitaar: clean onder een kop. Wie die partij speelt, ziet het woord gemarkeerd en zet er zijn eigen preset naast."
+    ]
+  },
+  {
+    "id": "2026-12-25-aanwijzing-voor-wie",
+    "date": "2026-12-25",
+    "title": "Aanwijzing voor wie, en de inzet in de tekst",
+    "items": [
+      "Aanwijzing vraagt nu voor wie hij is: de hele band, de zang (lead, 2e stem, samen of een zanger uit de Bezetting) of de toetsen. Typ je Zang: 2e stem zonder > ervoor, dan wijst de editor het aan; één tik maakt er een aanwijzing van.",
+      "Noemt een aanwijzing iemand die niet meer in de band zit, dan zie je dat in de editor. Met Vervang in alle liedjes kies je wie het nu zingt; elk liedje krijgt een eigen revisie.",
+      "Inzet in de Bezetting kies je nu uit de secties van het liedje. Het komt als aanwijzing in de tekst, zoals > Bas: valt in, en staat zo op het blad, het podium, papier en de briefing. Zing je backing, dan zijn de regels van de 2e stem en samen de jouwe."
+    ]
+  },
+  {
+    "id": "2026-12-25-pdf-op-het-podium",
+    "date": "2026-12-25",
+    "title": "Een PDF lezen op het Podium",
+    "items": [
+      "Lees je een nummer liever van de PDF van de arrangeur? Voeg hem toe bij Bronnen, tik op de PDF en kies Lezen op het Podium. Alleen jij leest dan die PDF; de rest van de band houdt de tekst.",
+      "Op het Podium en in de set zijn de pagina's van de PDF de pagina's van het nummer. Je pedaal bladert ze om en gaat na de laatste naar het volgende nummer. Bij Samen volg je het nummer, je pagina's blijven van jou.",
+      "Klopt de PDF vanavond niet, kies dan bij Dit liedje Bandtekst lezen. Een nieuwere versie zet je erin met Vervangen; wie hem leest, leest dan die.",
+      "De PDF's van de nummers voor je volgende afspraken staan ook offline op je apparaat.",
+      "Teken met je pen op de pagina's van je PDF, net als op het blad. Die aantekeningen zie alleen jij, ook offline. Vervang je de PDF door een versie met evenveel pagina's, dan blijven ze staan; anders staan ze opzij en kun je ze wissen.",
+      "Verhuizen naar Akkoord leest nu ook Word- en LibreOffice-bestanden (.docx en .odt) en PDF's met tekst: akkoorden blijven boven de goede woorden staan, je ziet eerst een voorbeeld, en het originele bestand blijft bij het liedje."
+    ]
+  },
+  {
+    "id": "2026-12-25-snelle-tik",
+    "date": "2026-12-25",
+    "title": "Een snelle tweede tik telt",
+    "items": [
+      "Tik je snel een ander antwoord terwijl het eerste nog opslaat, dan telt die tweede tik ook: hij wordt meteen getoond en daarna bewaard."
+    ]
+  },
+  {
+    "id": "2026-12-25-voorstel-wordt-prikken",
+    "date": "2026-12-25",
+    "title": "Een datum voorstellen is prikken",
+    "items": [
+      "Weet je een datum nog niet zeker, kies dan bij Plannen voor Prikken. Dat maakt Datum prikken met die ene datum en opent meteen de groepslink; wie al antwoordde, staat er al in.",
+      "Een oud voorstel heeft de knop Datum prikken; de antwoorden blijven staan. Optie blijft voor het vasthouden van een zaal.",
+      "De knoppen zeggen nu wat ze vragen: Datum prikken bovenaan de agenda, Vraag wie komt bij een datum."
+    ]
+  },
+  {
+    "id": "2026-12-25-vaste-repetitie",
+    "date": "2026-12-25",
+    "title": "Een vaste repetitie zonder einde",
+    "items": [
+      "Elke week op donderdag maakt nu een vaste repetitie zonder einddatum. Akkoord zet steeds de komende weken klaar, en verder als je vooruit kijkt.",
+      "Wijzig je een van die datums, dan kies je Alleen deze of Deze en de volgende. Zo verhuis je de vaste avond in één keer naar woensdag; een afwijkende datum blijft zoals hij is.",
+      "Vaste repetitie stoppen haalt deze en alle volgende datums uit de agenda."
+    ]
+  },
+  {
+    "id": "2026-12-25-oude-antwoorden",
+    "date": "2026-12-25",
+    "title": "Een antwoord voor een datum blijft gelden",
+    "items": [
+      "Wat je voor een datum invult, blijft meetellen, hoe lang geleden ook. De regelaar ziet alleen hoe oud het is.",
+      "Alleen je vaste antwoord voor de wekelijkse repetitie wordt na zes weken opnieuw gevraagd. Tot dan telt een oude kan als misschien.",
+      "Op Vandaag ziet de regelaar wiens vaste antwoord oud is, met Opnieuw vragen: dat deelt de groepslink van die datum in de groepsapp, en daar is het één tik."
+    ]
+  },
+  {
+    "id": "2026-12-25-verzoeknummer-op-het-podium",
+    "date": "2026-12-25",
+    "title": "Een verzoeknummer op het podium",
+    "items": [
+      "Roept iemand in de zaal om een nummer, zoek het dan bij Wissel op het podium. Elk liedje van de band kan erbij: Erbij zet het vóór het volgende nummer, In plaats van vervangt het volgende. Bij het laatste nummer komt het erachter.",
+      "Op de kaart Volgende staat nu jouw eigen regel: je partij in dat nummer of dat je uitzit, je eerste klank op de toetsen en het tempo."
+    ]
+  },
+  {
+    "id": "2026-12-25-sets-vinden",
+    "date": "2026-12-25",
+    "title": "Begin met de vorige set, en sets vinden op datum",
+    "items": [
+      "Kies je een set voor een nieuwe datum, dan staat Begin met de vorige set bovenaan. Je krijgt een kopie van de set van de vorige keer en wisselt alleen wat anders moet.",
+      "Kopie als nieuwe set staat in het menu van elke set.",
+      "Setlijsten staat op datum: Komend, Geweest en Zonder datum. Heb je veel sets, dan zoek je op naam of plaats."
+    ]
+  },
+  {
+    "id": "2026-12-25-een-set-per-avond",
+    "date": "2026-12-25",
+    "title": "Eén set per avond",
+    "items": [
+      "Een set hoort nu bij één datum. Koppel je een set die al bij een ander optreden hoort, dan krijgt de nieuwe datum een eigen kopie, en dat staat er in één regel bij.",
+      "Wat je voor vanavond verandert, blijft bij vanavond: een andere toonsoort, Alleen vanavond, ruilen, Later en een extra nummer op het podium. Gespeeld van vorige week leest de set van vorige week.",
+      "Deelden optredens al een set, dan heeft elk nu een eigen kopie; de vroegste datum houdt de set. Bij Sinds je laatste keer staat dat één keer."
+    ]
+  },
+  {
+    "id": "2026-12-25-setlijst-in-de-groepsapp",
+    "date": "2026-12-25",
+    "title": "De setlijst in de groepsapp, zangers genummerd, en de clip in de perskit zoals hij is",
+    "items": [
+      "Deel je een setlijst naar de groepsapp, dan opent iedereen hem zonder in te loggen: de volgorde met toonsoort, lengte en pauze, en per nummer het blad met klanken in plaats van de tekst. Wie in de band zit en ingelogd is, komt meteen op de set in de app. Bij Band → Leden → Links trek je de link in.",
+      "Op open links zonder tekst staan de zangers als zanger 1 en zanger 2 in plaats van met hun naam. In de band en op een persoonlijke link blijven de namen staan.",
+      "De clip in de perskit speelt nu zoals hij is, zonder grens van 30 seconden: geluid als geluid, en een video-uitgave of een livestream om terug te kijken als video, vanaf het begin dat je kiest."
+    ]
+  },
+  {
+    "id": "2026-12-25-inloggen-en-uitnodiging",
+    "date": "2026-12-25",
+    "title": "Inloggen, de uitnodiging en wie geen app heeft",
+    "items": [
+      "Inloggen begint met wat je hebt: je passkey, dan Koppel dit apparaat als je op een ander apparaat al bent ingelogd, dan je wachtwoord. Codes staan onder Ik heb een code.",
+      "Een uitnodiging zegt eerst wie je uitnodigt, voor welke band en wat je daar ziet. Je kiest er ook je taal.",
+      "Begin je een band, dan staat Nodig je band uit bovenaan, en Akkoord vraagt pas na je eerste antwoord hoe je er weer in komt.",
+      "Speelt iemand mee die geen app wil? Zet diegene bij Band → Leden onder Iemand zonder account. Jullie vullen voor diegene in, en die telt mee zodra er een antwoord is. Wil diegene later zelf meedoen, dan neemt die de plek over met een eigen link."
+    ]
+  },
+  {
+    "id": "2026-12-25-meedoen-en-beginnen",
+    "date": "2026-12-25",
+    "title": "Meedoen en beginnen",
+    "items": [
+      "Tik je op een uitnodiging op Meedoen, dan maak je in dezelfde tik je passkey, met je gezicht of vingerafdruk. Wil je dat niet, tik dan op Zonder passkey. Dan vraagt Akkoord pas na je eerste antwoord hoe je er weer in komt, en de twaalf woorden staan meteen in dat blad.",
+      "Een band die je in Akkoord begint, laat de eerste week iedereen met de groepslink meteen binnen. Jullie zien wie erbij kwam en kunnen die persoon 24 uur lang toch weigeren. Daarna laat een lid weer binnen wie erom vraagt.",
+      "Vraag je een band aan, dan kun je hem al klaarzetten terwijl de beheerder kijkt: liedjes, een set en de eerste datum. Niemand anders ziet hem. Uitnodigen, delen en de bandpagina werken zodra de beheerder hem goedkeurt."
+    ]
+  },
+  {
     "id": "2026-12-25-briefing-en-podium-offline",
     "date": "2026-12-25",
     "title": "De opbouw in de briefing, je eigen regels, en offline je klank",

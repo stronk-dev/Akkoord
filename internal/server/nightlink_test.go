@@ -61,9 +61,9 @@ func TestNightLink(t *testing.T) {
 		t.Fatal(err)
 	}
 	req := map[string]string{"key": key, "kind": "repetitie", "place": "Studio", "time": "19:30", "title": "Jam"}
-	want(t, g.do("POST", "/api/sessions/link", req, nil), 403)
+	want(t, g.do("POST", "/api/nights/link", req, nil), 403)
 	var result nightLocation
-	want(t, b.do("POST", "/api/sessions/link", req, &result), 201)
+	want(t, b.do("POST", "/api/nights/link", req, &result), 201)
 	n := store.Night{Day: day, Part: "avond", Event: result.Event}
 	if result.Event <= 0 || result.Key != n.Key() {
 		t.Fatalf("bad location %+v", result)
@@ -72,7 +72,7 @@ func TestNightLink(t *testing.T) {
 		checkLocation(t, c, key, n.Key())
 	}
 	checkLocation(t, x, key, key)
-	want(t, a.do("POST", "/api/sessions/link", req, nil), 409)
+	want(t, a.do("POST", "/api/nights/link", req, nil), 409)
 	var p plan
 	want(t, a.do("GET", dec, nil, &p), 200)
 	if len(p.Events) != 1 || p.Events[0].Start != "19:30" || p.Events[0].Note != "Jam" || p.Events[0].Place != "Studio" || p.Events[0].State != "bevestigd" {
@@ -134,12 +134,12 @@ func TestNightLinkPrivate(t *testing.T) {
 	}
 	photo := insert(meID(a))
 	req := map[string]string{"key": key, "kind": "optreden"}
-	want(t, a.do("POST", "/api/sessions/link", req, nil), 400)
+	want(t, a.do("POST", "/api/nights/link", req, nil), 400)
 	req["part"] = "middag"
-	want(t, b.do("POST", "/api/sessions/link", req, nil), 404)
+	want(t, b.do("POST", "/api/nights/link", req, nil), 404)
 	var location nightLocation
-	want(t, a.do("POST", "/api/sessions/link", req, &location), 201)
-	want(t, b.do("POST", "/api/sessions/link", req, nil), 404)
+	want(t, a.do("POST", "/api/nights/link", req, &location), 201)
+	want(t, b.do("POST", "/api/nights/link", req, nil), 404)
 	checkLocation(t, b, key, key)
 	checkLocation(t, a, key, location.Key)
 	moved, err := st.MediaByID(ctx, ws, photo)
@@ -166,7 +166,7 @@ func TestNightLinkRollback(t *testing.T) {
 	nightExec(t, st, `INSERT INTO media(workspace_id,day,part,uploader_id,size,created_at,updated_at) VALUES(?,'2026-12-10','avond',?,5,1,1)`, ws, meID(a))
 	nightExec(t, st, `CREATE TRIGGER reject_move BEFORE UPDATE OF event_id ON recordings BEGIN SELECT RAISE(ABORT,'test rollback'); END`)
 	req := map[string]string{"key": "n2026-12-10_avond_0", "kind": "repetitie"}
-	want(t, a.do("POST", "/api/sessions/link", req, nil), 500)
+	want(t, a.do("POST", "/api/nights/link", req, nil), 500)
 	var clean bool
 	err := st.DB.QueryRow(`SELECT NOT EXISTS(SELECT 1 FROM events) AND NOT EXISTS(SELECT 1 FROM night_links)
  AND NOT EXISTS(SELECT 1 FROM planner_changes WHERE event_kind IS NOT NULL)

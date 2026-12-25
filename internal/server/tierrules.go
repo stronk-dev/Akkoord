@@ -66,7 +66,7 @@ const (
 
 var tierRules = []tierRule{
 	{Key: ruleMuziek, Invaller: true, Coach: true, Dutch: "Volledige muzikale toegang: liedjes met tekst, setlijsten, plannen en voorstellen, oefenen, opnames en overleg",
-		Routes: []string{"GET /api/songs/{id}", "PUT /api/songs/{id}", "POST /api/songs", "POST /api/setlists", "PUT /api/setlists/{id}", "POST /api/planner/events",
+		Routes: []string{"GET /api/songs/{id}", "PUT /api/songs/{id}", "POST /api/songs/cuename", "POST /api/songs", "POST /api/setlists", "PUT /api/setlists/{id}", "POST /api/setlists/{id}/copy", "POST /api/planner/events",
 			"PUT /api/planner/availability", "GET /api/practice", "POST /api/recordings", "GET /api/stageplot", "POST /api/threads",
 			// A change proposal (decision.go): an invaller or coach offers only a
 			// key change from the Proberen bar (J11, S66), sees only their own and
@@ -80,7 +80,7 @@ var tierRules = []tierRule{
 	{Key: ruleGeld, Invaller: true, Dutch: "De pot van de band: je eigen regels, Betaald en gages",
 		Routes: []string{"GET /api/pot", "POST /api/pot/settlements/{id}/paid", "GET /api/pot/gage"}},
 	{Key: ruleBezetting, Invaller: true, Dutch: "Wie wat speelt: je vaste rollen, de bezetting van een liedje en van een datum",
-		Routes: []string{"PUT /api/planner/roles", "PUT /api/songroles/{id}", "PUT /api/planner/events/{id}/lineup", "POST /api/planner/events/{id}/lineup/take"}},
+		Routes: []string{"PUT /api/planner/roles", "PUT /api/songroles/{id}", "PUT /api/planner/events/{id}/lineup", "POST /api/planner/events/{id}/lineup/take", "POST /api/planner/events/{id}/lineup/ask"}},
 	{Key: ruleOefenruimte, Invaller: true, Dutch: "Een slot in de gedeelde oefenruimte boeken",
 		Routes: []string{"GET /api/rooms", "GET /api/rooms/{id}", "POST /api/rooms/{id}/bookings", "DELETE /api/rooms/{id}/bookings/{booking}"}},
 	// Lesbrief links (lesbrief.go): a teacher shares a setlist with pupils and
@@ -99,6 +99,8 @@ var tierRules = []tierRule{
 	{Key: ruleBeheer, Dutch: "Bandbeheer: uitnodigen, goedkeuren, rollen en instellingen van de band, geld, links naar buiten, ruimtes en verbindingen met andere bands",
 		Routes: []string{
 			"GET /api/gear", "POST /api/gear",
+			// Klaar na repetities (M24): how many rehearsal evenings make a song Klaar, a band setting.
+			"PUT /api/band/klaar-na",
 			// The band's setup (PERSONAS R5: full musical access, no band
 			// management): the roles a day needs to be complete, the Podiumplan and
 			// its public links. An invaller reads them (GET) and fills in their own
@@ -118,7 +120,7 @@ var tierRules = []tierRule{
 			"POST /api/threads/part",
 			"GET /api/crew/seats", "POST /api/crew/seats",
 			"POST /api/invites", "GET /api/links", "DELETE /api/links/{ref}",
-			"POST /api/requests/{id}", "DELETE /api/members/{id}", "POST /api/members/{id}/merge", "PUT /api/members/{id}/tier",
+			"POST /api/requests/{id}", "DELETE /api/members/{id}", "PUT /api/members/{id}/tier",
 			"POST /api/approvals/{id}",
 			// Personal invites (DESIGN §6.1): who came in, and Toch weigeren within 24 hours.
 			"GET /api/personal-joins", "POST /api/personal-joins/{id}/refuse",
@@ -161,7 +163,7 @@ var tierRules = []tierRule{
 			"GET /api/reclaims", "POST /api/members/{id}/reclaim", "POST /api/reclaims/{id}/approve", "POST /api/reclaims/{id}/code",
 			"PUT /api/members/{id}/invaller", // an invaller's end date (invallerend.go)
 			// Band transitions (lineup.go): Leerlijsten, resting, the agreement.
-			"POST /api/leerlijsten", "DELETE /api/leerlijsten/{id}", "GET /api/leerlijsten/liedjes", "POST /api/rust/vote", "DELETE /api/rust/vote", "PUT /api/rust/directory",
+			"POST /api/leerlijsten", "DELETE /api/leerlijsten/{id}", "GET /api/leerlijsten/liedjes", "GET /api/setlists/{id}/reserve-subs", "POST /api/rust/vote", "DELETE /api/rust/vote", "PUT /api/rust/directory",
 			"PUT /api/afspraken", "POST /api/afspraken/{id}/vote",
 			// In memoriam (memoriam.go): asking, confirming and withdrawing is a lid's call.
 			"GET /api/memoriam", "POST /api/memoriam", "DELETE /api/memoriam/{id}",

@@ -163,7 +163,7 @@ try {
   const ph = await R.ev(`const r=document.getElementById('loginCard').getBoundingClientRect();const s=document.querySelector('#vSkel .skside').getBoundingClientRect();return {b:r.bottom,w:r.width,t:r.top,vh:innerHeight,vw:innerWidth,side:s.width,over:document.documentElement.scrollWidth>innerWidth+1}`);
   check(Math.abs(ph.b - ph.vh) < 2 && Math.abs(ph.w - ph.vw) < 2 && ph.t > 80, 'phone: a bottom sheet', ph);
   check(ph.side > 300 && !ph.over, 'phone: the skeleton list fills the width behind it, nothing overflows', ph);
-  check(await R.ev(`const c=document.getElementById('loginCode').getBoundingClientRect();return c.bottom<=innerHeight&&c.right<=innerWidth`), 'phone: the code field is on screen');
+  check(await R.ev(`const c=document.getElementById('loginPair').getBoundingClientRect();return c.bottom<=innerHeight&&c.right<=innerWidth`), 'phone: Koppel dit apparaat is on screen (A2 M47)');
 
   // ---------- full pages: /aanvragen and share links ----------
   const S = await page();

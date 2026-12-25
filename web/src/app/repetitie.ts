@@ -275,7 +275,7 @@ function itemHtml(it: Item, i: number, n: number) {
       </div>` : ''}
       ${carriedHtml(it)}
       ${notesHtml(it)}
-      <form class="rnote" data-id="${esc(it.id)}">${composerHtml({ name: 't', max: 2000, placeholder: uiText('uiAgenda.notitie'), label: `${uiText('uiAgenda.notitieBij')} ${title(it)}` })}<button class="sm">${uiText('firstbook.add')}</button></form>
+      <form class="rnote" data-id="${esc(it.id)}">${composerHtml({ name: 't', max: 2000, placeholder: uiText('uiAgenda.notitie'), label: `${uiText('uiAgenda.notitieBij')} ${title(it)}`, describedby: `rnWho-${it.id}` })}<span class="small rnwho" id="rnWho-${esc(it.id)}">${uiText('whoSees.band')}</span><button class="sm">${uiText('firstbook.add')}</button></form>
     </div></li>`;
 }
 

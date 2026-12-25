@@ -69,7 +69,7 @@ function base(): Place[] {
     { title: t('ik.tabInvite'), where: ik, href: '/ik/uitnodigen', words: keywords('uiScene.uitnodigenMuzikantUitnodigingLinkVriend') },
     { title: t('firstsub.list'), where: P(ik, t('ik.tabCard')), href: '/ik/muzikantkaart#invallerlijst', words: 'invaller beschikbaar last-minute' },
     { title: t('firstbook.heading'), where: P(ik, t('ik.tabCard')), href: '/ik/muzikantkaart', words: 'repertoire lijst covers' },
-    { title: t('ik.tabWbw'), where: ik, href: '/ik/geld', words: keywords('uiScene.wieBetaaldeWatWbwKosten') },
+    { title: t('ik.tabMoney'), where: ik, href: '/ik/geld', words: keywords('uiScene.wieBetaaldeWatWbwKosten') },
     { title: t('dep.title'), where: ik, href: '/ik/invalwerk', words: keywords('dep.search') },
     { title: t('talk.contactRequests'), where: P(t('rail.overleg'), t('talk.inbox')), href: '/overleg/inbox#pvIn', words: 'contactverzoeken verzoeken beantwoorden accepteren negeren koffie' },
     { title: t('ik.tabPrivacy'), where: set, href: '/ik/privacy', words: 'privacy contact blokkeren geblokkeerd vindbaar' },
@@ -80,7 +80,7 @@ function base(): Place[] {
     { title: t('account.signOut'), where: P(set, t('set.gApparaten')), href: '/ik/instellingen#apparaten', at: '[data-row=out]', words: 'uitloggen afmelden logout' },
     { title: t('menu.settings'), where: ik, href: '/ik/instellingen', words: keywords('uiScene.instellingenSettingsVoorkeuren') },
     // Ik → Instellingen, outside the settings list
-    { title: t('set.pedal'), where: dev, href: '/ik/instellingen', at: '[data-ik=pedal]', words: 'pedaal pedal bluetooth voetpedaal voetschakelaar bladomslaan pagina omslaan podium toets' },
+    { title: t('set.pedal'), where: dev, href: '/ik/instellingen', at: '[data-ik=pedal]', words: 'pedaal pedal bluetooth voetpedaal voetschakelaar bladomslaan pagina omslaan podium toets midi drumpad pad programmawissel program change klank keyboard' },
     { title: t('set.widths'), where: dev, href: '/ik/instellingen', at: '[data-ik=widths]', words: 'paneelbreedtes breedte zijpaneel lijst' },
     { title: t('shell.offline'), where: dev, href: '/ik/instellingen', at: '.ikoff', words: keywords('uiScene.zonderInternetOfflineBewarenCache') },
     { title: t('set.notifyH'), where: meld, href: '/ik/instellingen#meldingen', at: '#ikNotify', words: keywords('uiScene.meldingenOpDitApparaatNotificaties') },

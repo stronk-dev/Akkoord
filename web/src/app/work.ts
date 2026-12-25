@@ -21,7 +21,7 @@ export function stepOf(kind: string, media?: 'photo' | 'video' | ''): { name: st
     case 'chapter': return { name: 'Hoofdstuk-download', tip: uiText('uiLiedjes.eenNummerAlsLosBestand') };
     case 'publish': return { name: uiText('uiLiedjes.takesMaken'), tip: uiText('uiLiedjes.vanElkGekozenNummerEen') };
     case 'parts': return { name: musicText('music.stems'), tip: uiText('uiLiedjes.deOpnameGesplitstInZang') };
-    case 'align': return { name: 'Timingvoorstel', tip: uiText('uiLiedjes.schattenWanneerDeRegelsVan') };
+    case 'align': return { name: uiText('guess.timing'), tip: uiText('uiLiedjes.schattenWanneerDeRegelsVan') };
     case 'align-vocal': return { name: uiText('uiLiedjes.timingvoorstelMetZang'), tip: uiText('uiLiedjes.deTimingVerderVerfijnenMet') };
     case 'mclean': return { name: uiText('uiLiedjes.locatieWeghalen'), tip: uiText('uiLiedjes.dePlekWaarHetGemaakt') };
     case 'mprep': return media === 'video'

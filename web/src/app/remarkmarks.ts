@@ -629,16 +629,6 @@ export function textNote(id: number | 'draft'): HTMLElement | null {
   if (!tv || !tv.wrap.clientWidth) return null;
   return tvNotes.querySelector<HTMLElement>(`.ak-rmn[data-remark="${id}"]`);
 }
-/** Scroll the editor so source row `row` is in view (a third from the top), without moving the caret. */
-export function textReveal(row: number) {
-  const el = tv?.lineEl(row);
-  if (!tv || !el) return;
-  const r = el.getBoundingClientRect(), w = tv.ta.getBoundingClientRect();
-  if (r.top >= w.top && r.bottom <= w.bottom) return;
-  tv.ta.scrollTop += r.top - w.top - tv.ta.clientHeight / 3;
-  tv.hl.scrollTop = tv.ta.scrollTop;
-  drawText();
-}
 /** The editor's selection as source rows and columns, or null (none, empty, or the editor not focused). */
 export function textSelection(): { row: number; col: number; row2: number; col2: number; rect: DOMRect } | null {
   if (!tv || document.activeElement !== tv.ta || !tv.wrap.clientWidth || !tv.ta.clientWidth || tv.ta.selectionStart === tv.ta.selectionEnd || tv.ta.readOnly) return null;

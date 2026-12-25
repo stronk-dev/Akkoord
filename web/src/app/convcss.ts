@@ -86,6 +86,8 @@ const CSS = `
 .cvac button.on{background:var(--bg);color:var(--ink);border-color:var(--sup);outline:1px solid var(--sup)}
 .cvac .e{font-size:17px}
 .cvctx{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.cvaud{margin:0 0 4px;color:var(--muted);display:flex;gap:6px;align-items:center;font-size:12.5px}
+.cvaud svg{width:14px;height:14px;flex:none}
 .cvatt{display:grid;gap:6px;margin-top:4px;max-width:460px}
 .cvatt-g{display:grid;gap:4px;grid-template-columns:repeat(2,minmax(0,1fr))}
 .cvatt-g.n1{grid-template-columns:minmax(0,1fr);max-width:320px}
@@ -279,7 +281,15 @@ button.cvctitle{color:inherit;font-size:15px}
 .cvpromo{border-color:var(--acc)!important;color:var(--accent-text)!important}
 .cvoff{border-color:var(--ink)!important;color:var(--ink)!important}
 .cvcard.off .cvctitle,.cvcard.off .cvcf{text-decoration:line-through;opacity:.75}
-.pldigest{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:10px 12px;display:grid;gap:6px}.pldigest h3{margin:0}.pldigest ul{margin:2px 0;padding-left:18px}
+.plweek{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:4px 12px;margin:8px 0}
+.plweek>summary{cursor:pointer;min-height:44px;display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center;padding:6px 0;list-style:none}
+.plweek>summary::-webkit-details-marker{display:none}
+.plweek>summary::before{content:'';width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-45deg);margin:0 4px 0 2px;transition:transform .15s}
+.plweek[open]>summary::before{transform:rotate(45deg)}
+.plweek>summary .small{overflow-wrap:anywhere}
+.plweek h4{margin:8px 0 2px}.plweek h4 a,.plweek .plwlines a,.plweek [data-weekly] a{color:var(--accent-text);text-underline-offset:3px}
+.plwlines{margin:0 0 6px;padding-left:18px;display:grid;gap:4px}.plwlines li{overflow-wrap:anywhere}.plwlines .small{display:block}
+p.plweek{padding:10px 12px}
 #plLog blockquote{margin:4px 0 0;padding-left:8px;border-left:2px solid var(--line)}
 .tkask{max-width:560px;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:12px 14px}
 #noticeBtn{margin-left:auto}#noticeBtn:not([hidden])~#who{margin-left:0}#here:not([hidden])~#noticeBtn{margin-left:0}

@@ -48,7 +48,7 @@ try{
  await a.click(root+'.srExtra summary');
  await a.type(root+'select[name=instrument]','zang');
   await a.click(root+'[name=voiceKind][value=own]');
- await a.type(root+'[name=cue]','Vanaf het refrein');
+ await a.until(`return !document.querySelector('${root}select[data-entry]')?.disabled`); await a.type(root+'select[data-entry]','0'); // Inzet writes the cue in the text (M46)
  await a.type(root+'select[data-member="'+pim+'"]','yes');
  await a.click(root+'[name=mode][value=later]');
  check(await a.ev("return !!document.querySelector('.srDue input:enabled')"),'deadline only in proposal mode');
@@ -166,7 +166,7 @@ try{
  await a.click(root+'[data-close]');
  await call(b,'PUT',path,{base:same.base,key:same.parts.find(p=>p.label==='INTRO').key,part:null});
  await a.click(panel+' [data-decision=revisit]');
- check(await a.until(`return document.querySelector('.songRoles[open] [name=label]')?.value==='Intro'&&document.querySelector('.songRoles[open] [name=cue]').value==='Losse noten'&&document.querySelector('.songRoles[open] [value=later]').checked`),'stale addition opens as a fresh review with its cue');
+ check(await a.until(`return document.querySelector('.songRoles[open] [name=label]')?.value==='Intro'&&document.querySelector('.songRoles[open] .srEntryNote').textContent.includes('Losse noten')&&document.querySelector('.songRoles[open] [value=later]').checked`),'stale addition opens as a fresh review with its cue');
  await a.click(root+'[name=mode][value=now]');
  await a.click(root+'[type=submit]');
  await seen(a,root+' .srRows');

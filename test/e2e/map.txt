@@ -52,19 +52,22 @@ web/src/app/prefsync.ts         ALL
 test/e2e/cdp.mjs                ALL
 test/dutchleft.mjs              i18n
 test/dutchleft.json             NONE
+web/src/app/i18nguards.known.json NONE
 test/goshard.sh                 NONE
 test/e2e/sectiontabs.mjs        SELF
+test/e2e/viewpick.mjs           SELF
+web/src/app/viewpick.ts         viewpick sectiontabs afspraak
 test/e2e/widths.mjs             SELF
 web/src/app/widths.ts           widths sectiontabs ik phonebar admin layout widescreen setphone
 test/e2e/noemen.mjs             SELF
 web/src/app/mentionfield.ts     noemen overleg recordings songrecs pleinen gesprek
 web/src/app/sectiontabs.ts      sectiontabs phonebar recfind
 web/src/app/sectionlinks.ts     sectiontabs phonebar recfind
-web/src/app/ik.ts               sectiontabs
+web/src/app/ik.ts               sectiontabs viewpick
 web/src/app/beheer.ts           sectiontabs
-web/src/app/practice.ts         sectiontabs
-web/src/app/tiers.ts            sectiontabs
-web/src/app/sceneview.ts        sectiontabs
+web/src/app/practice.ts         sectiontabs viewpick
+web/src/app/tiers.ts            sectiontabs viewpick
+web/src/app/sceneview.ts        sectiontabs viewpick
 web/src/app/band.ts             sectiontabs
 test/e2e/browser-owner.mjs      ALL
 test/e2e/browser-clean.mjs      ALL
@@ -163,6 +166,8 @@ test/e2e/run-mobile.sh          NONE
 test/e2e/voice-fixture.mjs       bezetting songroles
 test/e2e/olddb/main.go           workupgrade
 test/e2e/workupgrade.sql         workupgrade
+test/e2e/oneset.sql              oneset
+test/e2e/oneset.mjs              SELF
 test/e2e/mobile.mjs             NONE
 test/e2e/mobile-gallery.mjs     NONE
 test/e2e/run-screenshots.sh     NONE
@@ -771,6 +776,7 @@ web/src/app/gigannounce.ts      gig agenda afspraak pleinen jam prikbord
 internal/server/gigannounce.go  gig agenda afspraak pleinen jam prikbord
 internal/store/gigannounce.go   gig agenda afspraak pleinen jam prikbord
 web/src/app/pleinen.ts          pleinen tiers thuis social overleg gesprek
+web/src/app/pleindigest.ts      pleinen notify ik
 web/src/app/pleinregions.ts     pleinen
 internal/server/pleinen.go      pleinen social overleg gesprek
 internal/server/topics.go       pleinen tiers thuis
@@ -797,6 +803,8 @@ web/src/app/weekly.ts           notify mail ik pleinen reach
 internal/db/migrations/0175_weekly.sql notify mail ik pleinen
 internal/store/weekly.go        availability agenda overleg tiers wbw compleet reach
 internal/db/migrations/0152_weekly_rehearsals.sql availability agenda overleg tiers wbw compleet reach
+internal/store/weeklyrule.go    availability agenda tiers
+internal/db/migrations/0281_weekly_rule.sql availability agenda tiers
 internal/store/readiness.go     afspraak tiers
 web/src/app/tiers.ts            afspraak band player
 web/src/app/overleg.ts          overleg social review tiers nightpage versions gesprek widescreen
@@ -1186,7 +1194,7 @@ internal/server/stagelead.go    followset
 internal/server/live.go         followset
 internal/server/tiers.go        followset
 web/src/app/live.ts             followset
-web/src/app/bandsession.ts      followset spotify
+web/src/app/bandsession.ts      followset spotify samenherstart
 web/src/app/player.ts           spotify followset
 web/src/app/follow.ts           spotify
 web/src/app/playback.ts         followset
@@ -1199,7 +1207,7 @@ internal/store/songs.go         followset
 internal/server/songs.go        followset
 web/src/app/sessionroute.ts     followset
 web/src/app/sessionpanes.ts     followset
-internal/server/bandsession.go  followset
+internal/server/bandsession.go  followset samenherstart
 web/src/app/songs.ts            followset samenreading
 web/src/app/stagepack.ts        followset performance
 web/src/app/setlists.ts         followset
@@ -1270,6 +1278,7 @@ internal/server/moments.go               catchup moments
 internal/server/catchup_test.go          catchup moments
 internal/store/moments.go                catchup moments
 internal/store/catchup.go                catchup moments vandaag recordings nightpage reach
+internal/store/catchupdates.go           catchup
 internal/store/conversations.go          catchup
 internal/store/notices.go                catchup
 internal/store/accounts.go               catchup
@@ -1756,6 +1765,9 @@ internal/server/agendafeed.go    mijnagenda
 internal/store/agendafeed.go     mijnagenda
 internal/server/planner.go       mijnagenda
 web/src/app/bands.ts             mijnagenda
+web/src/app/agendaaway.ts        mijnagenda
+internal/server/away.go          mijnagenda
+internal/store/away.go           mijnagenda
 web/src/app/planner.ts           mijnagenda
 web/src/app/destinations.ts      mijnagenda
 internal/server/bands.go         mijnagenda
@@ -2129,6 +2141,7 @@ test/e2e/adminnoband.mjs         adminnoband
 test/e2e/instruments.mjs                  SELF
 web/src/song/reading.ts                  instruments vorm samenreading songs chords layout gig practice reach
 test/e2e/samenreading.mjs                 SELF
+test/e2e/samenherstart.mjs                SELF
 test/e2e/vorm.mjs                         SELF
 web/src/song/vorm.ts                      vorm instruments songs followset printfor layout
 web/src/song/vorm.test.ts                 NONE
@@ -2664,6 +2677,12 @@ internal/db/migrations/0248_presskit.sql publicrelease signedout i18n buiten rea
 internal/server/presskit_test.go NONE
 internal/db/migrations/0273_presskit_clip.sql publicrelease signedout i18n buiten reach
 internal/server/presskitclip_test.go NONE
+# M63: the press-kit clip as-is (a public replay or a video release as video)
+internal/server/presskitclipasis_test.go NONE
+internal/db/migrations/0279_presskit_clip_asis.sql publicrelease livepublic signedout i18n buiten reach
+internal/server/presskit.go     livepublic
+internal/server/publicposter.go livepublic
+web/src/app/bandpage.ts livepublic
 web/src/app/profile.ts meenemen
 
 # ---- Datum prikken with one group link (G18) ----
@@ -2674,6 +2693,7 @@ web/src/app/delenpure.ts            prik
 internal/server/prik.go             prik buiten
 internal/server/appcard.go          prik
 internal/store/dateround.go         prik
+internal/store/prikone.go           prik availability
 test/e2e/prik.mjs                   SELF
 internal/db/migrations/0252_date_rounds.sql prik
 
@@ -2762,6 +2782,10 @@ web/src/app/delen.ts                groepslink
 web/src/app/delenpure.ts            groepslink
 web/src/app/afspraak.ts             groepslink
 web/src/app/planner.ts              groepslink
+internal/server/startregel.go       groepslink
+web/src/app/regelpure.ts            groepslink
+web/src/app/reminders.ts            groepslink
+internal/server/reminders.go        groepslink
 web/src/app/overleg.ts              groepslink
 web/src/app/threads.ts              groepslink
 internal/server/groepslink.go       groepslink buiten
@@ -2923,6 +2947,30 @@ web/src/app/stageswap.ts        achterdehand
 web/src/app/afspraak.ts         achterdehand
 web/src/app/sethints.ts         achterdehand
 internal/server/setlists.go     achterdehand
+# Achter de hand beyond the set panel (M44): Setlijsten, Liedjes, Vul aan, Gespeeld, Podium followers and sub nights.
+test/e2e/reserveoveral.mjs      SELF
+web/src/app/reservemark.ts      reserveoveral songs
+web/src/app/reserve.ts          reserveoveral
+web/src/app/sethints.ts         reserveoveral
+web/src/app/played.ts           reserveoveral
+web/src/app/setlists.ts         reserveoveral
+web/src/app/songs.ts            reserveoveral
+internal/store/reserve.go       reserveoveral
+internal/server/reserve.go      reserveoveral
+# The songs of a date (M23): a rehearsal without a set reads its programme (status, date page, Oefenen, brief).
+test/e2e/programmatelt.mjs      SELF
+internal/store/datesongs.go     programmatelt
+internal/store/songstatus.go    programmatelt klaarna
+internal/store/catchupsince.go  programmatelt
+internal/server/briefperson.go  programmatelt
+web/src/app/practice.ts         programmatelt
+web/src/app/afspraak.ts         programmatelt
+web/src/app/songstatus.ts       programmatelt klaarna
+web/src/music/workplan.ts       programmatelt
+# Klaar after a few rehearsal plays (M24): the count in the status menu, a lid sets the band's number.
+test/e2e/klaarna.mjs            SELF
+internal/db/migrations/0286_klaar_after.sql  klaarna
+internal/server/bandprofile.go  klaarna
 test/e2e/ikwoorden.mjs          SELF
 # S96 B5 (W67): one answer covers every date of its dagdeel, Geldt voor beide.
 web/src/app/plannerpure.ts               dagdeel
@@ -2952,10 +3000,38 @@ internal/scat/cues_test.go                NONE
 internal/store/ownsounds.go               partcues
 internal/server/ownsounds_test.go         NONE
 internal/db/migrations/0274_own_sounds.sql partcues
-testdata/cues/**                          partcues songs signedout
+internal/db/migrations/0283_own_sound_words.sql partcues datarights
+web/src/song/render.ts                    partcues
+web/src/song/lanes.ts                     partcues
+testdata/cues/**                          partcues songs signedout cuefind
+
+# ---- part cues findable: Aanwijzing voor, hints, vervang in alle liedjes, Inzet, Backing (M46) ----
+test/e2e/cuefind.mjs                      SELF
+web/src/song/cues.ts                      cuefind
+web/src/song/entrycue.ts                  cuefind songroles consent
+web/src/song/entrycue.test.ts             NONE
+web/src/app/editor.ts                     cuefind conflict
+web/src/app/songroles.ts                  cuefind songroles consent
+web/src/app/songpanels.ts                 cuefind conflict
+web/src/app/instrumentfor.ts              cuefind instruments
+web/src/app/live.ts                       cuefind
+internal/server/cuenames.go               cuefind
+internal/server/cuenames_test.go          NONE
+web/src/music/instruments.json            cuefind instruments
 
 # ---- real lyrics on a personal link (W85), the brief per song (W86) --------
 internal/server/brieflyrics_test.go       NONE
+
+# ---- M31: open scat views number the singers; a personal link names them --
+internal/server/scatnames_test.go         NONE
+
+# ---- M21: a set's group link (/setlijst/{token}) ---------------------------
+internal/server/setlink.go                groepslink buiten
+internal/server/setlink_test.go           NONE
+internal/store/setlink.go                 groepslink buiten
+internal/store/links.go                   groepslink
+web/src/app/links.ts                      groepslink
+web/src/app/setlists.ts                   groepslink buiten
 internal/db/migrations/0275_brief_lyrics.sql brief invaller
 
 # W83: the public copy of recordings (every outward audio route)
@@ -2982,3 +3058,115 @@ web/src/app/recpeaks.ts         fetchloop
 web/src/app/recsongs.ts          tabletscroll
 web/src/app/overleg.ts           tabletscroll
 web/src/app/talkview.ts          tabletscroll
+# A2 M20: the founding group link (in at once in the band's first week, Toch weigeren, the refused newcomer's line)
+internal/store/invites.go        oprichting
+internal/store/personal.go       oprichting
+internal/server/members.go       oprichting
+internal/server/startbegin.go    oprichting
+internal/store/begin.go          oprichting
+internal/server/noticephrases.go oprichting
+web/src/app/links.ts             oprichting
+web/src/app/beginhier.ts         oprichting
+web/src/app/talkview.ts          oprichting
+web/src/app/bands.ts             oprichting
+internal/db/migrations/0276_founding_link.sql oprichting tiers bands
+
+# A2 M36: the band that waits as a private draft (Alvast klaarzetten, draftGate, approval and refusal)
+internal/server/draftgate.go     oprichting
+internal/server/bandrequests.go  oprichting
+internal/store/bandrequests.go   oprichting
+internal/store/home.go           oprichting
+internal/store/bandclose.go      oprichting
+internal/store/admin.go          oprichting
+internal/store/bandpage.go       oprichting
+web/src/app/aanvraag.ts          oprichting
+web/src/app/badges.ts            oprichting
+web/src/app/beheer.ts            oprichting
+internal/db/migrations/0277_draft_band.sql oprichting aanvraag bands admin
+
+# A2 M47: the sign-in card by what a returning member has, the invite card, Begin hier invites first, install on Vandaag
+web/src/app/login.ts             signin signedout
+web/src/app/landing.ts           signin
+web/src/app/main.ts              signin oprichting plekovername
+web/src/app/install.ts           install
+web/src/app/today.ts             install oprichting
+web/src/app/aanvraag.ts          oprichting
+web/src/app/bands.ts             oprichting
+internal/store/invites.go        signin
+internal/server/startbegin.go    oprichting beginhier
+internal/server/startwidgets.go  oprichting
+
+# ---- A2 M39: someone without an account, added by name; counts once answered for ----
+internal/server/seatnoaccount_test.go plekovername
+internal/store/readiness.go plekovername
+web/src/app/lineuppure.ts plekovername
+internal/db/migrations/0278_seat_refusal.sql plekovername tiers
+internal/store/personal.go tiers plekovername
+# One set per gig (M18): the picker, the copy line, the upgrade's split and its line in Sinds je laatste keer.
+web/src/app/setpick.ts                   oneset
+web/src/app/setgig.ts                    oneset
+internal/store/setlists.go               oneset
+internal/store/planner.go                oneset
+internal/store/weekly.go                 oneset
+internal/store/catchup.go                oneset
+internal/store/bandimport_rest.go        oneset
+internal/server/setlists.go              oneset
+web/src/app/today.ts                     oneset
+web/src/app/planner.ts                   oneset
+web/src/app/setlists.ts                  oneset
+web/src/app/choose.ts                    oneset
+# Podium: the request from search and the reader's own Volgende line (M43).
+test/e2e/podiumverzoek.mjs               SELF
+web/src/app/nextown.ts                   podiumverzoek
+web/src/app/stagepack.ts                 podiumverzoek
+web/src/app/songs.ts                     podiumverzoek
+web/src/app/ownsounds.ts                 podiumverzoek
+# ---- M29: a PDF as the reading view (own PDF reader, Podium, offline) --------
+web/src/pdf/**                  pdfread pdfink
+web/src/app/pdfread.ts          pdfread pdfink
+web/src/app/ink.ts              pdfink
+test/e2e/pdfink.mjs             SELF
+web/src/app/bulkimport.ts       pdfread docimport
+web/src/app/songs.ts            pdfread pdfink
+web/src/app/stagepack.ts        pdfread
+web/src/app/offline.ts          pdfread
+web/src/app/offlineplan.ts      pdfread
+internal/server/gig.go          pdfread docimport
+internal/store/gig.go           pdfread pdfink docimport
+test/e2e/pdfread.mjs            SELF
+testdata/pdf/**                 pdfread docimport
+
+# ---- M48: Word, OpenDocument and text-layer PDFs in the importer --------
+web/src/song/doctext.ts         docimport
+web/src/song/pdftext.ts         docimport
+web/src/song/bulk.ts            docimport
+testdata/bulk/havenlicht.*      docimport
+internal/transfer/assets.go     docimport
+test/e2e/docimport.mjs          SELF
+# M45: a werklijst item carries a take moment
+internal/db/migrations/0284_work_take_moment.sql werkmoment practice
+web/src/music/practice.ts               werkmoment
+web/src/music/workedits.ts              werkmoment
+web/src/app/prepare.ts                  werkmoment
+web/src/app/practice.ts                 werkmoment
+web/src/app/recordings.ts               werkmoment objectpage
+web/src/app/kladblok.ts                 kladblok
+internal/store/practice.go              werkmoment
+internal/server/practice.go             werkmoment
+test/e2e/werkmoment.mjs                 werkmoment
+# M61: Web MIDI (pedal page in and program change out)
+test/e2e/midi.mjs                     SELF
+web/src/app/midi.ts                   midi
+web/src/app/midimap.ts                midi
+web/src/app/stagepack.ts              midi gig
+web/src/app/nowplaying.ts             midi
+web/src/app/songs.ts                  midi
+web/src/app/ownsounds.ts              midi
+
+# W84: Achter de hand on paper and on the personal brief
+test/e2e/reserveprint.mjs       SELF
+web/src/app/setlists.ts         reserveprint
+web/src/app/songs.ts            reserveprint printfor
+internal/server/reserve.go      reserveprint
+internal/server/briefperson.go  reserveprint
+internal/store/printfor.go      reserveprint printfor

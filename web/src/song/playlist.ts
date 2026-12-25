@@ -2,7 +2,8 @@
 // playlist, and what an update changes. Pure; the server resolves the songs'
 // track links itself and is the one that talks to Spotify.
 
-export interface PlaylistSong { song: number; title: string; track: string }
+/** reserve: the evening's Achter de hand after the set's songs (M44). */
+export interface PlaylistSong { song: number; title: string; track: string; reserve?: boolean }
 export interface PlaylistPlan { tracks: string[]; missing: PlaylistSong[] }
 export interface PlaylistDiff { added: number; removed: number; moved: boolean }
 

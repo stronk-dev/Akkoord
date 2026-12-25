@@ -27,6 +27,7 @@ var appCardKinds = []struct {
 }{
 	{regexp.MustCompile(`^/afspraak/\d+$`), "date"},
 	{regexp.MustCompile(`^/setlijsten/\d+$`), "set"},
+	{regexp.MustCompile(`^/setlijst/[A-Za-z0-9_-]+$`), "set"}, // the set's group link (M21)
 	{regexp.MustCompile(`^/oefenen$`), "werklijst"},
 	{regexp.MustCompile(`^/opnames/\d+(/[a-z]+)?$`), "take"},
 	{regexp.MustCompile(`^/prik/[A-Za-z0-9_-]+$`), "prik"},

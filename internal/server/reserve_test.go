@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stronk-dev/akkoord/internal/store"
 )
@@ -92,4 +93,59 @@ func TestBandReserve(t *testing.T) {
 	setTierDB(t, st, sanne, store.TierAanhang)
 	want(t, sanne.do("GET", "/api/setlists/reserve", nil, nil), 403)
 	want(t, sanne.do("PUT", "/api/setlists/reserve/"+itoa(avond), nil, nil), 403)
+}
+
+// On a sub night (M44, A2 BC-9; I15 risk 5) Podium marks the reserve songs
+// an invaller does not have on their werklijst: the route names each invaller
+// on the set's gig line-up with the songs of their werklijst. A lid only; a
+// set without a gig or without an invaller gives none.
+func TestReserveSubWorklists(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "De Wolven")
+	a := joined(t, ts, st, ws, "Bram")
+	inv := newClient(t, ts.URL)
+	inviteAs(t, a, a, inv, "invaller", "Vera Voorbeeld")
+	var v store.Member
+	want(t, inv.do("GET", "/api/me", nil, &v), 200)
+	song := func(title string) int64 {
+		var s struct{ ID int64 }
+		want(t, a.do("POST", "/api/songs", map[string]string{"body": "Title: " + title + "\n[Verse]\nla"}, &s), 201)
+		return s.ID
+	}
+	zout, avond := song("Zoutwater"), song("Avondrood")
+	var set struct{ ID int64 }
+	want(t, a.do("POST", "/api/setlists", map[string]any{"name": "Zaterdag", "items": []SetItem{{Song: avond}}}, &set), 201)
+	type subs struct {
+		Subs []struct {
+			Name  string  `json:"name"`
+			Songs []int64 `json:"songs"`
+		} `json:"subs"`
+	}
+	read := func(c *client) (subs, int) {
+		var s subs
+		code := c.do("GET", "/api/setlists/"+itoa(set.ID)+"/reserve-subs", nil, &s)
+		return s, code
+	}
+	if s, code := read(a); code != 200 || len(s.Subs) != 0 {
+		t.Fatalf("a set without a gig: %d %+v", code, s)
+	}
+	day := time.Now().AddDate(0, 0, 3).Format("2006-01-02")
+	var ev store.Event
+	want(t, a.do("POST", "/api/planner/events", map[string]any{"day": day, "part": "avond", "kind": "optreden", "state": "bevestigd", "setlist": set.ID}, &ev), 201)
+	if s, _ := read(a); len(s.Subs) != 0 {
+		t.Fatalf("no invaller on the gig: %+v", s)
+	}
+	if err := st.SaveLineup(ctx, store.Member{Workspace: store.Workspace{ID: ws}}, ev.ID, []store.LineupSlot{{Member: v.ID, Role: "bas"}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	want(t, a.do("POST", "/api/leerlijsten", map[string]any{"member": v.ID, "song": avond}, nil), 204)
+	s, code := read(a)
+	if code != 200 || len(s.Subs) != 1 || s.Subs[0].Name != "Vera" || len(s.Subs[0].Songs) != 1 || s.Subs[0].Songs[0] != avond {
+		t.Fatalf("the invaller's werklijst: %d %+v", code, s)
+	}
+	_ = zout
+	if _, code := read(inv); code != 403 {
+		t.Fatalf("an invaller reads another's werklijst: %d", code)
+	}
 }

@@ -46,6 +46,11 @@ test('a substitute found through Invaller zoeken fills one part of their instrum
   assert.deepEqual(states(two), ['invaller', 'open']);
 });
 
+test('a filled part knows which substitute fills it, for the name next to it (A2 BC-19)', () => {
+  const r = resolveLineup([{ role: 'drums' }, { role: 'basgitaar' }], band, ans({}), ['basgitaar', 'drums']);
+  assert.deepEqual(r.slots.map(x => [x.sub, x.subAt]), [['drums', 1], ['basgitaar', 0]]);
+});
+
 test('a date that leaves a part out can be Compleet without it (an acoustic set without drums)', () => {
   const acoustic = lineup.filter(s => s.role !== 'drums');
   assert.equal(resolveLineup(acoustic, band, ans({ 1: 'kan', 2: 'kan', 4: 'kan', 3: 'niet' })).complete, true);
@@ -127,12 +132,16 @@ test('the role vocabulary: normalising, matching and who plays a part', () => {
 test('the score skips cancelled dates, omitted parts and stale answers when counting repeated gaps', () => {
   const events = [7,6,5,4,3,2,1].map(id=>({id,day:`2026-12-0${id}`,part:'avond',state:id===3?'geschrapt':'bevestigd'}));
   const p: ScorePlan = {members:band, lineup, events, now:10*86400000, stale_days:5,
-    availability:[2,4,5,6].map(id=>({member:3,day:`2026-12-0${id}`,part:'avond',answer:id===5?'kan':'niet',confirmed_at:1}))};
+    availability:[2,4,5,6].map(id=>({member:3,day:`2026-12-0${id}`,part:'avond',answer:id===5?'kan':'niet',confirmed_at:1,weekly:true}))};
   p.events.find(e=>e.id===4)!.lineup = lineup.filter(s=>s.role!=='drums');
   const {bars,gaps} = lineupScore(p,'2026-12-02');
   assert.deepEqual(bars.map(b=>b.event.id),[2,4,5,6]);
   assert.deepEqual(bars.map(b=>b.cells[2]?.state),['open',undefined,'misschien','open']);
   assert.deepEqual(gaps,[{slot:lineup[2],count:2}]);
+  // M22: the same old kan given for the date itself keeps counting.
+  p.availability.forEach(a=>a.weekly=false);
+  assert.equal(lineupScore(p,'2026-12-02').bars[2].cells[2]?.state,'speelt');
+  p.availability.forEach(a=>a.weekly=true);
   p.events.find(e=>e.id===6)!.subs = ['drums'];
   assert.deepEqual(lineupScore(p,'2026-12-02').gaps,[]);
 });
@@ -159,4 +168,14 @@ test('one person with two roles has one absence and backing does not create anot
   const full=lineupCoverage(band,absent,slots);
   assert.deepEqual(full.missing,['tweede stem','bas']);
   assert.deepEqual(full.absent.map(p=>p.id),[2]);
+});
+
+test('a seat without an account counts once answered for; until then it is "nog niet binnen" (A2 M39)', () => {
+  const withSeat: LMember[] = [...band, { id: 6, name: 'Henk', roles: ['toetsen'], seat: true }];
+  const none = lineupCoverage(withSeat, ans({ 1: 'kan', 2: 'kan' }), []);
+  assert.equal(none.notIn, 1);
+  assert.ok(!none.by.geen.some(m => m.id === 6), 'not an open answer the band waits for');
+  const via = lineupCoverage(withSeat, ans({ 1: 'kan', 2: 'kan', 6: 'kan' }), []);
+  assert.equal(via.notIn, 0);
+  assert.ok(via.by.kan.some(m => m.id === 6), 'answered for: counts');
 });

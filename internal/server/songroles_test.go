@@ -71,6 +71,7 @@ func TestSongRoles(t *testing.T) {
 		return ev
 	}
 	ev1, ev2 := evening("2030-07-12"), evening("2030-07-13")
+	// One set per gig (M18): the second rehearsal links its own copy of the set.
 	night := setPath + "&event=" + itoa(ev1.ID)
 	want(t, a.do("PUT", "/api/planner/availability", map[string]any{"day": ev1.Day, "part": "avond", "answer": "kan"}, nil), 204)
 	want(t, b.do("PUT", "/api/planner/availability", map[string]any{"day": ev1.Day, "part": "avond", "answer": "niet"}, nil), 204)
@@ -98,7 +99,7 @@ func TestSongRoles(t *testing.T) {
 	want(t, c.do("PUT", night, q, nil), 403)
 	bass.Players = []store.SongPlayer{{ID: pim}, {ID: jules, Offer: true}}
 	want(t, c.do("PUT", night, q, nil), 200)
-	if len(get(night).Parts[0].Players) != 2 || len(get(setPath + "&event=" + itoa(ev2.ID)).Parts[0].Players) != 1 {
+	if len(get(night).Parts[0].Players) != 2 || len(get(root + "?set=" + itoa(ev2.Setlist) + "&event=" + itoa(ev2.ID)).Parts[0].Players) != 1 {
 		t.Fatal("substitute outside the chosen night")
 	}
 	// A second player volunteers. Only the prior player is confirmed,

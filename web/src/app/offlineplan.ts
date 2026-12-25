@@ -50,7 +50,7 @@ export function plannerPath(month: string): string {
 }
 
 /** The lists every kept page needs, and the member's own keys sounds (W80: what I dial for the band's word, on stage too). */
-export const BASE = ['/api/practice','/api/songroles', '/api/songs', '/api/songs?all=1', '/api/songs?archived=1', '/api/setlists', '/api/sheets', '/api/members', '/api/myviews', '/api/mysounds'];
+export const BASE = ['/api/practice','/api/songroles', '/api/songs', '/api/songs?all=1', '/api/songs?archived=1', '/api/setlists', '/api/sheets', '/api/members', '/api/myviews', '/api/mysounds', '/api/readings'];
 /** Per song: the document, and the member's own view, ink and the version list. */
 export const songPaths = (id: number) => [`/api/songs/${id}`, `/api/songs/${id}/myview`, `/api/songs/${id}/versions`, `/api/ink/${id}`];
 /** The member's own kanttekeningen of a song (E85): kept with it, refreshed with its ink stamp, not needed to open it. */
@@ -58,8 +58,18 @@ export const ownPath = (id: number) => `/api/margin/${id}`;
 /** The open remarks drawn on a song (G25 B5), as the member may see them: kept with it, refreshed by their stamp, not needed to open it. */
 export const remarkPath = (id: number) => `/api/songs/${id}/comments`;
 
-/** All paths to keep. extra: song ids of other live versions found while fetching (their documents only). */
-export function keepPaths(k: Keep, extra: number[] = []): Set<string> {
+/** A member's PDF reading view of a song (M29): the attachment it reads. */
+export interface PdfRead { song: number; file: number; rev: number }
+export const pdfPath = (r: PdfRead) => `/api/songs/${r.song}/files/${r.file}`;
+/** The reading-view PDFs of the kept songs: kept like the songs themselves. */
+export function keptPdfs(k: Keep, reads: PdfRead[]): PdfRead[] {
+  const songs = new Set(k.songs);
+  return reads.filter(r => songs.has(r.song));
+}
+
+/** All paths to keep. extra: song ids of other live versions found while fetching (their documents only).
+ *  pdfs: the member's reading-view PDFs of kept songs (M29). */
+export function keepPaths(k: Keep, extra: number[] = [], pdfs: PdfRead[] = []): Set<string> {
   const out = new Set(BASE);
   for (const m of k.months) out.add(plannerPath(m));
   for (const id of k.sets) { out.add(`/api/setlists/${id}`); out.add(`/api/songroles?set=${id}`) }
@@ -68,6 +78,7 @@ export function keepPaths(k: Keep, extra: number[] = []): Set<string> {
   for (const id of k.songs) { for (const p of songPaths(id)) out.add(p); out.add(ownPath(id)); out.add(remarkPath(id)) }
   for (const id of extra) out.add(`/api/songs/${id}`);
   for (const id of [...k.songs,...extra]) out.add(`/api/songs/${id}/alignments`);
+  for (const r of pdfs) out.add(pdfPath(r));
   return out;
 }
 
@@ -76,11 +87,12 @@ export function evictions(cached: string[], keep: Set<string>): string[] {
 }
 
 /** What an item needs to open offline (the nice-to-haves left out). */
-export function needsOfSet(id: number, set: PSet | undefined): string[] {
-  return ['/api/songs', '/api/setlists', `/api/setlists/${id}`, ...(set ? [...new Set(set.items.flatMap(it => it.song ? [...songPaths(it.song), ...(it.version ? [`/api/songs/${it.version}`] : [])] : []))] : [])];
+export function needsOfSet(id: number, set: PSet | undefined, pdfs: PdfRead[] = []): string[] {
+  const pdf = new Map(pdfs.map(r => [r.song, pdfPath(r)]));
+  return ['/api/songs', '/api/setlists', `/api/setlists/${id}`, ...(set ? [...new Set(set.items.flatMap(it => it.song ? [...songPaths(it.song), ...(it.version ? [`/api/songs/${it.version}`] : []), ...(pdf.has(it.song) ? [pdf.get(it.song)!] : [])] : []))] : [])];
 }
-export function needsOfEvent(e: KeptEvent, sets: PSet[]): string[] {
-  return [plannerPath(e.day.slice(0, 7)), ...(e.kind === 'repetitie' || e.kind === 'studio' ? [`/api/agenda/${e.id}`] : []), ...(e.set ? needsOfSet(e.set, sets.find(s => s.id === e.set)) : [])];
+export function needsOfEvent(e: KeptEvent, sets: PSet[], pdfs: PdfRead[] = []): string[] {
+  return [plannerPath(e.day.slice(0, 7)), ...(e.kind === 'repetitie' || e.kind === 'studio' ? [`/api/agenda/${e.id}`] : []), ...(e.set ? needsOfSet(e.set, sets.find(s => s.id === e.set), pdfs) : [])];
 }
 
 /** How many of the needed paths are missing, and how many of those are songs. */

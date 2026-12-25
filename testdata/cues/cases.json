@@ -1,6 +1,9 @@
 {
-  "about": "Part cues in performance notes (W79, W80; DESIGN §4 'Part cues'). note: the text after '>' (or inside {c: }); cue: what both parsers read, null when it stays a plain pencil note; scat: the line the scat sheet keeps (internal/scat), null when it drops it: a part cue is band text and goes along as written, roles in fixed words, names as typed (W85).",
+  "about": "Part cues in performance notes (W79, W80; DESIGN §4 'Part cues'). note: the text after '>' (or inside {c: }); cue: what both parsers read, null when it stays a plain pencil note; scat: the line the scat sheet keeps (internal/scat), null when it drops it: a part cue is band text and goes along as written, roles in fixed words, names numbered by first appearance in the song on an open view (zanger 1, zanger 2; M31), so scat uses one counter per song and each case here is its own song. named: the line a personal link keeps when it differs, the names as typed.",
   "cases": [
+    { "note": "Toetsen: valt in", "cue": null, "scat": null },
+    { "note": "Zang 2: valt in", "cue": null, "scat": null },
+    { "note": "Bas: valt in", "cue": null, "scat": null },
     { "note": "Zang: lead", "cue": { "part": "vocals", "voices": ["lead"] }, "scat": "> Zang: lead" },
     { "note": "Zang: 2e stem", "cue": { "part": "vocals", "voices": ["2"] }, "scat": "> Zang: 2e stem" },
     { "note": "zang: Tweede stem", "cue": { "part": "vocals", "voices": ["2"] }, "scat": "> Zang: 2e stem" },
@@ -8,10 +11,10 @@
     { "note": "Zang: samen", "cue": { "part": "vocals", "voices": ["all"] }, "scat": "> Zang: samen" },
     { "note": "Vocals: all", "cue": { "part": "vocals", "voices": ["all"] }, "scat": "> Zang: samen" },
     { "note": "Zang: lead + 2e stem", "cue": { "part": "vocals", "voices": ["lead", "2"] }, "scat": "> Zang: lead + 2e stem" },
-    { "note": "Zang: Mila", "cue": { "part": "vocals", "voices": ["name:mila"] }, "scat": "> Zang: Mila" },
-    { "note": "Zang: Mila en Jo", "cue": { "part": "vocals", "voices": ["name:mila", "name:jo"] }, "scat": "> Zang: Mila + Jo" },
-    { "note": "Zang: Anne-Fleur, 2e stem", "cue": { "part": "vocals", "voices": ["name:anne-fleur", "2"] }, "scat": "> Zang: Anne-Fleur + 2e stem" },
-    { "note": "Zang: zanger 2", "cue": { "part": "vocals", "voices": ["name:zanger 2"] }, "scat": "> Zang: zanger 2" },
+    { "note": "Zang: Mila", "cue": { "part": "vocals", "voices": ["name:mila"] }, "scat": "> Zang: zanger 1", "named": "> Zang: Mila" },
+    { "note": "Zang: Mila en Jo", "cue": { "part": "vocals", "voices": ["name:mila", "name:jo"] }, "scat": "> Zang: zanger 1 + zanger 2", "named": "> Zang: Mila + Jo" },
+    { "note": "Zang: Anne-Fleur, 2e stem", "cue": { "part": "vocals", "voices": ["name:anne-fleur", "2"] }, "scat": "> Zang: zanger 1 + 2e stem", "named": "> Zang: Anne-Fleur + 2e stem" },
+    { "note": "Zang: zanger 2", "cue": { "part": "vocals", "voices": ["name:zanger 2"] }, "scat": "> Zang: zanger 1", "named": "> Zang: zanger 2" },
     { "note": "Zang 2:", "cue": { "part": "vocals", "voices": ["2"] }, "scat": "> Zang: 2e stem" },
     { "note": "Zang:", "cue": { "part": "vocals", "voices": ["lead"] }, "scat": "> Zang: lead" },
     { "note": "Zang: zachter", "cue": null, "scat": null },
@@ -23,6 +26,10 @@
     { "note": "Piano: rhodes", "cue": { "part": "keys", "sound": "rhodes" }, "scat": "> Piano: rhodes" },
     { "note": "Toetsen:", "cue": null, "scat": null },
     { "note": "Bas: alleen grondtonen", "cue": null, "scat": null },
+    { "note": "Gitaar: clean met chorus", "cue": null, "scat": null },
+    { "note": "Orgel: A12", "cue": { "part": "keys", "sound": "A12" }, "scat": "> Orgel: A12" },
+    { "note": "Gitaar: clean", "cue": { "part": "fretted", "sound": "clean" }, "scat": "> Gitaar: clean" },
+    { "note": "Drums: brushes", "cue": { "part": "drums", "sound": "brushes" }, "scat": "> Drums: brushes" },
     { "note": "Mila: let op", "cue": null, "scat": null }
   ]
 }

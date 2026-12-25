@@ -10,7 +10,8 @@ import { locale, t as uiText, uiAttribute } from './i18n.ts';
 //
 //   - the overview: Jouw pleinen (joined, a dot when new), then all pleinen
 //     by kind as rows with their activity in words (never a count; the last
-//     line once joined), joining (explicit, per person), the weekly digest "Uit je pleinen" (optional), and a musician's
+//     line once joined), *Deze week in je pleinen* (the topics that moved in the joined pleinen, folded;
+//     pleindigest.ts), joining (explicit, per person), and a musician's
 //     proposal for a new plein behind *Plein voorstellen* (an admin approves
 //     it in /beheer); quiet hours and the digest switch live in Ik →
 //     Instellingen → Meldingen instellen (weekly.ts);
@@ -42,6 +43,7 @@ import type { Region } from './regions.ts';
 import { reportItem } from './report.ts';
 import { showReports } from './pleinreports.ts';
 import { verb } from './touch.ts';
+import { weekBlock, weekFailed, type Digest } from './pleindigest.ts';
 
 export interface Plein {
   id: number; conv: number; title: string; kind: string; region?: string; about?: string; audience: string; state: string;
@@ -259,7 +261,7 @@ export async function showPleinen(main: HTMLElement, onSide: () => void) {
   main.innerHTML = `<header>${icon('globe')}<h2>${uiText('talk.pleinen')}</h2>${newButton(d)}</header>
     <div class="tkpanel" id="plAll">
       <p class="small">${uiText('uiOverleg.pleinenZijnHetForumVan')} <b>${esc(speaker)}</b>${full() ? ` ${uiText('uiOverleg.deBandVanDitTabblad')}` : ''}.</p>
-      <a href="/ik#week" id="plDigest">${uiText('uiOverleg.naarMijnWeekoverzicht')}</a>
+      ${joined.some(p => !p.muted) ? '<div id="plWeekBox"></div>' : ''}
       ${joined.length ? `<section id="plJoined"><h3>${uiText('uiOverleg.jouwPleinen')}</h3><ul class="tkcards">${joined.map(card).join('')}</ul></section>` : ''}
       ${rest.length ? `<section id="plOthers">${joined.length ? `<h3>${uiText('uiOverleg.allePleinen')}</h3>` : ''}${byKind(rest).map(([g, ps]) => `<h4 class="plkind">${esc(g)}</h4><ul class="tkcards">${order(ps).map(card).join('')}</ul>`).join('')}</section>` : ''}
       ${d.pleinen.some(p => p.kind !== 'cafe') ? '' : firstStep('plFirst', uiText('firstStep.pleinenTitle'), app.me?.admin ? uiText('firstStep.pleinenAdmin') : uiText('firstStep.pleinenText'), [
@@ -270,6 +272,7 @@ export async function showPleinen(main: HTMLElement, onSide: () => void) {
     </div>`;
   main.querySelector('#plNew')?.addEventListener('click', () => newTopic(d));
   const root = main.querySelector<HTMLElement>('#plAll')!; // main may already be off the page when a later view replaced it
+  void drawWeek(root);
   root.onclick = async e => {
     // The first-day block's *Stel een plein voor*: unfold the one proposal form, ready to type.
     if ((e.target as HTMLElement).closest('[data-first=propose]')) {
@@ -281,6 +284,7 @@ export async function showPleinen(main: HTMLElement, onSide: () => void) {
     }
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-pa]');
     if (!b) return;
+    if (b.dataset.pa === 'weekretry') { void drawWeek(root); return }
     if (b.dataset.pa === 'join') await join(+b.dataset.id!, b.dataset.on === '1', () => showPleinen(main, onSide));
     if (b.dataset.pa === 'editprop') { const x = d.proposals.find(y => y.id === +b.dataset.id!); if (x) showEdit(x, async () => { await loadPleinen(); showPleinen(main, onSide) }, true) }
   };
@@ -297,6 +301,20 @@ export async function showPleinen(main: HTMLElement, onSide: () => void) {
     await loadPleinen();
     showPleinen(main, onSide);
   };
+}
+
+/** "Deze week in je pleinen" (M67) above Jouw pleinen: read on request on
+ *  the page the musician opened; folded, and it stays as the musician left it
+ *  while the list redraws (joining, a live ping). */
+let weekOpen = false;
+async function drawWeek(root: HTMLElement) {
+  const box = root.querySelector<HTMLElement>('#plWeekBox');
+  if (!box) return;
+  const r = await api<Digest>('GET', '/api/pleinen/digest', undefined, true);
+  if (!box.isConnected) return;
+  box.innerHTML = r.ok ? weekBlock(r.j) : weekFailed();
+  const det = box.querySelector<HTMLDetailsElement>('details#plWeek');
+  if (det) { det.open = weekOpen; det.ontoggle = () => { weekOpen = det.open } }
 }
 
 /** A musician's proposals, then the form behind *Plein voorstellen* (folded). */
@@ -430,6 +448,7 @@ function mountDiscussion(p: Plein, topic?: Topic) {
     },
     scopedPics: true,
     share: 'plein',
+    audience: 'whoSees.plein', // M54: a plein is read by every musician on Akkoord
     placeholder: topic?.guide === 'intro' ? uiText('uiOverleg.ikBenIkSpeelIn') : topic ? uiText('uiOverleg.schrijfJeReactie') : `${uiText('uiOverleg.berichtIn')} ${p.title}`,
     empty: uiText('uiOverleg.nogNietsGezegdInDit'),
     composerTop: () => `<div class="row plhat small">${icon('user')} ${uiText('uiOverleg.jePostAls')} ${lid

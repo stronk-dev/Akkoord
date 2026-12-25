@@ -11,7 +11,8 @@ import { wordOf, wordsFor } from '../music/instruments.ts';
 export const SUGGESTED_ROLES = ['zang', 'gitaar', 'bas', 'drums', 'toetsen'];
 
 /** tier: 'invaller' marks a stand-in; anything else (or none) is a lid. */
-export interface QMember { id: number; name: string; roles: string[]; tier?: string }
+/** seat: nobody signs in as this member yet (A2 M39): without an answer it is "nog niet binnen", not counted. */
+export interface QMember { id: number; name: string; roles: string[]; tier?: string; seat?: boolean }
 
 /** What a free-text instrument (a card, a planner role, a jam) means in the
  *  invallerlijst (the one list, music/instruments.ts): its own word when the
@@ -38,6 +39,10 @@ export interface Coverage {
   maybe: number;
   no: number;
   open: number; // no answer yet
+  /** Seats without an account and without an answer (A2 M39): "+N nog niet binnen", outside every count. */
+  notIn: number;
+  /** Those seats, so a lid can fill in for them (E12). */
+  notInList: QMember[];
   /** Compleet. With required roles: each is covered by someone who can (or
    *  a substitute found for it). Without: every lid can or is replaced, one
    *  for one, by an invaller who can or a found substitute who plays what
@@ -96,8 +101,10 @@ export function coverage(members: QMember[], answerOf0: (id: number) => Answer |
   const asked = new Set(asks.asked ?? []), subs = (asks.subs ?? []).map(norm).filter(Boolean);
   const expected = (m: QMember) => m.tier !== 'invaller' || asked.has(m.id);
   const by: Coverage['by'] = { kan: [], misschien: [], niet: [], geen: [] };
+  const notInList: QMember[] = [];
   for (const m of members) {
     const a = answerOf(m.id);
+    if (!a && m.seat) { if (expected(m)) notInList.push(m); continue } // counts once someone answers for the seat
     if (a || expected(m)) by[a ?? 'geen'].push(m);
   }
   const plays = (ms: QMember[], role: string) => ms.some(m => m.roles.some(r => norm(r) === role));
@@ -109,6 +116,7 @@ export function coverage(members: QMember[], answerOf0: (id: number) => Answer |
   const absent: QMember[] = [], replaced: QMember[] = [];
   if (!req.length) {
     for (const m of members) {
+      if (m.seat && !answerOf(m.id)) continue; // nog niet binnen: not waited for
       if (m.tier === 'invaller') { if (asked.has(m.id) && !answerOf(m.id)) absent.push(m); continue }
       if (answerOf(m.id) === 'kan') continue;
       const i = pool.findIndex(rs => m.roles.some(r => rs.some(x => meets(norm(r), x))));
@@ -118,7 +126,7 @@ export function coverage(members: QMember[], answerOf0: (id: number) => Answer |
   }
   const total = by.kan.length + by.misschien.length + by.niet.length + by.geen.length, can = by.kan.length, maybe = by.misschien.length;
   return {
-    total, can, maybe, no: by.niet.length, open: by.geen.length,
+    total, can, maybe, no: by.niet.length, open: by.geen.length, notIn: notInList.length, notInList,
     green: total > 0 && (req.length ? missing.length === 0 : members.some(m => m.tier !== 'invaller') && absent.length === 0),
     level: total ? Math.min(1, (can + maybe / 2) / total) : 0,
     covered, missing, maybeCovers: missing.filter(r => plays(by.misschien, r)), absent, replaced, by,
@@ -154,9 +162,11 @@ export function monthGrid(key: string): string[] {
 }
 
 // ---------- staleness ----------
-/** An answer for today or later that nobody re-confirmed within staleDays. */
-export const isStale = (day: string, confirmedAt: number, today: string, nowSec: number, staleDays: number) =>
-  day >= today && nowSec - confirmedAt > staleDays * 86400;
+/** A standing answer (the weekly default a rehearsal took over) for today or later that nobody
+ *  re-confirmed within staleDays. An answer given for the date itself never ages (M22, leader
+ *  25 Dec 2026: "Alleen vaste verouderen"); neither does an automatic one from another band. */
+export const isStale = (a: { day: string; confirmed_at: number; weekly?: boolean; auto?: boolean }, today: string, nowSec: number, staleDays: number) =>
+  !!a.weekly && !a.auto && a.day >= today && nowSec - a.confirmed_at > staleDays * 86400;
 /** For the quorum a stale "kan" only counts as "misschien". */
 export const effective = (a: Answer | undefined, stale: boolean): Answer | undefined => stale && a === 'kan' ? 'misschien' : a;
 

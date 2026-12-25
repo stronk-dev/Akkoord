@@ -27,7 +27,12 @@ type Readiness struct {
 	// antwoordt nog, S97 P1), in the band's member order. Set only by
 	// FillWaiting for someone who may manage the date; null otherwise.
 	Waiting []string `json:"waiting"`
-	open    []Member // the players counted in Avail.Open
+	// Reask: the players whose standing answer for this date is older than
+	// six weeks (StandingStale, M22), asked again through the date's group
+	// link; set by FillWaiting like Waiting, omitted otherwise.
+	Reask []string `json:"reask,omitempty"`
+	open  []Member // the players counted in Avail.Open
+	reask []int64  // their ids, in answer order
 }
 
 // FillWaiting names who the date still waits for, for m who may manage
@@ -43,6 +48,17 @@ func (s *Store) FillWaiting(ctx context.Context, m Member, r *Readiness) error {
 	r.Waiting = []string{}
 	for _, x := range r.open {
 		r.Waiting = append(r.Waiting, x.DisplayName)
+	}
+	if len(r.reask) > 0 {
+		ms, err := s.Members(ctx, m.Workspace.ID)
+		if err != nil {
+			return err
+		}
+		for _, x := range ms {
+			if slices.Contains(r.reask, x.ID) {
+				r.Reask = append(r.Reask, x.DisplayName)
+			}
+		}
 	}
 	return nil
 }
@@ -84,12 +100,16 @@ type ReadySong struct {
 }
 
 // ReadyAvail counts the players' answers for the event's day part. A
-// stale "kan" counts as misschien, as in the planner (quorum.ts).
+// stale standing "kan" counts as misschien, as in the planner (quorum.ts).
 type ReadyAvail struct {
 	Kan       int `json:"kan"`
 	Misschien int `json:"misschien"`
 	Niet      int `json:"niet"`
 	Open      int `json:"open"`
+	// NotIn: seats without an account and without an answer (A2 M39): "nog
+	// niet binnen". They count once someone answers for them, never as an
+	// open answer the band waits for.
+	NotIn int `json:"not_in"`
 }
 
 // readyOpenMax: how many open titles the tile names.
@@ -184,9 +204,19 @@ func (s *Store) readinessOf(ctx context.Context, m Member, ev *Event) (*Readines
 		}
 		answered[a.Member] = true
 		switch {
-		case a.Answer == "kan" && !a.Auto && a.Confirmed > 0 && a.Confirmed < stale:
-			out.Avail.Misschien++
-			answer[a.Member] = "misschien"
+		case StandingStale(a, stale):
+			// A standing answer nobody confirmed for six weeks is asked
+			// again (M22); its "kan" weighs as a maybe meanwhile.
+			if expected[a.Member] {
+				out.reask = append(out.reask, a.Member)
+			}
+			if a.Answer == "niet" {
+				out.Avail.Niet++
+				answer[a.Member] = "niet"
+			} else {
+				out.Avail.Misschien++
+				answer[a.Member] = "misschien"
+			}
 		case a.Answer == "kan":
 			out.Avail.Kan++
 			answer[a.Member] = "kan"
@@ -207,6 +237,12 @@ func (s *Store) readinessOf(ctx context.Context, m Member, ev *Event) (*Readines
 		out.Avail.Kan++
 	}
 	for _, x := range ms {
+		if player[x.ID] && !answered[x.ID] && x.Seat {
+			if expected[x.ID] {
+				out.Avail.NotIn++
+			}
+			continue
+		}
 		if player[x.ID] && !answered[x.ID] && expected[x.ID] {
 			out.Avail.Open++
 			out.open = append(out.open, x)

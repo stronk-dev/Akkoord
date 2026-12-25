@@ -95,6 +95,8 @@ var personalRoutes = []string{
 	"GET /api/me/uitnodigingen", "POST /api/me/uitnodigingen", "DELETE /api/me/uitnodigingen/{ref}",
 	// The personal agenda feed (agendafeed.go): the account's own link; each band filters by its tier.
 	"GET /api/me/agenda/feed", "POST /api/me/agenda/feed", "DELETE /api/me/agenda/feed",
+	// Afwezig (away.go, M27): the person's own periods away and per-band switch.
+	"GET /api/me/afwezig", "POST /api/me/afwezig", "DELETE /api/me/afwezig/{id}", "PUT /api/me/afwezig/band",
 	"GET /api/account", "DELETE /api/devices/{ref}", "POST /api/devices", "POST /api/account/preview", "POST /api/account/activate",
 	"POST /api/account/link-code", "POST /api/account/link", "POST /api/pair/approve", "POST /api/logout",
 	"GET /api/bands", "POST /api/bands", "GET /api/live", "POST /api/live", "GET /api/band", "GET /api/band/logo",
@@ -163,6 +165,7 @@ var homeRoutes = []string{
 	"GET /api/me/videos", "GET /api/me/videos/{id}/play", "POST /api/me/videos", "PUT /api/me/videos/{id}/chunk", "POST /api/me/videos/{id}/complete",
 	"PUT /api/me/videos/{id}/poster", "PUT /api/me/videos/{id}/show",
 	"GET /api/me/agenda", "GET /api/me/agenda/feed", "POST /api/me/agenda/feed", "DELETE /api/me/agenda/feed",
+	"GET /api/me/afwezig", "POST /api/me/afwezig", "DELETE /api/me/afwezig/{id}", "PUT /api/me/afwezig/band",
 	// An evening can be hosted without a band. The organizer acts only as the account.
 	"GET /api/scene/live", "GET /api/scene/agenda", "GET /api/scene/events/{id}", "PUT /api/scene/events/{id}/rsvp", "DELETE /api/scene/events/{id}/rsvp",
 	"PUT /api/scene/events/{id}/series-follow", "POST /api/scene/events/{id}/rsvps/{rid}", "POST /api/reports",
@@ -239,7 +242,7 @@ var homeRoutes = []string{
 	"GET /api/pleinen/{id}/handover", "POST /api/pleinen/{id}/handover", "POST /api/pleinen/{id}/handover/answer",
 	"GET /api/pleinen/{id}/topics", "POST /api/pleinen/{id}/topics", "GET /api/topics/{id}", "PUT /api/topics/{id}/follow",
 	"PUT /api/topics/{id}/moderation", "GET /api/pleinen/{id}/moderation",
-	"GET /api/pleinen", "POST /api/pleinen/{id}/join", "GET /api/pleinen/prefs", "PUT /api/pleinen/prefs", "GET /api/pleinen/digest",
+	"GET /api/pleinen", "POST /api/pleinen/{id}/join", "GET /api/pleinen/digest",
 	"GET /api/pleinen/{id}/messages/{msg}/scat", "GET /api/pleinen/{id}/messages/{msg}/audio",
 	"GET /api/pleinen/{id}/messages/{msg}/avatar",
 }
@@ -253,7 +256,7 @@ var aanhangRoutes = []string{
 	"GET /api/crew", "POST /api/crew", "POST /api/crew/preview",
 	"GET /api/crew/{id}/plot", "GET /api/crew/{id}/media/{asset}",
 	"GET /api/members", "GET /api/members/{id}/avatar", "GET /api/bands/resolve",
-	"GET /api/planner", "GET /api/planner/unseen", "POST /api/planner/seen",
+	"GET /api/planner", "POST /api/planner/seen",
 	// One gig as a calendar entry (W32): a confirmed gig, stripped as in the feed.
 	"GET /api/planner/events/{id}/ics",
 	"GET /api/search", "GET /api/notices", "POST /api/notices/seen",
@@ -291,7 +294,7 @@ var aanhangRoutes = []string{
 	"GET /api/pleinen/{id}/handover", "POST /api/pleinen/{id}/handover", "POST /api/pleinen/{id}/handover/answer",
 	"GET /api/pleinen/{id}/topics", "POST /api/pleinen/{id}/topics", "GET /api/topics/{id}", "PUT /api/topics/{id}/follow",
 	"PUT /api/topics/{id}/moderation", "GET /api/pleinen/{id}/moderation",
-	"GET /api/pleinen", "POST /api/pleinen/{id}/join", "GET /api/pleinen/prefs", "PUT /api/pleinen/prefs", "GET /api/pleinen/digest",
+	"GET /api/pleinen", "POST /api/pleinen/{id}/join", "GET /api/pleinen/digest",
 	"GET /api/pleinen/{id}/messages/{msg}/scat", "GET /api/pleinen/{id}/messages/{msg}/audio",
 	"GET /api/pleinen/{id}/messages/{msg}/avatar",
 	// Wie betaalde wat (wbw.go): aanhang only at an event they went to (an
@@ -761,7 +764,7 @@ func (s *server) plannerFor(r *http.Request, tier string, p *store.Planner) {
 			continue // aanhang see confirmed gigs only, never an optie or voorstel
 		}
 		gig[e.Day+" "+e.Part] = true
-		e.Note, e.CreatedBy, e.Creator, e.Asked, e.Subs = "", "", 0, nil, nil
+		e.Note, e.CreatedBy, e.Creator, e.Asked, e.Subs, e.SubNames = "", "", 0, nil, nil, nil
 		e.Mediated, e.Agreement, e.AgreementRev, e.Programme = 0, "", 0, ""
 		e.Lineup, e.LineupOwn = nil, false // the line-up names members
 		if e.Details != nil {              // times and place, not the contact person (gig.go)

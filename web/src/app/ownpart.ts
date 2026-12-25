@@ -62,11 +62,9 @@ let shown: HTMLDialogElement | undefined;
 
 let refresh: ((parts: PartRow[] | null) => void) | undefined;
 
-export const ownPartOpen = () => !!shown?.open;
 /** The song's Bezetting arrived after the sheet opened (a quick tap on a slow
  *  connection): redraw with it, so *Toevoegen als …* appears without reopening. */
 export function refreshOwnPart(parts: PartRow[] | null) { if (shown?.open) refresh?.(parts) }
-export function closeOwnPart() { shown?.close() }
 
 /** The sheet "Jouw partij in {song}". Re-opening replaces an open one. */
 export function openOwnPart(c: OwnPartCtx) {

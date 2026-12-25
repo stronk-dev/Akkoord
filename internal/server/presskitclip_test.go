@@ -9,8 +9,8 @@ import (
 // The press kit's clip (W75, leader's decision 24 Dec 2026 on E98): a lid
 // picks one short clip, from one of the band's public releases or a take
 // marked Openbaar on the public page. The kit and the public band page play
-// it through the source's own public route, from the chosen second for at
-// most kitClipLen seconds; never song text. Only a lid picks or removes it.
+// it through the source's own public route, from the chosen second to the
+// end (M63: as-is, no cap); never song text. Only a lid picks or removes it.
 // When the source stops being public the clip disappears at once, from both
 // pages, and the editor says why.
 func TestPressKitClip(t *testing.T) {
@@ -90,7 +90,7 @@ func TestPressKitClip(t *testing.T) {
 		t.Fatalf("saved clip = %+v ok=%v", doc.Kit, doc.ClipOK)
 	}
 	relSrc := "/p/" + f.slug + "/r/" + f.id + "/audio?"
-	if !shows(kit, "kitClip", relSrc) || !shows(kit, "kitClip", "#t=0,") {
+	if !shows(kit, "kitClip", relSrc) || !shows(kit, "kitClip", `#t=0"`) {
 		t.Error("the kit lacks the release clip")
 	}
 	if !shows(page, "pubClip", relSrc) {

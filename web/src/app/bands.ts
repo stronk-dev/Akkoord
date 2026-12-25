@@ -8,7 +8,7 @@ import { agendaAnswerPath, type AgendaAsk, commitmentLabel, commitmentPath, type
 // linking two accounts, and copying a song to another band of yours.
 
 import { switchPath } from './bandswitch.ts';
-import { afterJoin } from './secondway.ts';
+import { askAfterFirstAnswer } from './secondway.ts';
 import { $, esc, api, app, band, here, homeOnly, musician, menu, modal, toast, mascot, account, setSetting, tier, TIER_NAME, tierLabel, arm, copy, type CtxItem, type MyBand } from './core.ts';
 import { t, tn, locale } from './i18n.ts';
 import { icon } from './icons.ts';
@@ -19,6 +19,7 @@ import { dropInkWaiting } from './ink.ts';
 import { dropBandCollecties } from './grepen.ts';
 import { refusedText } from './badges.ts';
 import { objectBand } from './objectpage.ts';
+import { awayPanel, AWAY_CSS } from './agendaaway.ts';
 
 const CSS = `
 #bandBtn{display:flex;align-items:center;gap:6px;background:#ffffff14;border:1px solid #ffffff26;color:#f4ece4;border-radius:18px;padding:3px 10px 3px 4px;min-height:0;font-weight:600;font-size:13px;max-width:min(42vw,260px)}
@@ -45,9 +46,8 @@ const CSS = `
 .agWeek{margin:14px 0 0}.agwh{margin:0 0 6px;font-size:15px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
 .agwh .small{font-weight:400}.agwclash{color:var(--accent-text);display:inline-flex;gap:3px;align-items:center;font-weight:600}.agwclash .ic,.agclash .ic{width:14px;height:14px}
 .agclash{display:inline-flex;gap:3px;align-items:center;color:var(--accent-text);font-weight:600;font-size:13px}
-.agViews{gap:4px;justify-content:flex-end;display:none}
+.agViews{display:none;width:max-content;margin-inline-start:auto}
 @media (min-width:1100px){.agViews{display:flex}}
-.agViews [aria-pressed=true]{background:color-mix(in srgb,var(--sup) 14%,var(--card));border-color:color-mix(in srgb,var(--sup) 45%,var(--line))}
 .aglanes{display:grid;grid-template-columns:minmax(90px,auto) repeat(7,minmax(0,1fr));gap:3px;font-size:12.5px}
 .agld{font-weight:600;color:var(--mut);text-transform:capitalize;padding:2px 4px}
 .agln{font-weight:600;padding:6px 4px;align-self:start}
@@ -70,7 +70,7 @@ const CSS = `
 .origin{font-size:12px;color:var(--mut)}
 `;
 let styled = false;
-function style() { if (styled) return; styled = true; const s = document.createElement('style'); s.textContent = CSS; document.head.append(s) }
+function style() { if (styled) return; styled = true; const s = document.createElement('style'); s.textContent = CSS + AWAY_CSS; document.head.append(s) }
 
 export const bands = (): MyBand[] => app.me?.bands ?? [];
 export const otherBands = () => bands().filter(b => b.slug !== band());
@@ -175,7 +175,8 @@ export async function newBand(kind: 'band' | 'solo' = 'band') {
   const r = await api<{ slug: string }>('POST', '/api/bands', { name, kind });
   if (!r.ok) { toast(refusedText(r.j) ?? uiText('uiBand.bandBeginnenLukteNiet'), 8000, 'shake'); return }
   sessionStorage.setItem('akkoord.hello', uiText('socialMsg.welcome', {band: name}));
-  sessionStorage.setItem('akkoord.joined', '1');
+  // A2 M47: the second way in waits for the founder's first answer, as after Meedoen (M28).
+  askAfterFirstAnswer();
   switchTo(r.j.slug, '/band/leden');
 }
 
@@ -209,12 +210,30 @@ export function bandGone(slug: string) {
   location.replace('/liedjes'); // bare: the server picks a band of mine (or none)
 }
 
+/** M20: Toch weigeren after a personal or founding group link let this person in: one line, once on this device. */
+function refusedLine() {
+  const r = app.me?.refused;
+  if (!r) return;
+  const key = 'akkoord.refusedSeen', mark = r.band + '@' + r.at;
+  try { if (localStorage.getItem(key) === mark) return; localStorage.setItem(key, mark) } catch { /* private mode: say it each visit */ }
+  toast(uiText('refused.line', { band: r.band }), 12000);
+}
+
+// A2 M36: the band waited as a draft and the admin approved it: say so once per device.
+function liveLine() {
+  const at = app.me?.band_live, ws = app.me?.workspace;
+  if (!at || !ws) return false;
+  const key = 'akkoord.bandLiveSeen', mark = ws.id + '@' + at;
+  try { if (localStorage.getItem(key) === mark) return false; localStorage.setItem(key, mark) } catch { return false }
+  toast(uiText('draft.live', { band: ws.name }), 10000, 'sing');
+  return true;
+}
+
 /** Shows a message left by the page before a band switch. */
 export function hello() {
   const m = sessionStorage.getItem('akkoord.hello');
   if (m) { sessionStorage.removeItem('akkoord.hello'); toast(m, 7000, 'nod') }
-  // Just joined or started a band: ask once for a second way in (secondway.ts).
-  if (sessionStorage.getItem('akkoord.joined') && app.me) { sessionStorage.removeItem('akkoord.joined'); void afterJoin() }
+  else if (!liveLine()) refusedLine();
 }
 
 // Alt+1…9: the n-th band.
@@ -255,9 +274,11 @@ export async function showAgenda(root: HTMLElement) {
   const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   root.innerHTML = `<h2>${t('agenda.mine')}</h2><div id="agOpen"></div><p class="small">${t('agenda.mineIntro')}</p>
     <p class="small agHow">${icon('auto')} ${t('agenda.mineHow')}</p>
+    <section id="agAway" aria-labelledby="agAwayH"></section>
     <details id="agFeed" class="agFeed"><summary>${icon('calendar')} ${t('firstday.subscribe')} <span class="agFeedChev" aria-hidden="true">${icon('down')}</span></summary><div id="agFeedB" class="small">${t('common.loading')}</div></details><div id="agBody" class="small">${t('common.loading')}</div>`;
   void agendaQuestions(root.querySelector<HTMLElement>('#agOpen')!, iso(from));
   feedPanel(root.querySelector<HTMLDetailsElement>('#agFeed')!);
+  void awayPanel(root.querySelector<HTMLElement>('#agAway')!).then(() => { if (location.hash === '#agAway') root.querySelector('#agAway')?.scrollIntoView({ block: 'start' }) });
   const r = await api<MyEvent[]>('GET', `/api/me/agenda?from=${iso(from)}&to=${iso(to)}`);
   const body = root.querySelector('#agBody')!;
   if (!r.ok) { body.textContent = t('agenda.loadFailed'); return }
@@ -309,7 +330,7 @@ export async function showAgenda(root: HTMLElement) {
     }).join('');
     root.querySelectorAll<HTMLButtonElement>('[data-agview]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.agview === v)));
   };
-  body.outerHTML = `<div class="row agViews" role="group" aria-label="${esc(t('agenda.view'))}"><button class="sm" data-agview="list">${icon('list')} ${t('agenda.asList')}</button><button class="sm" data-agview="week">${icon('calendar')} ${t('agenda.asWeek')}</button></div><div id="agWeeks"></div>`;
+  body.outerHTML = `<div class="seg agViews" role="group" aria-label="${esc(t('agenda.view'))}"><button class="sm" data-agview="list">${icon('list')} ${t('agenda.asList')}</button><button class="sm" data-agview="week">${icon('calendar')} ${t('agenda.asWeek')}</button></div><div id="agWeeks"></div>`;
   root.querySelector('.agViews')!.addEventListener('click', e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-agview]');
     if (!b) return;

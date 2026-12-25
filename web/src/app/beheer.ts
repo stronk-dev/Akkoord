@@ -531,7 +531,7 @@ async function drawTab() {
       const queue=params.get('jobs');
       if(queue&&['running','queued','failed','today'].includes(queue))jobs.dataset.view=queue;
       jobs.dataset.machine=params.get('machine')||'';
-      await withQueue(panel,drawRuns(jobs,{adm,ago,title: uiText('uiBand.taken'),after:updateQueue},params.get('kind')||''));
+      await withQueue(panel,drawRuns(jobs,{adm,ago,title: uiText('beheer.jobsTitle'),after:updateQueue},params.get('kind')||''));
       break;
     }
     case 'inrichten': {
@@ -2146,7 +2146,7 @@ function drawPausedBar() {
   if (!el) { el = document.createElement('div'); el.id = 'bandPausedBar'; el.setAttribute('role', 'status'); $('inbox').after(el) }
   el.hidden = false;
   el.dataset.state = p?.state ?? 'move';
-  el.innerHTML = p ? `${icon(p.state === 'grace' ? 'warn' : 'lock')}<span>${esc(bandStateText(p))}${p.note && p.reason !== 'shutdown' ? ` ${uiText('uiIk.berichtVanDeBeheerder')}${esc(p.note)}”` : ''}</span>${bar}` // shutdown: its notice is in the bar on top (about.ts)
+  el.innerHTML = p ? `${icon(p.state === 'grace' ? 'warn' : p.state === 'draft' ? 'pencil' : 'lock')}<span>${esc(bandStateText(p))}${p.note && p.reason !== 'shutdown' ? ` ${uiText('uiIk.berichtVanDeBeheerder')}${esc(p.note)}”` : ''}</span>${bar}` // shutdown: its notice is in the bar on top (about.ts)
     : `${icon('move')}${bar}`;
 }
 

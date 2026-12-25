@@ -536,8 +536,8 @@ func (s *Store) MayPublic(ctx context.Context, ws int64) bool {
 		s.DB.QueryRowContext(ctx, `SELECT may_public FROM plans WHERE key = 'basis'`).Scan(&ok)
 		return ok
 	}
-	s.DB.QueryRowContext(ctx, `SELECT coalesce(p.may_public, 1) FROM workspaces w LEFT JOIN plans p ON p.key = w.plan WHERE w.id = ?`, ws).Scan(&ok)
-	return ok
+	s.DB.QueryRowContext(ctx, `SELECT coalesce(p.may_public, 1) AND w.draft = 0 FROM workspaces w LEFT JOIN plans p ON p.key = w.plan WHERE w.id = ?`, ws).Scan(&ok)
+	return ok // a draft band (M36) shows nothing in public until it is approved
 }
 
 // UnshownNames: the band's lids and invallers who do not show their name on

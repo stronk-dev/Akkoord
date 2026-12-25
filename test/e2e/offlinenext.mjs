@@ -84,7 +84,7 @@ try {
     await A.ev(`return document.querySelector('.plev')?.outerHTML?.slice(0,400)`));
   if (SHOTS) { await sleep(300); await A.shot(`${SHOTS}/offline-planner-1440.png`) }
   await A.go('/ik/instellingen');
-  check(await A.until(`return document.getElementById('ikOff')?.textContent.includes('Offline in deze band: 4 liedjes, 2 setlijsten')`, 8000), 'Ik: the summary names what is kept', await A.ev(`return document.getElementById('ikOff')?.textContent`));
+  check(await A.until(`return document.getElementById('ikOff')?.textContent.includes('Offline in deze band: 4 liedjes, 3 setlijsten')`, 8000), 'Ik: the summary names what is kept', await A.ev(`return document.getElementById('ikOff')?.textContent`));
   check(await A.ev(`return document.querySelector('[data-ik=autoOn]').classList.contains('on')&&!document.querySelector('[data-ik=offlineOff]')`), 'Ik: one device switch on by default');
   if (SHOTS) { await A.ev(`document.querySelector('.ikoff').scrollIntoView({block:'center'})`); await sleep(300); await A.shot(`${SHOTS}/offline-settings-1440.png`) }
 

@@ -17,11 +17,24 @@ import (
 //	DELETE /api/me/aantekeningen/{id}                 everything of that entry
 //	DELETE /api/me/aantekeningen/{id}?kind=note|ink&i=N&at=T   one item; 409 when it changed meanwhile
 //	POST   /api/me/aantekeningen/{id}/terug           back on the charts as own private notes → {left}; 409 when not reading that band
+//	GET    /api/me/notities                           this band's own words (M54): {songs: [{id, song, title, text, at}], pad: [{id, night, day, part, kind, body, at}]}
 
 func (s *server) ownNotesLeftRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/me/aantekeningen", s.auth(s.listKeptNotes))
 	mux.Handle("DELETE /api/me/aantekeningen/{id}", s.auth(s.dropKeptNotes))
 	mux.Handle("POST /api/me/aantekeningen/{id}/terug", s.auth(s.restoreKeptNotes))
+	mux.Handle("GET /api/me/notities", s.auth(s.listOwnWords))
+}
+
+// listOwnWords: Ik → Mijn notities, the member's own sheet notes and own
+// kladblok lines in this band (M54). Only the member's own; nobody else's.
+func (s *server) listOwnWords(w http.ResponseWriter, r *http.Request) {
+	o, err := s.st.OwnWordsOf(r.Context(), member(r))
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, o)
 }
 
 // ownNotesLeftRoutesList: the routes above, for the gates (tiers.go).

@@ -9,7 +9,7 @@
 // nu aanhang" notice. A second invaller gets a date
 // later, on the member, with "oud-lid": after it they are oud-lid.
 // E93: Jesse's own kanttekening and private pen go with him at the end:
-// Ik → Eigen aantekeningen lists them by song title and section (1440 tile,
+// Ik → Mijn notities lists them by song title and section (1440 tile,
 // 390 section row), never a lyric; he deletes one, takes them back on the
 // chart once he plays there again, and the band never receives them.
 // usage: node test/e2e/invallerend.mjs <baseURL> <setup invite> <db>   (see runner.mjs)
@@ -143,11 +143,11 @@ try {
   check(await A.until(`return !!${learnBox}?.querySelector('#afLearnGo')`, 9000), 'E91 gig page: the set block offers a Leerlijst for this set');
   check(await A.ev(`return document.getElementById('afLearnWho').value`) === jid && /^Jesse/.test(await A.ev(`const s=document.getElementById('afLearnWho');return s.options[s.selectedIndex].textContent`)),
     'E91 gig page: the invaller is picked');
-  check(await A.ev(`return document.getElementById('afLearnGo').textContent.trim()`) === 'Leerlijst maken', 'E91 gig page: one button, Leerlijst maken');
+  check(await A.ev(`return document.getElementById('afLearnGo').textContent.trim()`) === 'Op de werklijst zetten', 'E91 gig page: one button, Op de werklijst zetten (M54)');
   check(/en nog 10 in de setlijst/.test(await A.ev(`return document.querySelector('[data-b=set]').textContent`)), 'E91 gig page: a long set says how many more');
   await shot(A, 'e91-gig-before');
   await A.click('#afLearnGo');
-  const made = await A.until(`const t=document.getElementById('toast');return t&&/Op de leerlijst van Jesse/.test(t.textContent)&&t.textContent`);
+  const made = await A.until(`const t=document.getElementById('toast');return t&&/Op de werklijst van Jesse/.test(t.textContent)&&t.textContent`);
   check(/40 liedjes/.test(made), 'E91: the toast names who and how many', made);
   const line0 = await A.until(`return ${learnLine}`, 8000);
   check(line0 === 'Jesse 40 liedjes · deelt de voortgang niet', 'E91 gig page: the list is there, its progress private', line0);
@@ -253,7 +253,7 @@ try {
   await J.send('Page.bringToFront');
   await J.size(1440, 900);
   await J.go('/ik');
-  check(await J.until(`return !!document.querySelector('#ovNotes')`), '1440: Ik → Overzicht shows the Eigen aantekeningen tile');
+  check(await J.until(`return !!document.querySelector('#ovNotes')`), '1440: Ik → Overzicht shows the Mijn notities tile');
   await J.ev(`(document.querySelector('#ovNotes a[href="/ik/aantekeningen"]')||document.querySelector('#ovNotes')).click()`);
   check(await J.until(`return location.pathname.endsWith('/ik/aantekeningen')&&!!document.querySelector('#ikNotes .kn [data-kn-item=note]')`), '1440: the tile opens the page');
   const txt = await J.ev(`return document.getElementById('ikNotes').innerText`);
@@ -263,7 +263,7 @@ try {
   await shot(J, 'invallerend-notes-1440');
   await J.size(390, 844);
   await J.go('/ik');
-  check(await J.until(`return !!document.querySelector('#ikSecs [data-tab=aantekeningen]')`), '390: the section list has Eigen aantekeningen');
+  check(await J.until(`return !!document.querySelector('#ikSecs [data-tab=aantekeningen]')`), '390: the section list has Mijn notities');
   await J.ev(`document.querySelector('#ikSecs [data-tab=aantekeningen]').click()`);
   check(await J.until(`return location.pathname.endsWith('/ik/aantekeningen')&&!!document.querySelector('#ikNotes [data-kn-item=ink]')`), '390: the row opens the page');
   check(await J.ev(`return document.documentElement.scrollWidth<=innerWidth+1`), '390: no horizontal scroll');
@@ -305,7 +305,8 @@ try {
   await steady(() => J.go('/ik/aantekeningen'));
   check(await J.until(`return !!document.querySelector('#ikNotes [data-kn-back]')`, 9000), 'back in the band: Terugzetten op de kaart');
   await J.ev(`document.querySelector('#ikNotes [data-kn-back]').click()`);
-  check(await J.until(`return !!document.getElementById('knEmpty')`), 'put back: the page is empty');
+  // M54: the note left the kept list and is one of his own notes here again, under Bij liedjes.
+  check(await J.until(`return !document.querySelector('#ikNotes [data-kn-back]')&&document.querySelector('#knSongsHere')?.textContent.includes('pas na de kick')`), 'put back: no longer kept, listed under Bij liedjes');
   const back = (await call(J, 'GET', `/api/margin/${song.id}`)).j || [];
   check(back.length === 1 && back[0].text === 'pas na de kick', 'put back: his own kanttekening on the chart again', back);
   check(!JSON.stringify((await call(A, 'GET', `/api/margin/${song.id}`)).j || []).includes('pas na de kick'), 'put back: still not the band\'s');

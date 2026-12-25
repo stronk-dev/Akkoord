@@ -47,7 +47,7 @@ export const HULP_PLACES: HulpPlace[] = [
   { id: 'avond', group: 'praten', name: ['hulp.pAvond'], href: '/scene/spelen', who: 'all' },
   { id: 'ikOverzicht', group: 'ik', name: [I, 'ik.tabOverzicht'], href: '/ik', who: 'all' },
   { id: 'ikAgenda', group: 'ik', name: [I, 'agenda.mine'], href: '/ik/agenda', who: 'all' },
-  { id: 'ikWbw', group: 'ik', name: [I, 'ik.tabWbw'], href: '/ik/geld', who: 'all' },
+  { id: 'ikWbw', group: 'ik', name: [I, 'ik.tabMoney'], href: '/ik/geld', who: 'all' },
   { id: 'ikInvalwerk', group: 'ik', name: [I, 'dep.title'], href: '/ik/invalwerk', who: 'all' },
   { id: 'ikKaart', group: 'ik', name: [I, 'ik.tabCard'], href: '/ik/muzikantkaart', who: 'all' },
   { id: 'ikInstellingen', group: 'ik', name: [I, 'menu.settings'], href: '/ik/instellingen', who: 'all' },

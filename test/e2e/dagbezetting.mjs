@@ -44,7 +44,9 @@ try {
     const put = await api(N, 'PUT', `/api/songroles/${kade}`, { base: r.base, key: '', part: { key: '', label: 'shaker', instrument: 'percussie', state: 'assigned', players: [{ id: sam }] } });
     check(put.ok, 'setup: Sam has the shaker on Kade as a standing song part', put.status);
   }
-  const summary = async (p, ev) => (await api(p, 'GET', `/api/songroles?set=${rset.id}&event=${ev}`)).j;
+  // One set per gig (M18): the second date links its own copy of the set.
+  const setOf = ev => ev === next.id ? next.setlist : rset.id;
+  const summary = async (p, ev) => (await api(p, 'GET', `/api/songroles?set=${setOf(ev)}&event=${ev}`)).j;
   const who = (rs, sid, label) => {
     const r = rs.find(x => x.song === sid); const part = r?.parts.find(x => x.label.toLowerCase().includes(label));
     return part ? part.players.map(a => (a.id === sam ? 'Sam' : a.id === ivo ? 'Ivo' : a.id === lies ? 'Lies' : a.id === noor ? 'Noor' : a.id) + (a.offer ? '(aanbod)' : '')).join('+') || 'open' : 'none';
@@ -162,7 +164,7 @@ try {
     check(pd && pd.rows.some(r => /Havenlicht.*tweede stem/i.test(r)) && !pd.rows.some(r => /Bas/i.test(r)) && pd.rows.some(r => /Kade.*shaker/i.test(r)),
       `Oefenen (Thursday, empty werklijst) at ${w}: Havenlicht tweede stem, Kade shaker, no bass`, pd);
   }
-  await S.go(`/oefenen?voor=setlist:${rset.id}&event=${next.id}`);
+  await S.go(`/oefenen?voor=setlist:${next.setlist}&event=${next.id}`);
   await S.until(`return !!document.querySelector('#prDate li')`, 8000);
   const pn = await S.ev(`return [...document.querySelectorAll('#prDate li')].map(l=>l.textContent.replace(/\\s+/g,' ').trim())`);
   log('sam-oefenen-next', pn);

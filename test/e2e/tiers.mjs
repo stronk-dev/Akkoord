@@ -376,7 +376,9 @@ try {
     check(await B.until(`return document.getElementById('toast').textContent.includes('Pien is toch geweigerd')`), 'Toch weigeren: "Pien is toch geweigerd"',
       [await B.ev(`return document.getElementById('toast').textContent`), await call(B, 'GET', '/api/personal-joins')]);
     check(await B.until(`return document.getElementById('joined').hidden`), 'Toch weigeren: Net binnen is empty again');
-    check(await steady(async () => (await call(P, 'GET', '/api/me')).status) !== 200, 'Toch weigeren: Pien is out of the band');
+    // M20 (leader, 25 Dec 2026): a refused person stays signed in, to no band, and is told so once.
+    const pme = await steady(async () => { const r = await call(P, 'GET', '/api/me'); return r.status === 200 && r.j?.refused && r.j.tier === 'geen' ? 'out' : JSON.stringify([r.status, r.j?.tier, !!r.j?.refused]) });
+    check(pme === 'out' && (await call(P, 'GET', '/api/songs')).status === 403, 'Toch weigeren: Pien is out of the band, still signed in and told', pme);
     check((await call(B, 'POST', '/api/personal-joins/1/refuse')).status === 409, 'Toch weigeren: refusing a member who did not come in that way is refused');
     check((await call(G, 'GET', '/api/personal-joins')).status === 403, 'Toch weigeren: aanhang cannot list or refuse');
     await B.size(1440, 900); await A.size(1440, 900);
@@ -458,6 +460,16 @@ try {
       check(await C.ev(`return !document.body.innerText.includes('Nog jouw antwoord')&&!document.querySelector('#vToday [data-ask],#vToday .kom')`), 'S93 coach: Vandaag and Begin hier ask nothing',
         await C.ev(`return document.querySelector('#vToday')?.innerText.slice(0,400)`));
       await looks(C, 'coach-vandaag');
+      // A2 BC-26: the Coaching row opens the band's next date, plan and set first, and asks nothing a coach may not have.
+      const crow = await C.until(`const a=document.querySelector('#tCoach a.trow[data-coach]');return a&&{href:a.getAttribute('href'),take:!!document.querySelector('#tCoach [data-coach-take]')}`);
+      check(/^\/b\/[^/]+\/afspraak\/\d+$/.test(crow?.href ?? ''), 'BC-26 coach: the Coaching row opens the next date\'s page', crow);
+      await C.ev(`window.__net=[]`);
+      await C.ev(`document.querySelector('#tCoach a.trow[data-coach]').click()`);
+      check(await C.until(`return document.getElementById('vAfspraak')?.classList.contains('active')&&/\\/afspraak\\/\\d+/.test(location.pathname)&&document.getElementById('vAfspraak').innerText.length>40`, 9000), 'BC-26 coach: the date page opens', await C.ev(`return location.pathname`));
+      await sleep(800);
+      const dateAsks = await forbidden(C);
+      check(!dateAsks.length, 'BC-26 coach: the date page asks for nothing a coach may not have', dateAsks);
+      await looks(C, 'm41-coach-date');
       await C.go('/ik/agenda');
       check(await C.until(`return !!document.querySelector('#ikAgenda #agWeeks .agWeek')`) && await C.ev(`return !document.querySelector('#agOpen a')&&!document.querySelector('#ikAgenda .clash,#ikAgenda .agclash')`),
         'S93 coach: Ik → Mijn agenda lists the dates without Nog jouw antwoord or a clash', await C.ev(`return document.getElementById('ikAgenda')?.innerText.slice(0,400)`));
@@ -478,7 +490,7 @@ try {
     await A.ev(`document.getElementById('inspX')?.click()`);
     // Bas refuses him after all, so the four-eyes checks below start from an empty Net binnen.
     const cj = ((await call(B, 'GET', '/api/personal-joins')).j ?? []).find(j => j.name === 'Ruud');
-    check(cj && (await call(B, 'POST', `/api/personal-joins/${cj.member}/refuse`)).status < 300 && await steady(async () => (await call(C, 'GET', '/api/me')).status) !== 200, 'coach: Toch weigeren works for a coach too');
+    check(cj && (await call(B, 'POST', `/api/personal-joins/${cj.member}/refuse`)).status < 300 && await steady(async () => { const r = await call(C, 'GET', '/api/me'); return r.status === 200 && !!r.j?.refused && r.j.tier === 'geen' }) === true, 'coach: Toch weigeren works for a coach too (still signed in, to no band)');
     await A.size(1440, 900);
   }
 
@@ -642,7 +654,8 @@ try {
     check(made.status===201, 'earlier gig '+n);
   }
   const rings = (await call(V,'GET','/api/practice?today='+day(0))).j.gigs;
-  check(rings.length===3&&rings.every(r=>r.setlist===earlier.id),'the requested set is outside the readiness rings');
+  // One set per gig (M18): the later two earlier gigs link their own copy of Voorprogramma.
+  check(rings.length===3&&rings.every(r=>r.setlist!==sl.id)&&rings.some(r=>r.setlist===earlier.id),'the requested set is outside the readiness rings', rings);
   const gigUrl = `/planner/${gig.day.slice(0, 7)}?event=${gig.id}`;
   const sheet = `const c=document.querySelector('.plev[data-ev="${gig.id}"]');if(!c||!c.querySelector('.pltimes'))return false;
     const at=s=>{const e=c.querySelector(s);return e?[...c.querySelectorAll('*')].indexOf(e):-1};const t=c.textContent;
@@ -849,7 +862,7 @@ try {
   check(vk.length === 1 && vk[0].kanttekeningen.some(n => n.text === 'veras-eigen' && n.title === 'Nachtvlucht') && !vk[0].back, 'E93 aanhang: her own note is kept for her', vk);
   check(!((await call(A, 'GET', '/api/me/aantekeningen')).j || []).length && !(await call(A, 'GET', `/api/margin/${song.id}`)).j.some(x => x.text === 'veras-eigen'), 'E93: the band does not receive it');
   await V.go('/ik/aantekeningen');
-  check(await V.until(`const t=document.getElementById('ikNotes')?.innerText||'';return t.includes('veras-eigen')&&t.includes('Nachtvlucht')`), 'E93 aanhang at 390: Ik → Eigen aantekeningen shows it');
+  check(await V.until(`const t=document.getElementById('ikNotes')?.innerText||'';return t.includes('veras-eigen')&&t.includes('Nachtvlucht')`), 'E93 aanhang at 390: Ik → Mijn notities shows it');
   lk = await leak(V);
   check(!lk.dom && !lk.net.length && !lk.ls.length, 'aanhang session: no lyric anywhere it went', lk);
   // Someone in no band any more (or only on a crew seat) has their own Gesprekken only.

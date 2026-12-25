@@ -34,7 +34,7 @@ import { spotOf, presenceLine, stateLine, goTarget, DOING_ORDER, deviceView, str
 import { failGate } from './failgate.ts';
 
 export interface LiveEvent {
-  type: 'changed' | 'presence' | 'relay' | 'job' | 'stage' | 'session' | 'away';
+  type: 'changed' | 'presence' | 'relay' | 'job' | 'session' | 'away';
   topic?: string; path?: string; by?: string; member?: number; client?: string; deleted?: boolean;
   /** state: '' a visible page, 'away' a hidden one, 'left' net nog hier (no client). */
   data?: any; here?: { client: string; member: number; name: string; where?: string; doing?: string; state?: 'away' | 'left' }[];
@@ -42,6 +42,8 @@ export interface LiveEvent {
 
 let roster=new Map<number,string>();
 export const memberName=(id:number)=>roster.get(id);
+/** The band's members by name ([] until the band list arrived). */
+export const memberNames=()=>[...roster.values()];
 let es: EventSource | null = null;
 let here: NonNullable<LiveEvent['here']> = [];
 const subs: Array<(e: LiveEvent) => void> = [];

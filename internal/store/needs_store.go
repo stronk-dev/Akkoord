@@ -260,8 +260,8 @@ func (s *Store) eventEquipment(ctx context.Context, ws, id int64, e needsEvent, 
 			continue
 		}
 		ans := a.Answer
-		// A stale yes weighs as a maybe, as in the planner and Bezetting.
-		if ans == "kan" && e.day >= today && a.Confirmed < time.Now().Add(-StaleAfter).Unix() {
+		// A stale standing yes weighs as a maybe, as in the planner and Bezetting.
+		if ans == "kan" && e.day >= today && StandingStale(a, time.Now().Add(-StaleAfter).Unix()) {
 			ans = "misschien"
 		}
 		answers[a.Member] = ans

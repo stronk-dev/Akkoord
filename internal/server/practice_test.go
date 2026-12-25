@@ -236,11 +236,7 @@ func TestMergeMovesPractice(t *testing.T) {
 	a2.do("PATCH", "/api/practice/work/"+itoa(done.ID), map[string]any{"done": true}, nil)
 	a2.do("POST", "/api/practice/work", map[string]any{"song": s.ID, "section": "Brug"}, nil)
 	a2.do("POST", "/api/practice/drills", map[string]any{"song": s.ID, "change": "C>G", "count": 20, "seconds": 60}, nil)
-	var proof struct{ Proof string }
-	a2.do("POST", "/api/account/merge-proof", map[string]any{"into": meID(a)}, &proof)
-	if code := a.do("POST", "/api/members/"+itoa(meID(a2))+"/merge", map[string]any{"into": meID(a), "proof": proof.Proof}, nil); code != 204 && code != 200 {
-		t.Fatalf("merge = %d", code)
-	}
+	mergeSeats(t, st, a2, a)
 	var p practiceRes
 	p = practiceRes{}
 	a.do("GET", "/api/practice", nil, &p)
@@ -439,5 +435,114 @@ func TestPracticeReplay(t *testing.T) {
 	send(a, "12", store.WorkEdit{ID: i.ID, Action: "remove", BeforeNote: "mine", BeforeDone: true}, 200)
 	if send(a, "1", add, 200) != nil {
 		t.Fatal("replayed after deletion")
+	}
+}
+
+// M45 (A2 BC-8): a werklijst item carries a take moment (start, end) and a
+// section; only for a take the member may hear, and it never outlives that.
+func TestWorkItemTakeMoment(t *testing.T) {
+	ts, st, _ := setupRec(t, 1<<20)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "One")
+	a := joined(t, ts, st, ws, "Anna")
+	b := joined(t, ts, st, ws, "Bas")
+	var song struct{ ID int64 }
+	a.do("POST", "/api/songs", map[string]string{"body": "Title: Oefen\n[Brug]\nAm F\nla\n"}, &song)
+	band := uploadRec(t, a, "repetitie", true)
+	private := uploadRec(t, a, "eigen", false)
+
+	add := func(c *client, body map[string]any) (int, store.WorkItem) {
+		var it store.WorkItem
+		code := c.do("POST", "/api/practice/work", body, &it)
+		return code, it
+	}
+	code, it := add(b, map[string]any{"song": song.ID, "section": "Brug", "take": band, "start": 97.5, "end": 117.5})
+	if code != 201 || it.Take != band || it.Start != 97.5 || it.End != 117.5 || it.Section != "Brug" {
+		t.Fatalf("add moment = %d %+v", code, it)
+	}
+	// Another moment of the same take is another item; the same one again is found.
+	code, other := add(b, map[string]any{"song": song.ID, "section": "Brug", "take": band, "start": 10, "end": 20})
+	if code != 201 || other.ID == it.ID {
+		t.Fatalf("second moment = %d %+v", code, other)
+	}
+	if code, again := add(b, map[string]any{"song": song.ID, "section": "Brug", "take": band, "start": 97.5, "end": 117.5}); code != 200 || again.ID != it.ID {
+		t.Fatalf("same moment = %d %+v", code, again)
+	}
+	// Someone else's private take is not Bas's to point at; bad spans are refused.
+	if code, _ := add(b, map[string]any{"song": song.ID, "take": private, "start": 1, "end": 5}); code != 404 {
+		t.Fatalf("private take = %d", code)
+	}
+	for _, bad := range []map[string]any{
+		{"song": song.ID, "take": band, "start": 5, "end": 5},
+		{"song": song.ID, "take": band, "start": -1, "end": 5},
+		{"song": song.ID, "take": band, "start": 0, "end": 700},
+		{"song": song.ID, "start": 1, "end": 5},
+	} {
+		if code, _ := add(b, bad); code != 400 {
+			t.Fatalf("bad %v = %d", bad, code)
+		}
+	}
+	// Through the offline queue too.
+	var synced struct{ Item store.WorkItem }
+	if code := b.do("POST", "/api/practice/work/sync", map[string]any{"action": "add", "token": "m45-moment-token-01", "source": map[string]any{"song": song.ID, "take": band, "start": 30, "end": 40}}, &synced); code != 200 && code != 201 {
+		t.Fatalf("sync = %d", code)
+	}
+	// A take that turns private again no longer shows on the item: the song stays.
+	var p practiceRes
+	b.do("GET", "/api/practice", nil, &p)
+	if n := len(open(p)); n != 3 {
+		t.Fatalf("open = %d", n)
+	}
+	if _, err := st.DB.Exec(`UPDATE recordings SET visibility='private' WHERE id=?`, band); err != nil {
+		t.Fatal(err)
+	}
+	var after practiceRes // a fresh value: omitted fields must not keep old ones
+	b.do("GET", "/api/practice", nil, &after)
+	for _, w := range open(after) {
+		if w.Take != 0 || w.Start != 0 || w.End != 0 {
+			t.Fatalf("hidden take leaks: %+v", w)
+		}
+	}
+}
+
+// Oefenen's next date (J12) and the date's songs (M23, "Programma telt mee"):
+// a rehearsal without a set whose programme holds songs is a date to practise
+// for; one whose programme holds only topics is not.
+func TestPracticeNextProgramme(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "One")
+	other, _ := st.CreateWorkspace(ctx, "Two")
+	a := joined(t, ts, st, ws, "Anna")
+	x := joined(t, ts, st, other, "X")
+	var s1 struct{ ID int64 }
+	a.do("POST", "/api/songs", map[string]string{"body": "Title: Een\n"}, &s1)
+	day := func(n int) string { return time.Now().AddDate(0, 0, n).Format("2006-01-02") }
+	ev := func(d string) int64 {
+		var e store.Event
+		if code := a.do("POST", "/api/planner/events", map[string]any{"day": d, "part": "avond", "kind": "repetitie"}, &e); code != 201 {
+			t.Fatalf("event = %d", code)
+		}
+		return e.ID
+	}
+	talk, prog := ev(day(1)), ev(day(3))
+	want(t, a.do("PUT", "/api/agenda/"+itoa(talk), map[string]any{"items": []map[string]any{{"id": "a", "topic": "Merch"}}, "rev": 0}, nil), 200)
+	want(t, a.do("PUT", "/api/agenda/"+itoa(prog), map[string]any{"items": []map[string]any{{"id": "a", "topic": "Merch"}, {"id": "b", "song": s1.ID, "section": "Refrein"}}, "rev": 0}, nil), 200)
+	var p struct{ Next *store.PracticeDate }
+	a.do("GET", "/api/practice?today="+day(0), nil, &p)
+	if p.Next == nil || p.Next.Event != prog || p.Next.Setlist != 0 || p.Next.Kind != "repetitie" {
+		t.Fatalf("next = %+v", p.Next)
+	}
+	var l store.DateSongList
+	want(t, a.do("GET", "/api/planner/events/"+itoa(prog)+"/songs", nil, &l), 200)
+	if l.Source != "programma" || len(l.Songs) != 1 || l.Songs[0].Song != s1.ID || l.Songs[0].Section != "Refrein" {
+		t.Fatalf("songs of the date = %+v", l)
+	}
+	want(t, x.do("GET", "/api/planner/events/"+itoa(prog)+"/songs", nil, nil), 404)
+	// The date's parts on Oefenen: the roles of the programme, without a set.
+	var roles []store.SongRoles
+	want(t, a.do("GET", "/api/songroles?event="+itoa(prog), nil, &roles), 200)
+	if len(roles) != 1 || roles[0].Song != s1.ID || roles[0].Set != 0 || roles[0].Event != prog {
+		t.Fatalf("roles of the programme = %+v", roles)
 	}
 }

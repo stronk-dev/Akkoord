@@ -114,3 +114,13 @@ test('one rehearsal follows the ordered set and scopes, including both repeated 
   assert.equal(datedRows({...set,rev:9},12,roles,1),null);
   assert.equal(datedRows(set,12,[first,guitars,{...singers,version_missing:true}],1),null);
 });
+
+test('a rehearsal without a set follows its programme, each item with its section (M23)',()=>{
+  const role=(label:string,instrument:string)=>({key:label,label,instrument,state:'assigned',players:[{id:1}]});
+  // The programme's roles come from the date alone: no set id, no set revision.
+  const roles=[{song:7,title:'Light',event:12,parts:[role('Bas','basgitaar')]},{song:9,title:'Haven',event:12,parts:[]}];
+  const prog={id:0,name:'',items:[{song:9,section:'Intro'},{song:7,section:'Refrein'},{song:7,section:'Brug'}]};
+  const rows=datedRows(prog,12,roles,1)!;
+  assert.deepEqual(rows.map(r=>[r.position,r.song,r.item.section]),[[1,9,'Intro'],[2,7,'Refrein'],[3,7,'Brug']]);
+  assert.deepEqual(rows[1].mine.map(p=>p.label),['Bas']);
+});

@@ -197,7 +197,7 @@ func (p *rolePlan) loadTargets(ctx context.Context, tx *sql.Tx, ws int64, q Song
 	var agenda string
 	if q.Event != 0 {
 		err := tx.QueryRowContext(ctx, `SELECT e.day,e.part,e.rev,coalesce(e.setlist_id,0),coalesce(a.body_json,'')
- FROM events e LEFT JOIN agendas a ON a.event_id=e.id AND e.kind='repetitie'
+ FROM events e LEFT JOIN agendas a ON a.event_id=e.id AND (e.kind='repetitie' OR e.setlist_id IS NULL)
  WHERE e.id=? AND e.workspace_id=? AND e.state!='geschrapt'`, q.Event, ws).Scan(&p.day, &p.slot, &p.eventRev, &set, &agenda)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound

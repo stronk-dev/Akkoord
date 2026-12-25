@@ -4,6 +4,7 @@
 // (GET /api/me/start, start.go, startwidgets.go); this page draws each by id
 // on weighted tiles (tiling.ts) under a day ribbon. Below them stay Afronden
 // and Sinds je laatste keer. Opening the page marks nothing read.
+import { installOffer } from './install.ts';
 import { bindDemo, demoButton } from './demo.ts';
 import { $, api, app, esc, full, toast, band, mascot, load, store, owner, menu, settings, setSetting, type Me } from './core.ts';
 import { pull as syncSettings } from './prefs.ts';
@@ -14,7 +15,7 @@ import { songRoles } from './songroles.ts';
 import { icon } from './icons.ts';
 import { elapsed as ago, eventName, eventState, shortDate as date, dayText, todoText, roleText, type RoleLine } from './firstday.ts';
 import { addMonths, isoLocal } from './quorum.ts';
-import { commitmentPath, commitmentLabel, type Commitment } from './destinations.ts';
+import { commitmentPath, commitmentLabel, bandDatePath, type Commitment } from './destinations.ts';
 import { afspraakPath } from './afspraakpure.ts';
 import { askHtml, bindAsks, type BandAsk } from './boekbaar.ts';
 import { switchTo, joinWithCode } from './bands.ts';
@@ -30,7 +31,7 @@ import { euro } from './potmoney.ts';
 import { spoor, type Loop } from './spoor.ts';
 import { beginTile, bindBegin, answerKom, readOnly, type BeginList } from './beginhier.ts';
 import { coversLine } from './coverline.ts';
-import { regelAction, regelRows, regelStanding, type Regel } from './regelpure.ts';
+import { regelActions, regelRows, regelStanding, type Regel } from './regelpure.ts';
 import { sendReminder } from './reminders.ts';
 
 type Shape = 'full' | 'aanhang' | 'home' | 'mixed' | 'wacht';
@@ -47,6 +48,8 @@ export interface Todo {
   rsvp?: { event: number };
 }
 interface Gig { slug: string; band: string; id: number; day: string; start?: string; place?: string; songs?: number }
+/** Optredens only ever holds gigs of bands the person follows as aanhang (startFan). */
+const gigPath = (g: Gig) => bandDatePath({ ...g, tier: 'aanhang' });
 export interface Start {
   /** Providers that missed the server's deadline (start.go): their tiles are missing this time. */
   late?: string[];
@@ -66,7 +69,7 @@ export interface Start {
   missed: { slug: string; name: string; count: number }[];
   /** Coaching (DESIGN §10.2 "Coach"): each band the person coaches, what is new there and its next date. */
   coach?: Coach[];
-  kop?: { welcome?: string; steps?: number; title?: string; text: string; context: string; kind: Kind; urgent: boolean };
+  kop?: { welcome?: string; steps?: number; learn?: boolean; title?: string; text: string; context: string; kind: Kind; urgent: boolean };
   /** Zo staat de band ervoor: for someone without roles in the tab's band, instead of an empty Gemist. */
   band_state?: { slug: string; band: string; lines: { details?: Details; icon: string; text: string; href: string }[] };
   ribbon?: Day[];
@@ -88,8 +91,6 @@ let render = 0;
 const empty = (text: string) => `<p class="small">${esc(text)}</p>`;
 const ROLE_ICON = { admin: 'lock', mediator: 'calendar' } as const;
 const RSVP = (): [string, string][] => ([['ja', tr('firstday.imIn')], ['nee', tr('firstday.no')]]);
-/** "Nee" to a Kom je? is kept on this device only: the scene RSVP has no "not coming". */
-const noKey = (id: number) => 'akkoord.rsvp.nee.' + id;
 
 /** Daarna: what comes after as real rows, a date block, the kind with its time, then the day, band and place. */
 function nextRows(items: { day: string; href: string; title: string; sub: string[] }[], ribbon = false, now = new Date()): string {
@@ -166,16 +167,25 @@ export function regelLine(r: Regel, w55 = false): string {
   const st = regelStanding(r);
   const names = (r.names ?? []).slice(0, 3).join(', ') + ((r.names?.length ?? 0) > 3 ? ' ' + tr('agenda.asksMore', { n: r.names!.length - 3 }) : '');
   // The date leads (the regelaar scans the week by day); on a phone the kind and names give way first.
-  const head = `${when} · ${r.n > 0 ? tn('firstday.noAnswerYet', r.n) : st.all ? tr('firstday.allCan') : tn('firstday.canOf', st.kan, { total: st.total })}`;
+  // Old standing answers (M22) are named like the silent ones: the regelaar asks them again.
+  const reask = r.n > 0 ? [] : r.reask ?? [];
+  const acts = regelActions(r), complete = acts.includes('confirm') && r.n > 0;
+  // Compleet while someone is silent (M38, I21: silence never counts): the line says so and names who is silent.
+  const head = `${when} · ${complete ? tr('firstday.lineupComplete') : r.n > 0 ? tn('firstday.noAnswerYet', r.n) : reask.length ? tn('firstday.reaskHead', reask.length) : st.all ? tr('firstday.allCan') : tn('firstday.canOf', st.kan, { total: st.total })}${r.not_in ? ' · ' + tn('agenda.notIn', r.not_in) : ''}`;
   // Another band's date names its band (R6 runs dates in two bands).
   const other = r.slug !== band() ? r.band ?? '' : '';
-  const rest = r.n > 0 ? [kind, other, names] : [kind, other];
-  const act = regelAction(r), aria = head;
-  const btn = act === 'remind' ? `<button type="button" class="sm" data-regel-remind="${r.event}" data-slug="${esc(r.slug)}" data-day="${esc(r.day)}" data-part="${esc(r.part)}" aria-label="${esc(tr('firstday.remind') + ': ' + aria)}">${icon('bell')} ${esc(tr('firstday.remind'))}</button>`
+  const rest = complete ? [kind, other, tr('firstday.silentList', { names })] : r.n > 0 ? [kind, other, names] : reask.length ? [kind, other, reask.slice(0, 3).join(', ')] : [kind, other];
+  const aria = head, data = `data-slug="${esc(r.slug)}" data-day="${esc(r.day)}" data-part="${esc(r.part)}"`;
+  const date = `data-kind="${esc(r.kind)}" data-start="${esc(r.start ?? '')}" data-state="${esc(r.state)}"`;
+  const button = (act: string) => act === 'remind' ? `<button type="button" class="sm" data-regel-remind="${r.event}" ${data} data-names="${esc(JSON.stringify(r.names ?? []))}" aria-label="${esc(tr('firstday.remind') + ': ' + aria)}">${icon('bell')} ${esc(tr('firstday.remind'))}</button>`
     : act === 'reminded' ? `<span class="small tregeldone" data-tip="${esc(tr('firstday.remindedToday'))}">${icon('check')} ${esc(tr('firstday.remindedShort'))}</span>`
+    : act === 'reask' ? `<button type="button" class="sm" data-regel-reask="${r.event}" ${data} ${date} aria-label="${esc(tr('firstday.reask') + ': ' + aria)}" data-tip="${esc(tr('firstday.reaskTip'))}">${icon('share')} ${esc(tr('firstday.reask'))}</button>`
+    // Delen beside Herinner (M38): the date's group link reaches who ignores the app's notices.
+    : act === 'share' ? `<button type="button" class="sm" data-regel-share="${r.event}" ${data} ${date} aria-label="${esc(tr('delen.askWho') + ': ' + aria)}" data-tip="${esc(tr('firstday.shareTip'))}">${icon('share')} ${esc(tr('delen.label'))}</button>`
     : act === 'confirm' ? `<button type="button" class="sm pri" data-regel-confirm="${r.event}" data-slug="${esc(r.slug)}" data-rev="${r.rev}" aria-label="${esc(tr('agenda.confirmAria', { what: `${kind} ${when}` }))}">${icon('check')} ${esc(tr('agenda.confirm'))}</button>` : '';
+  const btn = acts.map(button).join('');
   const hook = w55 ? `id="tWaiting" data-wait="${r.event}"` : `data-regel-open="${r.event}"`;
-  return `<div class="tkomrow tregel" data-regel="${r.event}"><a class="tline${w55 ? ' twait' : ''}" ${hook} href="/b/${esc(r.slug)}${afspraakPath(r.event)}?kom=1" data-band-link data-day="${esc(r.day)}" data-slug="${esc(r.slug)}">
+  return `<div class="tkomrow tregel${acts.length > 1 ? ' acts' : ''}" data-regel="${r.event}"><a class="tline${w55 ? ' twait' : ''}" ${hook} href="/b/${esc(r.slug)}${afspraakPath(r.event)}?kom=1" data-band-link data-day="${esc(r.day)}" data-slug="${esc(r.slug)}">
     <b>${esc(head)}</b> <span>${esc(rest.filter(Boolean).join(' · '))}</span>${btn ? '' : icon('right')}</a>${btn ? `<span class="tkans">${btn}</span>` : ''}</div>`;
 }
 /** S96 B5: the line under Kom je?'s Kan / Kan niet that names the dates of the dagdeel it covers. */
@@ -349,6 +359,8 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
       if (pointers) t.extra = (t.extra ?? '') + pointers;
       return T({ ...t, accent: false, back: second ? { q: tr('firstday.later'), v: `${dayText(second.day)} · ${dayLabel(second)}` } : undefined });
     }
+    // Optredens: the gigs of a band followed as aanhang (start.go startFan). Each opens the gig's one
+    // page by the rule Straks uses (bandDatePath, A1 #11): for aanhang that gig on the band's Agenda.
     case 'gigs': {
       const [g, ...more] = (d.gigs ?? []) as Gig[];
       if (!g) return T({ id: 'tGigs', title: tr('firstday.gigs'), value: tr('firstday.emptyGig'), lines: [] });
@@ -356,8 +368,8 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
         id: 'tGigs', title: tr('firstday.gigs'), band: true,
         value: dayText(g.day) + (g.start ? ' · ' + g.start : ''),
         lines: [[g.place, g.songs ? tn('firstday.song', g.songs) : '', s.bands.length > 1 ? g.band : ''].filter(Boolean).join(' · ')],
-        extra: nextRows(more.slice(0, 2).map(x => ({ day: x.day, href: `/b/${x.slug}/agenda?event=${x.id}&dag=${x.day}`, title: tr('agenda.gig') + (x.start ? ' ' + x.start : ''), sub: [s.bands.length > 1 ? x.band : '', x.place ?? ''] })), !!s.ribbon),
-        href: `/b/${g.slug}/agenda?event=${g.id}&dag=${g.day}`,
+        extra: nextRows(more.slice(0, 2).map(x => ({ day: x.day, href: gigPath(x), title: tr('agenda.gig') + (x.start ? ' ' + x.start : ''), sub: [s.bands.length > 1 ? x.band : '', x.place ?? ''] })), !!s.ribbon),
+        href: gigPath(g),
         more: { href: `/b/${g.slug}/agenda`, label: tr('firstday.allGigs') },
         back: more[0] ? { q: tr('firstday.later'), v: date().format(new Date(more[0].day + 'T12:00')) + (more[0].place ? ' · ' + more[0].place : '') } : undefined,
       });
@@ -402,7 +414,9 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
         href: t.latest ? `/b/${t.slug}/opnames/${t.latest}` : night || `/b/${t.slug}/opnames`, band: true,
         more: t.count > 1 ? { href: night || `/b/${t.slug}/opnames`, label: night ? tr('onehome.theNight') : tr('firstday.allTakes') } : undefined });
     }
-    // Coaching (DESIGN §10.2 "Coach"): every coached band in one tile, nearest date first; a row opens what is new.
+    // Coaching (DESIGN §10.2 "Coach"): every coached band in one tile, nearest date first. A row opens
+    // the next date's page, plan and set first (A2 BC-26); without a date, what is new. The newest new
+    // take keeps its own line under the row.
     case 'coach': {
       const rows = (d.rows ?? []) as Coach[];
       if (!rows.length) return '';
@@ -411,10 +425,10 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
         id: 'tCoach', title: tr('coach.title'), value: rows.length > 1 ? tr('coach.bands', { n: rows.length }) : rows[0].band,
         lines: [news ? tr('coach.news', { n: news }) : tr('coach.quiet')],
         extra: `<div class="trows">${rows.map(c => row({
-          icon: c.new ? 'listen' : 'people', title: c.band,
+          icon: c.event ? 'calendar' : c.new ? 'listen' : 'people', title: c.band,
           hint: [c.new ? tr('coach.news', { n: c.new }) : tr('coach.quiet'), c.day ? dayText(c.day) + (c.start ? ' ' + c.start : '') : tr('coach.noDate')].join(' · '),
-          href: c.take ? `/b/${c.slug}/opnames/${c.take}` : c.new ? `/b/${c.slug}/vandaag#jdCatchup` : `/b/${c.slug}/vandaag`, data: { coach: c.slug },
-        })).join('')}</div>`,
+          href: c.event ? `/b/${c.slug}${afspraakPath(c.event)}` : c.take ? `/b/${c.slug}/opnames/${c.take}` : c.new ? `/b/${c.slug}/vandaag#jdCatchup` : `/b/${c.slug}/vandaag`, data: { coach: c.slug },
+        }) + (c.event && c.take ? `<a class="tsub" href="/b/${esc(c.slug)}/opnames/${c.take}" data-coach-take="${esc(c.slug)}">${icon('listen')} ${tr('coach.newTake')}</a>` : '')).join('')}</div>`,
       });
     }
     case 'missed': {
@@ -547,7 +561,10 @@ function startHeading(s: Start) {
   // A coach is an invaller with the coach label (tierLabel): the head says coach, never invaller.
   const context = !first ? tr('firstday.noBand') : bands.length === 1 && first.tier === 'invaller'
     ? tr(first.coach ? 'firstday.coachOf' : 'firstday.fillIn', { name }) : s.shape === 'aanhang' ? tr('firstday.supporters', { name }) : name;
-  if (k.welcome && k.steps) return { ...k, context, title:tr('firstday.welcome', { name:k.welcome }), text:tn('firstday.start', k.steps) };
+  // A2 M47: the count is the Begin hier tile's; the leerlijst is named beside it. A founder has no welcome.
+  const steps = !k.steps ? '' : k.learn ? tn('firstday.startLearn', k.steps) : tn('firstday.start', k.steps);
+  if (k.welcome && k.steps) return { ...k, context, title:tr('firstday.welcome', { name:k.welcome }), text:steps };
+  if (k.steps) return { ...k, context, text:steps };
   const n = s.todo.length, e = s.next[0], g = s.gigs[0];
   const next = e ? [dayText(e.day), e.start, commitmentLabel(e), e.band, e.place] :
     g ? [tr('firstday.nextGig', { day:dayText(g.day) }), g.band, g.place] : [];
@@ -556,8 +573,6 @@ function startHeading(s: Start) {
 }
 
 function draw(root: HTMLElement, s: Start) {
-  s.todo = s.todo.filter(t => !t.rsvp || !load(noKey(t.rsvp.event), false));
-  for (const w of s.widgets ?? []) if (w.id === 'todo' && w.data?.rows) w.data.rows = (w.data.rows as Todo[]).filter(t => !t.rsvp || !load(noKey(t.rsvp.event), false));
   const ws = widgetsOf(s).filter(w => w.id !== 'todo' || (w.data?.rows ?? []).length);
   const tab = s.bands.find(b => b.slug === band());
   const bandFull = !!tab && (tab.tier === 'lid' || tab.tier === 'invaller');
@@ -568,6 +583,7 @@ function draw(root: HTMLElement, s: Start) {
   root.innerHTML = `<div class="jdwrap" data-colour="${LOOK.colour}" data-motion="${motion}">
     ${kop({ pic: dateBlock(new Date()), title: k.title || tr('agenda.today'), context: k.context, summary: k.text, kind: k.kind, urgent: k.urgent })}
     ${s.ribbon ? ribbon(s.ribbon, s.bands.filter(b => b.tier !== 'wacht')) : ''}
+    ${installOffer()}
     <p class="sr" id="jdLive" aria-live="polite"></p>
     ${tiled(ws, s)}
     ${bandFull ? `<section id="jdWrapUp" class="jcard" aria-live="polite" hidden></section>
@@ -767,7 +783,17 @@ function bind(root: HTMLElement, s: Start, active: () => boolean) {
     void import('./planner.ts').then(m => m.openKomSheet(+a.dataset.regelOpen!, a.dataset.day!));
   }));
   root.querySelectorAll<HTMLButtonElement>('#tStraks [data-regel-remind]').forEach(b => b.onclick = () =>
-    void sendReminder(b, { event: +b.dataset.regelRemind!, day: b.dataset.day!, part: b.dataset.part! }, b.dataset.slug));
+    void sendReminder(b, { event: +b.dataset.regelRemind!, day: b.dataset.day!, part: b.dataset.part! }, b.dataset.slug, JSON.parse(b.dataset.names || '[]')));
+  // Delen beside Herinner (M38): the date's group link into the band's chat.
+  root.querySelectorAll<HTMLButtonElement>('#tStraks [data-regel-share]').forEach(b => b.onclick = () => {
+    const d = b.dataset;
+    void import('./groepslink.ts').then(m => m.shareDate({ id: +d.regelShare!, kind: d.kind!, day: d.day!, part: d.part, start: d.start || undefined, state: d.state }, isoLocal(new Date()), tr('delen.askWho'), d.slug));
+  });
+  // Old standing answers (M22): the date's group link into the band's chat, never a push or mail.
+  root.querySelectorAll<HTMLButtonElement>('#tStraks [data-regel-reask]').forEach(b => b.onclick = () => {
+    const d = b.dataset;
+    void import('./groepslink.ts').then(m => m.shareDate({ id: +d.regelReask!, kind: d.kind!, day: d.day!, part: d.part, start: d.start || undefined, state: d.state }, isoLocal(new Date()), tr('firstday.reask'), d.slug));
+  });
   root.querySelectorAll<HTMLButtonElement>('#tStraks [data-regel-confirm]').forEach(b => b.onclick = async () => {
     b.disabled = true;
     const res = await api('PUT', `/api/b/${encodeURIComponent(b.dataset.slug!)}/planner/events/${b.dataset.regelConfirm}/state`, { state: 'bevestigd', rev: +b.dataset.rev! }, true);
@@ -787,11 +813,11 @@ function bind(root: HTMLElement, s: Start, active: () => boolean) {
     mascot('nod'); toast(tr('firstday.voteSaved'));
     void showToday();
   }));
-  // RSVP (aanhang): Ja / Misschien / Nee in place.
+  // Kom je kijken? (aanhang): Ja / Nee in place; both are kept on the server (A2 BC-27).
   root.querySelectorAll<HTMLElement>('.trow[data-rsvp]').forEach(r => r.querySelectorAll<HTMLButtonElement>('[data-r]').forEach(b => b.onclick = async () => {
     b.disabled = true;
     const id = +r.dataset.rsvp!, no = b.dataset.r === 'nee';
-    const ok = no ? store(noKey(id), true) || true : await rsvp(id, r.dataset.switch);
+    const ok = await rsvp(id, r.dataset.switch, no);
     if (!active()) return;
     if (!ok) { b.disabled = false; toast(tr('firstday.answerFail'), 6000, 'shake'); return }
     mascot('nod'); toast(no ? tr('firstday.declined') : tr('firstday.accepted'));
@@ -804,14 +830,23 @@ function bind(root: HTMLElement, s: Start, active: () => boolean) {
   });
 }
 
-/** Kom je? Ja: the scene RSVP as publiek (social.go), as on the event page. */
-async function rsvp(event: number, slug?: string): Promise<boolean> {
-  const r = await api('PUT', (slug ? `/api/b/${slug}` : '/api') + `/scene/events/${event}/rsvp`, { category: 'publiek' }, true);
+/** Kom je kijken? Ja: the scene RSVP as publiek (social.go), as on the event page; Nee: not coming,
+ *  which the server keeps so the question stays away on every device. */
+async function rsvp(event: number, slug?: string, no = false): Promise<boolean> {
+  const path = (slug ? `/api/b/${slug}` : '/api') + `/scene/events/${event}/rsvp`;
+  const r = no ? await api('DELETE', path, undefined, true) : await api('PUT', path, { category: 'publiek' }, true);
   return r.ok;
 }
 
+/** The planner's words for a date's change (planner.ts changeLabels), for Gemist's date lines (M40). */
+const DATE_WORDS = (): Record<string, string> => ({ gepland: tr('firstday.scheduleDone'), gewijzigd: tr('firstday.changed'), geschrapt: tr('agenda.cancelled'),
+  voorgesteld: tr('firstday.proposed'), optie: tr('firstday.held'), bevestigd: tr('agenda.confirmed'), vrijgegeven: tr('firstday.freed'), teruggehaald: tr('firstday.restored') });
 interface BandChange {
-  kind: 'role' | 'add' | 'drop' | 'reference' | 'recording' | 'topic' | 'song' | 'remark';
+  kind: 'role' | 'add' | 'drop' | 'reference' | 'recording' | 'topic' | 'song' | 'remark' | 'setsplit' | 'date' | 'notes';
+  /** setsplit: how many dates got their own copy of a set they shared (one set per gig, M18). */
+  count?: number;
+  /** notes (M40): how many band lines a missed evening's kladblok got. */
+  n?: number;
   at: number; title: string; label?: string; mine?: boolean;
   thread?: number; song_title?: string; recording?: number; take?: boolean; start?: number;
   song: number; version?: number; set?: number; event?: number; day?: string;
@@ -871,7 +906,7 @@ async function catchup(box: HTMLElement, active: () => boolean, state?: Start['b
   box.className = 'jcard';
   const describe = (it: BandChange) => {
     const day = it.day ? date().format(new Date(it.day + 'T12:00')) : '';
-    const action = { role: it.mine ? tr('firstday.yourPart') : tr('firstday.lineup'), add: tr('firstday.added'), drop: tr('firstday.removed'), topic: tr('firstday.newTopic'), recording: it.take ? tr('firstday.newPerformance') : tr('firstday.newTake'), reference: tr('firstday.newRef'), song: '', remark: '' }[it.kind];
+    const action = { role: it.mine ? tr('firstday.yourPart') : tr('firstday.lineup'), add: tr('firstday.added'), drop: tr('firstday.removed'), topic: tr('firstday.newTopic'), recording: it.take ? tr('firstday.newPerformance') : tr('firstday.newTake'), reference: tr('firstday.newRef'), song: '', remark: '', setsplit: '' }[it.kind];
     const context = day || (it.set ? tr('agenda.setlist') : it.version ? tr('firstday.version') : '');
     return [action, it.song_title, it.label, context, ago(Date.now() - it.at)].filter(Boolean).join(' · ');
   };
@@ -888,6 +923,15 @@ async function catchup(box: HTMLElement, active: () => boolean, state?: Start['b
       const href = it.recording ? `/opnames/${it.recording}${it.start != null ? '?t=' + it.start : ''}#m${it.message}` : `/overleg/${it.thread}#m${it.message}`;
       return `<a class="jdrow" data-since="remark" href="${esc(href)}"><span><b>${esc(name)}</b><small>${esc([it.song_title, it.label, it.by, ago(Date.now() - it.at)].filter(Boolean).join(' · '))}</small></span>${icon('right')}</a>`;
     }
+    if (it.kind === 'setsplit') return `<a class="jdrow" data-news="setsplit" href="/setlijsten"><span><b>${esc(tr('since.setSplit'))}</b><small>${esc(tn('since.setSplitHint', it.count ?? 1))}</small></span>${icon('right')}</a>`;
+    // M40: a changed date (its latest change, who made it) and a missed evening's band notes (counted, never the text).
+    if (it.kind === 'date' || it.kind === 'notes') {
+      const day = it.day ? date().format(new Date(it.day + 'T12:00')) : '';
+      const what = [eventName(it.label ?? '') || tr('firstday.event'), day].filter(Boolean).join(' · ');
+      const hint = it.kind === 'date' ? [cap(DATE_WORDS()[it.title] ?? it.title), it.by, ago(Date.now() - it.at)] : [tn('since.notes', it.n ?? 0), ago(Date.now() - it.at)];
+      const href = it.kind === 'notes' && it.event ? `/afspraak/${it.event}#kladblok` : eventPath(it.day, it.event || undefined);
+      return `<a class="jdrow" data-news="${it.kind}" href="${esc(href)}"><span><b>${esc(what)}</b><small>${esc(hint.filter(Boolean).join(' · '))}</small></span>${icon('right')}</a>`;
+    }
     const hint = describe(it);
     if (it.kind === 'role') return `<button type="button" class="jdrow" data-change="${i}"><span><b>${esc(name)}</b><small>${esc(hint)}</small></span>${icon('right')}</button>`;
     // Open the evening strip at the take or recording for that date.
@@ -897,12 +941,14 @@ async function catchup(box: HTMLElement, active: () => boolean, state?: Start['b
       : `/opnames/${it.recording}?t=${it.start || 0}`;
     return `<a class="jdrow" data-news="${it.kind}" href="${esc(href)}"><span><b>${esc(name)}</b><small>${esc(hint)}</small></span>${icon('right')}</a>`;
   };
-  // The news in three groups, each its first three until Nog n tonen. Do not mark unseen rows below a
+  // The news in four groups, each its first three until Nog n tonen. Do not mark unseen rows below a
   // collapsed disclosure as read.
   const groups: [string, (it: BandChange) => boolean][] = [
     [tr('since.songs'), it => it.kind === 'song'],
     [tr('since.remarks'), it => it.kind === 'remark'],
-    [tr('since.news'), it => it.kind !== 'song' && it.kind !== 'remark'],
+    // M40: the planning in its own group, so the band's news keeps its first three.
+    [tr('since.planning'), it => it.kind === 'date' || it.kind === 'notes'],
+    [tr('since.news'), it => it.kind !== 'song' && it.kind !== 'remark' && it.kind !== 'date' && it.kind !== 'notes'],
   ];
   const CAP = 3;
   const drawList = (all: boolean) => {

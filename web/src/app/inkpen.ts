@@ -173,3 +173,15 @@ export function inkPaint(tool: 'pen' | 'hl', color?: string): string {
   const k = inkKey(tool, color);
   return k ? `var(--ak-ink-${k},${stored})` : stored;
 }
+
+// ---------- patterns in a one-hue light (M59) ----------
+// Amber and red stage light turn the four pens into shades of one hue, so there each pen also
+// draws its own line: the default pen stays solid, blue dashed, green dotted, black dash-dot.
+// Multiples of the stroke width, so a thick and a thin stroke read alike; a gap is wider than
+// the two round caps around it. app.html applies the pattern only in those two lights.
+const PEN_PATTERNS: Record<string, number[]> = { '0': [3, 3.2, 0.01, 3.2], '1': [], '2': [3.5, 3.2], '3': [0.01, 2.6] };
+/** The dash pattern of a stroke `w` wide in a one-hue light: SVG dasharray numbers, '' for a solid line. */
+export function inkDash(tool: 'pen' | 'hl', color: string | undefined, w: number): string {
+  const p = PEN_PATTERNS[inkKey(tool, color)];
+  return p?.length ? p.map(n => +(n * w).toFixed(2)).join(' ') : '';
+}

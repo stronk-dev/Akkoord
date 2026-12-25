@@ -275,7 +275,7 @@ func TestLeerlijst(t *testing.T) {
 		return out
 	}
 	if ns := learnNotices(); len(ns) != 1 || ns[0].Count != 2 || ns[0].By != "Anna" || ns[0].Day != day || ns[0].Alert == nil || ns[0].Alert.Kind != "requests" ||
-		ns[0].Alert.Body != "Anna zette 2 liedjes op je leerlijst voor het optreden van "+nlDay(day) || !strings.HasSuffix(ns[0].Alert.Path, "/oefenen") ||
+		ns[0].Alert.Body != "Anna zette 2 liedjes op je werklijst voor het optreden van "+nlDay(day) || !strings.HasSuffix(ns[0].Alert.Path, "/oefenen") ||
 		strings.Contains(ns[0].Alert.Body, "Eerste") || strings.Contains(ns[0].Alert.Body, "Tweede") {
 		t.Fatalf("assignment notice = %+v", ns)
 	}
@@ -287,8 +287,8 @@ func TestLeerlijst(t *testing.T) {
 	if l.Items[0].Part != bid || l.Items[0].PartLabel != "Partij van Bas (bas)" {
 		t.Fatalf("predecessor's part = %+v", l.Items[0])
 	}
-	want(t, nw.do("PUT", "/api/leerlijst/items/"+itoa(s2), map[string]bool{"done": true}, nil), 200)
-	want(t, a.do("PUT", "/api/leerlijst/items/"+itoa(s2), map[string]bool{"done": true}, nil), 404) // Anna has no list
+	want(t, tickLearn(t, nw, s2, true), 200)
+	want(t, tickLearn(t, a, s2, true), 404) // Anna has no list
 	var lists []store.LearnList
 	want(t, a.do("GET", "/api/leerlijsten", nil, &lists), 200)
 	if len(lists) != 1 || lists[0].Done != nil || lists[0].Total != 2 || lists[0].Items != nil {
@@ -313,7 +313,7 @@ func TestLeerlijst(t *testing.T) {
 	want(t, nw.do("POST", "/api/notices/seen", map[string]any{}, nil), 204)
 	s4 := newSong(t, a, "Title: Vierde\n\n[Couplet]\nE\nla\n")
 	want(t, a.do("POST", "/api/leerlijsten", map[string]any{"member": nid, "song": s4}, nil), 204)
-	if ns := learnNotices(); len(ns) != 2 || ns[0].Count != 1 || ns[0].Read || !ns[1].Read || ns[0].Alert.Body != "Anna zette 1 liedje op je leerlijst voor het optreden van "+nlDay(day) {
+	if ns := learnNotices(); len(ns) != 2 || ns[0].Count != 1 || ns[0].Read || !ns[1].Read || ns[0].Alert.Body != "Anna zette 1 liedje op je werklijst voor het optreden van "+nlDay(day) {
 		t.Fatalf("a later assignment rings again = %+v", ns)
 	}
 	// Op leerlijst van…: lids see whose list a song is on; the invaller does not.
@@ -619,4 +619,18 @@ func TestBandafspraken(t *testing.T) {
 	if ag.Current == nil || !strings.Contains(ag.Current.Body, "blijft bij de band") {
 		t.Fatalf("leaver reads = %+v", ag)
 	}
+}
+
+// tickLearn ticks song on c's Leerlijst as Oefenen does: its item in the
+// one list (PATCH /api/practice/work/{id}). 404 when c's list has no such song.
+func tickLearn(t *testing.T, c *client, song int64, done bool) int {
+	t.Helper()
+	var p store.Practice
+	want(t, c.do("GET", "/api/practice", nil, &p), 200)
+	for _, it := range p.Work {
+		if it.Learn != 0 && it.Song == song {
+			return c.do("PATCH", "/api/practice/work/"+itoa(it.ID), map[string]bool{"done": done}, nil)
+		}
+	}
+	return 404
 }

@@ -28,6 +28,9 @@ export function editShapesHint(): string {
   });
 }
 
+/** Where a setting applies (M58, COH-8): this device, your account, a band; none for actions. */
+export type Scope = 'device' | 'account' | 'band' | 'none';
+
 export interface Row {
   /** Stable id: the fold state and the filter key. */
   id: string;
@@ -46,6 +49,10 @@ export interface Row {
   words?: string;
   /** Held only on this device (the *dit apparaat* tag). */
   device?: boolean;
+  /** Where this setting applies when not the group's (M58): see rowScope. */
+  scope?: Scope;
+  /** The scope tag's words when not the default (a band's name, *per band*). */
+  scopeLabel?: string;
   /** Unfolded on first draw. */
   open?: boolean;
   /** The editor is always shown and is the row's one control: no *Wijzigen* beside it (Thema, Hand). */
@@ -75,11 +82,12 @@ const plain = (s: string) => s.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').
 /** One settings row. */
 export function row(r: Row): string {
   const open = !!r.editor && (!!r.always || isOpen(r));
-  const tag = r.device ? ` <b class="devtag">${icon('device')} ${t('set.deviceTag')}</b>` : '';
+  const scope = r.scope ?? (r.device ? 'device' : '');
+  const sc = scope ? ` data-scope="${scope}"${r.scopeLabel ? ` data-scope-label="${attr(r.scopeLabel)}"` : ''}` : '';
   const words = attr([plain(r.label), plain(r.value ?? ''), plain(r.hint ?? ''), r.words ?? ''].join(' '));
   const btn = r.editor && !r.always ? `<button type="button" class="sm srbtn" data-unfold="${attr(r.id)}" aria-expanded="${open}" aria-controls="sre-${attr(r.id)}">${r.more ?? t('set.change')}</button>` : r.action ?? '';
-  return `<div class="srow${r.danger ? ' srdanger' : ''}${r.device ? ' local' : ''}${r.cls ? ' ' + r.cls : ''}" data-row="${attr(r.id)}" data-words="${words}"${r.attrs ? ' ' + r.attrs : ''}>
-    <div class="srhead"><span class="srl"><span class="srlab"${r.labelId ? ` id="${r.labelId}"` : ''}>${r.label}</span>${tag}${r.hint ? `<span class="small srhint">${r.hint}</span>` : ''}</span>
+  return `<div class="srow${r.danger ? ' srdanger' : ''}${r.device ? ' local' : ''}${r.cls ? ' ' + r.cls : ''}" data-row="${attr(r.id)}" data-words="${words}"${sc}${r.attrs ? ' ' + r.attrs : ''}>
+    <div class="srhead"><span class="srl"><span class="srlab"${r.labelId ? ` id="${r.labelId}"` : ''}>${r.label}</span>${r.hint ? `<span class="small srhint">${r.hint}</span>` : ''}</span>
       <span class="srv"${r.valueId ? ` id="${r.valueId}"` : ''}>${r.value ?? ''}</span><span class="sra">${btn}</span></div>
     ${r.editor ? `<div class="sred" id="sre-${attr(r.id)}"${open ? '' : ' hidden'}>${r.editor}</div>` : ''}</div>`;
 }
@@ -87,13 +95,15 @@ export function row(r: Row): string {
 /** A small heading inside a group (Grepen, Blad, … in Grepen en akkoorden). */
 export const sub = (title: string) => `<h4 class="ssub">${title}</h4>`;
 
-export interface Group { id: string; title: string; intro?: string; summary?: string; danger?: boolean; /** The tab that holds it (Ik's Instellingen, P0-30). */ tab?: string }
+export interface Group { id: string; title: string; intro?: string; summary?: string; danger?: boolean; /** The tab that holds it (Ik's Instellingen, P0-30). */ tab?: string;
+  /** Where its rows apply unless a row says otherwise (M58), and the tag's words when not the default. */ scope?: Scope; scopeLabel?: string }
 export interface SetTab { id: string; label: string; icon: string; danger?: boolean }
 
 /** A group: heading, one-liner, then its rows (body). base is the page of
  *  the groups (Ik's Instellingen, or the band's). */
 export function group(g: Group, body: string, attrs = '', base = '/ik/instellingen'): string {
-  return `<section class="sgroup${g.danger ? ' sgdanger' : ''}" data-group="${g.id}"${g.tab ? ` data-settab="${g.tab}"` : ''}${attrs ? ' ' + attrs : ''}>
+  const sc = g.scope ? ` data-scope="${g.scope}"${g.scopeLabel ? ` data-scope-label="${attr(g.scopeLabel)}"` : ''}` : '';
+  return `<section class="sgroup${g.danger ? ' sgdanger' : ''}" data-group="${g.id}"${g.tab ? ` data-settab="${g.tab}"` : ''}${sc}${attrs ? ' ' + attrs : ''}>
     <h3 class="sgh"><a class="sgback" href="${base}" data-jump="" aria-label="${attr(t('set.backToAll'))}">${icon('back')}</a><span>${g.title}</span></h3>
     ${g.intro ? `<p class="small sgi">${g.intro}</p>` : ''}${body}</section>`;
 }
@@ -131,15 +141,61 @@ export function matches(words: string, term: string): boolean {
   return want.every(w => have.includes(w));
 }
 
-/** Narrow root to the rows matching term (headings kept); the number shown. */
-export function filterRows(root: HTMLElement, term: string): number {
+// ---------- where a setting applies (M58, COH-8) ----------
+/** The row's own scope first, then this device when it is set only here, then its group's. */
+export function rowScope(own: string | undefined, local: boolean, groupScope: string | undefined): Scope {
+  return (own || (local ? 'device' : groupScope) || 'none') as Scope;
+}
+const SCOPE_ICON: Record<Scope, string> = { device: 'device', account: 'user', band: 'users', none: '' };
+/** The tag after a row's label: an icon and the words (dit apparaat, je account, the band's name). */
+export function scopeTagHtml(scope: Scope, label: string): string {
+  return scope === 'none' || !label ? '' : `<b class="scopetag" data-s="${scope}">${icon(SCOPE_ICON[scope])} ${attr(label)}</b>`;
+}
+/** The filter typed exactly the device tag's words: show what applies only here (Ik's Alleen hier anders). */
+export const isScopeTerm = (term: string, words: string) => !!fold(term) && fold(term) === fold(words);
+/** A top-level row's scope, from its own attributes and its group's. */
+export function scopeOf(r: HTMLElement): Scope {
+  return rowScope(r.dataset.scope, r.classList.contains('local'), r.closest<HTMLElement>('.sgroup')?.dataset.scope);
+}
+/** Put (or refresh) the scope tag on every top-level row under root. label gives the words for a scope
+ *  when neither the row nor its group names them. Danger rows are actions and get none. Idempotent, so a
+ *  MutationObserver may call it after any redraw (watchScopes). */
+export function tagScopes(root: HTMLElement, label: (s: Scope) => string) {
+  for (const r of root.querySelectorAll<HTMLElement>('.srow')) {
+    if (r.parentElement?.closest('.srow')) continue;
+    const s = r.classList.contains('srdanger') ? 'none' : scopeOf(r);
+    const g = r.closest<HTMLElement>('.sgroup');
+    const words = s === 'none' ? '' : r.dataset.scopeLabel || (g?.dataset.scope === s ? g.dataset.scopeLabel : '') || label(s);
+    const lab = r.querySelector<HTMLElement>(':scope > .srhead .srlab');
+    const old = r.querySelector<HTMLElement>(':scope > .srhead .scopetag');
+    // Compare the facts, not the markup (the browser serialises the icon differently): no change, no mutation.
+    if (old ? old.dataset.s === s && old.textContent!.trim() === words.trim() : s === 'none' || !words) continue;
+    old?.remove();
+    const html = scopeTagHtml(s, words);
+    if (html && lab) lab.insertAdjacentHTML('afterend', html);
+  }
+}
+/** Keep the tags on rows that modules draw later or redraw (account, privacy, reminders, …). */
+export function watchScopes(root: HTMLElement, label: (s: Scope) => string): MutationObserver | null {
+  if (typeof MutationObserver === 'undefined') return null;
+  let queued = false;
+  const run = () => { queued = false; tagScopes(root, label) };
+  const mo = new MutationObserver(() => { if (!queued) { queued = true; queueMicrotask(run) } });
+  mo.observe(root, { childList: true, subtree: true });
+  run();
+  return mo;
+}
+
+/** Narrow root to the rows matching term (headings kept); the number shown.
+ *  pick, when given, decides instead of the words (the scope view). */
+export function filterRows(root: HTMLElement, term: string, pick?: (r: HTMLElement) => boolean): number {
   let shown = 0;
   for (const g of root.querySelectorAll<HTMLElement>('.sgroup')) {
     let inGroup = 0;
     // A row inside another row's editor counts with its outer row.
     for (const r of g.querySelectorAll<HTMLElement>('.srow')) {
       if (r.parentElement?.closest('.srow')) continue;
-      const hit = matches(r.dataset.words ?? '', term);
+      const hit = pick ? pick(r) : matches(r.dataset.words ?? '', term);
       r.classList.toggle('srmiss', !hit);
       if (hit) inGroup++;
     }
@@ -212,7 +268,9 @@ export function settingsCss() {
 .srow.local{border-left:3px solid var(--sup);padding-left:9px}
 .srhead{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) auto;gap:4px 12px;align-items:center;min-height:48px;padding:6px 0}
 .srl{display:grid;gap:1px;min-width:0}.srlab{font-weight:500;overflow-wrap:anywhere}
-.srl .devtag{justify-self:start}
+.srl .scopetag{justify-self:start;display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:500;color:var(--mut);line-height:1.3;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.srl .scopetag .ic{width:13px;height:13px;flex:none}
+.srl .scopetag[data-s=device]{color:light-dark(#6b4a00,#e8c27a)}
 .srv{color:var(--mut);font-size:14px;overflow-wrap:anywhere;min-width:0}
 .sra{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
 .sred{padding:2px 0 14px;display:grid;gap:8px;min-width:0}
@@ -238,7 +296,6 @@ export function settingsCss() {
 .iksettabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));overflow:visible;mask-image:none;-webkit-mask-image:none}
 .iksettabs a{min-height:44px;justify-content:center;text-align:center;white-space:normal;overflow-wrap:anywhere;padding:6px 8px}
 .iksettabs a.tdanger{color:light-dark(#a11e18,#ff9789)}
-.iksettabs a.tdanger.on{border-bottom-color:currentColor}
 .ikset.filtering .iksettabs a.on{color:var(--mut);border-bottom-color:transparent}
 .ikset.tabbed:not(.filtering) .sgroup.sgoff{display:none}
 .ikset.tabbed .ikjump a.jo{display:none}
@@ -273,9 +330,8 @@ export function settingsCss() {
   .srv{grid-column:1;grid-row:2;font-size:13px}
   .sra{grid-column:2;grid-row:1/span 2}
   .sgdanger{border-top:0;padding-top:0}
-  .iksettabs{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;border:0}
-  .iksettabs a{border:1px solid var(--line);border-radius:10px;margin:0;padding:4px 8px}
-  .iksettabs a.on{border-color:currentColor;background:var(--card)}
+  .iksettabs{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:6px;border:0}
+  .iksettabs a{margin:0;padding:4px 8px;box-shadow:inset 0 -1px var(--line)}
   .ikset.tabbed .ikjump{display:none}
   .ikset.tabbed:not(.filtering)[data-at] .ikgroups{display:grid}
   .ikset.tabbed:not(.filtering):not([data-at=""]) .sgroup:not(.sgat):not(.sgoff){display:block}

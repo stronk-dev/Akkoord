@@ -19,6 +19,7 @@ import { openSpotifyPlaylist } from './spotify.ts';
 import { openTuner } from './tuner.ts';
 import { dia } from '../music/diagram.ts';
 import { parseSong, type Song } from '../song/parse.ts';
+import { playMoment } from './recordings.ts';
 import { resolve, type Grip } from '../song/resolve.ts';
 import { useTuning, parseTuning, TUNINGS } from '../music/tuning.ts';
 import { instOf, instrument } from '../music/instrument.ts';
@@ -33,7 +34,7 @@ import { setDoing, onLive } from './live.ts';
 import { claimPlayback } from './playback.ts';
 import { filterHtml, practiceParts, partSelect } from './workparts.ts';
 import { datedRows, datedParts, type DatedRow, type DatedRoles, snapshot as partSnapshot, sectionWork, type PracticePart, plan, partOf, matches, resolveEntry, visibleWork, reorderWork, type Session, type PracticeParts, type SetItem, type SetSource } from '../music/workplan.ts';
-import { daysBetween, dayKey, splitWork, readiness, type WorkItem, type Drill, type PGig, type Ready } from '../music/practice.ts';
+import { daysBetween, dayKey, splitWork, readiness, momentSpan, type WorkItem, type Drill, type PGig, type Ready } from '../music/practice.ts';
 import { lessonHref, practicePart } from '../music/workplay.ts';
 import { changeHint, levelKey } from './practicecopy.ts';
 import { byPointer } from './touch.ts';
@@ -51,7 +52,10 @@ async function loadDate(q:URLSearchParams):Promise<PracticeDate|undefined> {
   // A leerlijst link (Leren voor dit optreden, #prLearnG) opens the member's leerlijst when they have one;
   // without one it opens the date's parts like the date page's Oefenen.
   if(location.hash==='#prLearnG' && data.work.some(w=>w.learn))return;
-  const event=Number(q.get('event')), set=Number(/^setlist:(\d+)$/.exec(q.get('voor')!)?.[1]);
+  const event=Number(q.get('event'));
+  // voor=programma: a date without a set, read from its rehearsal programme (M23, "Programma telt mee").
+  if(q.get('voor')==='programma')return loadProgramme(event);
+  const set=Number(/^setlist:(\d+)$/.exec(q.get('voor')!)?.[1]);
   if(!Number.isSafeInteger(event)||event<=0||!Number.isSafeInteger(set)||set<=0||!full())return {error:'missing'};
   const [day,roles]=await Promise.all([
     api<{id:number;kind:string;day:string;state:string;setlist?:number}>('GET','/api/planner/events/'+event,undefined,true),
@@ -69,6 +73,26 @@ async function loadDate(q:URLSearchParams):Promise<PracticeDate|undefined> {
   return {event,set,rev:source.rev,day:day.j.day,kind:day.j.kind,rows,filter:keep?prior:'mine'};
 }
 
+/** The date's songs when it has no set: its rehearsal programme in order, each item with its section. */
+async function loadProgramme(event:number):Promise<PracticeDate> {
+  if(!Number.isSafeInteger(event)||event<=0||!full())return {error:'missing'};
+  const [day,songs,roles]=await Promise.all([
+    api<{id:number;kind:string;day:string;state:string;setlist?:number}>('GET','/api/planner/events/'+event,undefined,true),
+    api<{source:string;songs:{song:number;section?:string}[]}>('GET',`/api/planner/events/${event}/songs`,undefined,true),
+    api<DatedRoles[]>('GET',`/api/songroles?event=${event}`,undefined,true)
+  ]);
+  if(!day.ok || !songs.ok || !roles.ok)return {error:[day,songs,roles].some(r=>[403,404].includes(r.status))?'missing':'retry'};
+  // A set was added meanwhile: the date's songs are its set, so the link opens it.
+  if(day.j.setlist)return loadDate(new URLSearchParams({voor:'setlist:'+day.j.setlist,event:String(event)})) as Promise<PracticeDate>;
+  if(day.j.state==='geschrapt' || songs.j.source!=='programma')return {error:'missing'};
+  const rows=datedRows({id:0,name:'',items:songs.j.songs.map(x=>({song:x.song,section:x.section||undefined}))},event,roles.j,app.me?.id??0);
+  if(!rows)return {error:'retry'};
+  const saved=history.state?.practiceDate;
+  const prior=saved?.owner===owner()&&saved.event===event&&saved.set===0 ? saved.filter : 'mine';
+  const keep=prior===''||rows.some(row=>datedParts(row,prior).length);
+  return {event,set:0,rev:0,day:day.j.day,kind:day.j.kind,rows,filter:keep?prior:'mine'};
+}
+
 function rememberDate(position?:number) {
   if(!dated || 'error' in dated)return;
   const {set,event,rev,filter}=dated;
@@ -84,15 +108,15 @@ function dateHtml(d:PracticeDate) {
     const mine=datedParts(row,d.filter);
     if(d.filter&&!mine.length)return '';
     const target=practicePart(...mine.flatMap(p=>[p.instrument,p.label]));
-    const href=lessonHref(row.song,'',target,row.item)+'&set='+d.set+'&event='+d.event;
+    const href=lessonHref(row.song,row.item.section||'',target,row.item)+(d.set?'&set='+d.set:'')+'&event='+d.event;
     return `<li value="${row.position}"><a data-pr-position="${row.position}" href="${esc(href)}">
       <span class="small">${row.position}</span>
-      <span><b>${esc(row.title||msg('songs.untitled'))}</b>${row.version?` <span class="small">· ${esc(row.version)}</span>`:''}</span>
+      <span><b>${esc(row.title||msg('songs.untitled'))}</b>${row.version?` <span class="small">· ${esc(row.version)}</span>`:''}${row.item.section?` <span class="small">· ${esc(row.item.section)}</span>`:''}</span>
       <span class="prDatePart">${esc(mine.map(p=>p.label.slice(0,1).toLocaleUpperCase(locale())+p.label.slice(1)).join(' · '))}</span></a></li>`;
   }).join('');
   const day=new Date(d.day+'T12:00').toLocaleDateString(locale(),{weekday:'long',day:'numeric',month:'long'});
   return `<section id="prDate" data-event="${d.event}" aria-labelledby="prDateTitle">
-    <div class="jhead"><h3 id="prDateTitle">${esc(eventName(d.kind))} · ${esc(day)}</h3>${trainSet(d.set)}</div>
+    <div class="jhead"><h3 id="prDateTitle">${esc(eventName(d.kind))} · ${esc(day)}</h3>${d.set?trainSet(d.set):`<span class="small" id="prDateProg">${msg('practiceDate.programme')}</span>`}</div>
     ${options}
     ${rows?`<ol>${rows}</ol>`:d.rows.length?`<div class="prSession">${msg('practiceDate.none')} <button class="sm" id="prDateAll">${msg('practiceDate.show')}</button></div>`:`<p>${msg('practiceDate.empty')}</p>`}
   </section>`;
@@ -104,7 +128,8 @@ function nextHtml() {
   const n=data.next;
   if(!n || !full())return '';
   const day=new Date(n.day+'T12:00').toLocaleDateString(locale(),{weekday:'short',day:'numeric',month:'short'});
-  return `<a id="prNext" class="prNext" href="/oefenen?voor=setlist:${n.setlist}&amp;event=${n.event}">${icon('calendar')}<span>${esc(msg('practiceDate.next',{kind:eventName(n.kind),day}))}</span>${icon('right')}</a>`;
+  const voor=n.setlist?'setlist:'+n.setlist:'programma';
+  return `<a id="prNext" class="prNext" href="/oefenen?voor=${voor}&amp;event=${n.event}">${icon('calendar')}<span>${esc(msg('practiceDate.next',{kind:eventName(n.kind),day}))}</span>${icon('right')}</a>`;
 }
 
 function filterDate(value:string) {
@@ -318,8 +343,8 @@ export function initPractice() {
   document.head.append(st);
   const v = $('vPrac');
   v.innerHTML = `<div class="prwrap"><div class="prhead"><h2 data-i18n="rail.oefenen">${msg('rail.oefenen')}</h2><div class="seg" role="tablist" aria-label="${esc(msg('rail.oefenen'))}" data-i18n-label="rail.oefenen">
-    <button data-tab="lijst" data-tour="practise" data-i18n="learn.list" data-i18n-tip="learn.listHint" data-tip="${esc(msg('learn.listHint'))}">${msg('learn.list')}</button>
-    <button data-tab="wissels" data-i18n="learn.trainer" data-i18n-tip="learn.trainerHint" data-tip="${esc(msg('learn.trainerHint'))}">${msg('learn.trainer')}</button></div>
+    <button role="tab" data-tab="lijst" data-tour="practise" data-i18n="learn.list" data-i18n-tip="learn.listHint" data-tip="${esc(msg('learn.listHint'))}">${msg('learn.list')}</button>
+    <button role="tab" data-tab="wissels" data-i18n="learn.trainer" data-i18n-tip="learn.trainerHint" data-tip="${esc(msg('learn.trainerHint'))}">${msg('learn.trainer')}</button></div>
     <span class="prtools"><a class="btn sm" id="prGrips" data-i18n="rail.grepen" data-i18n-tip="learn.findShape" href="/grepen" data-tip="${esc(msg('learn.findShape'))}">${icon('chords')} ${msg('rail.grepen')}</a>
     <button class="sm" id="prTune" data-i18n="set.tune" data-i18n-tip="learn.tuneHint" data-tip="${esc(msg('learn.tuneHint'))}">${icon('note')} ${msg('set.tune')}</button></span></div>
     <section id="prLijst"></section><section id="prWissel" hidden></section></div>`;
@@ -605,7 +630,7 @@ function itemHtml(w: WorkItem, i: number, n: number): string {
     <a ${linked(w)?`href="${esc(workHref(w))}"`:""} class="prq-a"${w.song && !w.change ? ` data-lesson data-tip="${esc(msg('lesson.open'))}"` : ''}><span class="t">${w.song && !w.change ? icon('play') : ''}<b>${esc(title)}</b>${w.section ? ` <span class="prsec">${esc(w.section)}</span>` : ''}${cue ? ` <span class="prcue">${icon('flag')} ${esc(cue)}</span>` : ''}
       ${targetText(w)?`<span class="prsec">${esc(targetText(w))}</span>`:''}${slot}
       <span class="small prnote">${esc(w.note)}</span></span></a>
-    <span class="prbtns">${li?.reference ? `<a class="btn sm" href="/opnames/${li.reference}" aria-label="${msg('learn.reference')}: ${esc(title)}" data-tip="${esc(msg('learn.referenceHint'))}">${icon('listen')} ${msg('learn.reference')}</a>` : ''}<button class="sm" data-note="${w.id}" aria-label="${esc(msg('setlist.note'))}" data-tip="${esc(msg('context.editNote'))}">${icon('pencil')}</button>
+    <span class="prbtns">${w.take && w.end ? `<button class="sm prmoment" data-moment="${w.id}" aria-label="${esc(msg('moment.playLabel', { title, span: momentSpan(w.start ?? 0, w.end) }))}" data-tip="${esc(msg('moment.tip'))}">${icon('play')} ${msg('moment.play')} · <span class="prmt">${momentSpan(w.start ?? 0, w.end)}</span></button>` : ''}${li?.reference ? `<a class="btn sm" href="/opnames/${li.reference}" aria-label="${msg('learn.reference')}: ${esc(title)}" data-tip="${esc(msg('learn.referenceHint'))}">${icon('listen')} ${msg('learn.reference')}</a>` : ''}<button class="sm" data-note="${w.id}" aria-label="${esc(msg('setlist.note'))}" data-tip="${esc(msg('context.editNote'))}">${icon('pencil')}</button>
       ${w.song&&!w.change?`<button class="sm" data-wissel="${w.song}" data-sec="${esc(w.section)}" aria-label="${msg('songs.train')}: ${esc(title)}" data-tip="${esc(msg(w.section ? 'learn.partDrill' : 'learn.songDrill'))}">${icon('repeat')}</button>`:''}
       <button class="sm" data-more aria-controls="prExtra${w.id}" aria-expanded="false" aria-label="${esc(msg('learn.more',{title}))}">${icon('dots')}</button></span>
     <div class="prExtra" id="prExtra${w.id}" hidden>
@@ -782,6 +807,11 @@ async function listClick(t: HTMLElement) {
     return;
   }
   if (t.closest('[data-note]')) editNote(li!, id);
+  // Speel dat moment (M45): the take from where it went wrong, on repeat.
+  if (t.closest('[data-moment]')) {
+    const w = data.work.find(x => x.id === id);
+    if (w?.take && w.end && !await playMoment(w.take, w.start ?? 0, w.end)) toast(msg('moment.gone'), 5000, 'sad');
+  }
 }
 
 function editNote(li: HTMLElement, id: number) {
@@ -949,13 +979,13 @@ async function drawWissel() {
   const back = origin?.[1] === 'song' ? `<a class="btn sm" href="/liedjes/${origin[2]}${bronSec ? '?sectie='+encodeURIComponent(bronSec) : ''}">${msg('learn.sheet')}</a>`
     : origin ? `<a class="btn sm" href="/setlijsten/${origin[2]}${event ? '?event=' + event : ''}">${msg('agenda.setlist')}</a>` : '';
   el.innerHTML = `${progressHtml()}<div class="row prbron"><label for="prBron">${msg('learn.source')}</label><select id="prBron" ${inSession?'disabled':''}>${bronOptions()}</select>${back}
-    ${bronSec !== undefined ? `<span class="prsec">${esc(bronSec || msg('learn.unnamed'))}</span><button class="sm" data-a="whole" data-tip="${esc(msg('learn.wholeSong'))}">${icon('x')}</button>` : ''}
+    ${bronSec !== undefined ? `<span class="prsec">${esc(bronSec || msg('learn.unnamed'))}</span><button class="sm" data-a="whole" data-tip="${esc(msg('learn.wholeSong'))}" aria-label="${esc(msg('learn.wholeSong'))}">${icon('x')}</button>` : ''}
     <span class="sp"></span><button class="sm" id="prAddColl" hidden>${icon('list')} ${msg('learn.add')}</button><button class="sm" id="prFind" hidden data-tip="${esc(msg('learn.whereHint'))}">${msg('learn.where')}</button><button class="sm" id="prSnap" hidden data-tip="${esc(msg('learn.saveHint'))}">${icon('plus')} ${msg('learn.save')}</button></div>
     <p class="small" id="prBronNote">${msg('learn.lookup')}</p>
     <div class="seg prmodes" role="tablist" aria-label="${esc(msg('learn.type'))}">
-      <button data-mode="wissels" data-tip="${esc(msg('learn.changesHint'))}">${msg('learn.changes')}</button>
-      <button data-mode="reeks" data-tip="${esc(msg('learn.sequenceHelp'))}">${msg('learn.series')}</button>
-      <button data-mode="mix" data-tip="${esc(msg('learn.shuffleHint'))}">${msg('learn.shuffle')}</button></div>
+      <button role="tab" data-mode="wissels" data-tip="${esc(msg('learn.changesHint'))}">${msg('learn.changes')}</button>
+      <button role="tab" data-mode="reeks" data-tip="${esc(msg('learn.sequenceHelp'))}">${msg('learn.series')}</button>
+      <button role="tab" data-mode="mix" data-tip="${esc(msg('learn.shuffleHint'))}">${msg('learn.shuffle')}</button></div>
     <div id="prDrillBox"></div><div id="prList"></div>`;
   if (!bronSel) { $('prBronNote').textContent = msg('learn.noSources'); return }
   const want = bronSel + '|' + bronSec;

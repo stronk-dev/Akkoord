@@ -83,7 +83,10 @@ try {
   await A.go('/liedjes/' + pdfSong.id);
   await sources(A);
   check(await A.until(`return document.querySelector('#sFiles [data-file]')`), 'the song shows its PDF');
+  // The chip opens its menu (M29): Overtypen naar tekst is one of its items.
   await A.click('#sFiles [data-file]');
+  await A.until(`return [...document.querySelectorAll('.ctx [role=menuitem]')].some(b=>b.textContent.includes('Overtypen naar tekst'))`);
+  await A.ev(`[...document.querySelectorAll('.ctx [role=menuitem]')].find(b=>b.textContent.includes('Overtypen naar tekst')).click()`);
   check(await A.until(`const f=document.querySelector('#pdfSplit[data-overlay=panel] iframe');return f&&/\\/api\\/b\\/[a-z0-9-]+\\/songs\\/${pdfSong.id}\\/files\\/\\d+$/.test(f.getAttribute('src'))`), 'overtypen: the PDF in a frame beside the text', await A.ev(`return document.querySelector('#pdfSplit iframe')?.getAttribute('src')`));
   await A.ev(`const t=document.getElementById('psText');t.value=t.value.replace('[Couplet]\\n','[Couplet]\\nC        G\\nde regel uit de PDF\\n');t.dispatchEvent(new Event('input',{bubbles:true}))`);
   await A.click('#pdfSplit [data-o=save]');

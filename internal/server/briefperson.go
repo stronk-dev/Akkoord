@@ -64,10 +64,37 @@ func (s *server) briefSet(r *http.Request, ws, setlist int64) []briefSong {
 	return out
 }
 
-// briefSetSongs: the song ids of a setlist (the reference takes are per song).
-func (s *server) briefSetSongs(r *http.Request, ws, setlist int64) []int64 {
+// briefDate: the songs of the brief's date (M23): its set, or without one
+// the songs of its rehearsal programme in order, each song once (a programme
+// may come back to a song for another section), in the band's version.
+func (s *server) briefDate(r *http.Request, ws int64, ev store.Event) []briefSong {
+	if ev.Setlist != 0 {
+		return s.briefSet(r, ws, ev.Setlist)
+	}
+	l, err := s.st.DateSongs(r.Context(), ws, ev.ID)
+	if err != nil {
+		return nil
+	}
+	var out []briefSong
+	seen := map[int64]bool{}
+	for _, x := range l.Songs {
+		if seen[x.Song] {
+			continue
+		}
+		seen[x.Song] = true
+		d, err := s.st.Song(r.Context(), ws, x.Song)
+		if err != nil || d.VersionOf != 0 {
+			continue
+		}
+		out = append(out, briefSong{Item: SetItem{Song: x.Song}, Doc: d})
+	}
+	return out
+}
+
+// briefSetSongs: the song ids of the brief's date (the reference takes are per song).
+func (s *server) briefSetSongs(r *http.Request, ws int64, ev store.Event) []int64 {
 	var ids []int64
-	for _, x := range s.briefSet(r, ws, setlist) {
+	for _, x := range s.briefDate(r, ws, ev) {
 		if !slices.Contains(ids, x.Item.Song) {
 			ids = append(ids, x.Item.Song)
 		}
@@ -145,10 +172,10 @@ func (s *server) briefCutRefs(r *http.Request, ws, event int64) {
 		return
 	}
 	e, err := s.st.Event(r.Context(), ws, event)
-	if err != nil || e.Setlist == 0 {
+	if err != nil {
 		return
 	}
-	songs := s.briefSetSongs(r, ws, e.Setlist)
+	songs := s.briefSetSongs(r, ws, e)
 	refs, err := s.st.BriefRefs(r.Context(), ws, songs)
 	if err != nil {
 		return
@@ -176,6 +203,7 @@ type personalView struct {
 	Details                        store.GigDetails // Public() plus contact, phone, catering
 	Fee                            int64            // cents, this person's only
 	Songs                          []personalSong
+	Reserve                        []personalSong  // the evening's Achter de hand, by title (W84)
 	Wait                           bool            // some reference takes are still being cut
 	Answer                         string          // the person's reply: "ja", "nee" or ""
 	CanAnswer                      bool            // until the gig's day
@@ -244,10 +272,10 @@ func (s *server) personalBrief(r *http.Request, t pubText, ws store.Workspace, e
 		v.Fee = b.MemberFee
 	}
 	v.Changed, _ = s.st.GigChanges(ctx, ws.ID, ev.ID, b.CreatedAt, true)
-	if ev.Setlist == 0 {
+	set := s.briefDate(r, ws.ID, ev)
+	if len(set) == 0 {
 		return v, nil
 	}
-	set := s.briefSet(r, ws.ID, ev.Setlist)
 	ids := make([]int64, 0, len(set))
 	for _, x := range set {
 		ids = append(ids, x.Item.Song)
@@ -258,6 +286,8 @@ func (s *server) personalBrief(r *http.Request, t pubText, ws store.Workspace, e
 	}
 	sc := store.LessonBrief{Scat: true, Ref: b.Ref} // the scat sheet, seeded per link and song
 	v.Reading = readingFor(v.Roles)
+	// Their part that night, kept before the Bezetting takes over the head.
+	lineup, lineupReading := v.Roles, v.Reading
 	if perSong { // the head names what they play in the set's songs
 		if !slices.ContainsFunc(set, func(x briefSong) bool { return len(songParts[[2]int64{x.Item.Song, x.Item.Version}].Labels) > 0 }) {
 			perSong = false
@@ -265,32 +295,15 @@ func (s *server) personalBrief(r *http.Request, t pubText, ws store.Workspace, e
 			v.Roles, v.NotInLineup, v.Reading = nil, false, briefReading{}
 		}
 	}
-	var first []string
-	for i, x := range set {
-		sv := s.lessonSong(x.Doc, x.Item, sc)
+	// one: a song as this person reads it, in the given part (W81, W85, W86).
+	one := func(x briefSong, part briefPart, reading briefReading) personalSong {
+		// A personal link: the singers by name (M31).
+		sv := s.lessonSong(x.Doc, x.Item, sc, true)
 		if b.Lyrics { // the band's own sheet, for this one person (W85)
 			sv.Sheet = scat.TransposeChart(strings.TrimRight(scat.Text(x.Doc.Body), "\n"), x.Item.Transpose, scat.FlatKey(sv.Key))
 		}
 		sv.Grips, sv.Moved = nil, false
-		ps := personalSong{Song: x.Item.Song, lessonSongView: sv, Join: x.Join, Medley: x.Item.Medley}
-		reading := v.Reading
-		ps.Part = briefPart{Roles: v.Roles, Lyrics: b.Lyrics}
-		if perSong {
-			own := songParts[[2]int64{x.Item.Song, x.Item.Version}]
-			ps.Roles, ps.Out = own.Labels, len(own.Labels) == 0
-			ps.Part = briefPart{Roles: own.Words, Out: ps.Out, Lyrics: b.Lyrics}
-			reading = readingFor(own.Words)
-			v.Reading.Ask = v.Reading.Ask || reading.Ask
-			for _, r := range own.Labels {
-				if !slices.ContainsFunc(v.Roles, func(x string) bool { return strings.EqualFold(x, r) }) {
-					v.Roles = append(v.Roles, r)
-				}
-			}
-			if i == 0 {
-				first = own.Labels
-			}
-			v.Varies = v.Varies || !slices.Equal(first, own.Labels)
-		}
+		ps := personalSong{Song: x.Item.Song, lessonSongView: sv, Join: x.Join, Medley: x.Item.Medley, Part: part}
 		if n := reading.Semis; n != 0 { // the written key, as Blad lezen Automatisch
 			ps.Written, ps.Concert = reading.Label, sv.Key
 			if sv.Key != "" {
@@ -307,6 +320,32 @@ func (s *server) personalBrief(r *http.Request, t pubText, ws store.Workspace, e
 		for _, l := range scat.SheetLanes(ps.Sheet) {
 			v.Folded = v.Folded || !ps.Part.own(l.Name)
 		}
+		return ps
+	}
+	var first []string
+	for i, x := range set {
+		reading := v.Reading
+		part := briefPart{Roles: v.Roles, Lyrics: b.Lyrics}
+		var roles []string
+		out := false
+		if perSong {
+			own := songParts[[2]int64{x.Item.Song, x.Item.Version}]
+			roles, out = own.Labels, len(own.Labels) == 0
+			part = briefPart{Roles: own.Words, Out: out, Lyrics: b.Lyrics}
+			reading = readingFor(own.Words)
+			v.Reading.Ask = v.Reading.Ask || reading.Ask
+			for _, r := range own.Labels {
+				if !slices.ContainsFunc(v.Roles, func(x string) bool { return strings.EqualFold(x, r) }) {
+					v.Roles = append(v.Roles, r)
+				}
+			}
+			if i == 0 {
+				first = own.Labels
+			}
+			v.Varies = v.Varies || !slices.Equal(first, own.Labels)
+		}
+		ps := one(x, part, reading)
+		ps.Roles, ps.Out = roles, out
 		if ref, ok := refs[x.Item.Song]; ok {
 			var rec store.Recording
 			var c recChapter
@@ -317,6 +356,35 @@ func (s *server) personalBrief(r *http.Request, t pubText, ws store.Workspace, e
 			v.Wait = v.Wait || ps.Ref == "wait"
 		}
 		v.Songs = append(v.Songs, ps)
+	}
+	// Achter de hand (W84, I15 R4): the evening's reserve under the set, by
+	// title, each in the band's version and key; their part is the one the
+	// song's Bezetting gives them, else their part that night. No reference
+	// takes: those stay the set's.
+	if ev.Setlist == 0 {
+		return v, nil
+	}
+	sl, err := s.st.Setlist(ctx, ws.ID, ev.Setlist)
+	if err != nil {
+		return v, nil
+	}
+	var body setBody
+	json.Unmarshal(sl.Body, &body)
+	docs, err := s.eveningReserve(ctx, ws.ID, body)
+	if err != nil {
+		return v, err
+	}
+	for _, d := range docs {
+		x := briefSong{Item: SetItem{Song: d.ID}, Doc: d}
+		part, reading, roles := briefPart{Roles: lineup, Lyrics: b.Lyrics}, lineupReading, []string(nil)
+		if own := songParts[[2]int64{d.ID, 0}]; perSong && len(own.Labels) > 0 {
+			part, reading, roles = briefPart{Roles: own.Words, Lyrics: b.Lyrics}, readingFor(own.Words), own.Labels
+		} else if perSong {
+			roles = lineup
+		}
+		ps := one(x, part, reading)
+		ps.Roles = roles
+		v.Reserve = append(v.Reserve, ps)
 	}
 	return v, nil
 }
@@ -454,6 +522,48 @@ a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 
 	if v.Fee > 0 {
 		sb.WriteString(`<h2>` + e(t.T("pub.g.fee")) + `</h2><p class="fee">` + e(t.T("pub.g.feeFor")) + ` <b>` + t.euro(v.Fee) + `</b></p>`)
 	}
+	// songBody: a song's facts, their part in it, its road map, the sheet and
+	// the reference take; the caller wrote the section's head.
+	songBody := func(x personalSong) {
+		var meta []string
+		if x.Artist != "" {
+			meta = append(meta, e(x.Artist))
+		}
+		if x.Key != "" {
+			meta = append(meta, e(t.T("pub.g.key", "key", x.Key)))
+		}
+		if x.Written != "" && x.Concert != "" {
+			meta = append(meta, e(t.T("pub.g.written", "written", x.Written, "concert", x.Concert)))
+		} else if x.Written != "" {
+			meta = append(meta, e(x.Written))
+		}
+		if x.Capo > 0 {
+			meta = append(meta, e(t.T("pub.g.capo", "n", x.Capo)))
+		}
+		if x.Tempo > 0 {
+			meta = append(meta, e(t.T("pub.g.tempo", "n", x.Tempo)))
+		}
+		if len(meta) > 0 {
+			sb.WriteString(`<p class="meta">` + strings.Join(meta, " · ") + `</p>`)
+		}
+		switch { // W86: their part in this song, when it is not the same in every song
+		case x.Out:
+			sb.WriteString(`<p class="songpart sitout">` + e(t.T("pub.g.sitOut")) + `</p>`)
+		case v.Varies && len(x.Roles) > 0:
+			sb.WriteString(`<p class="songpart">` + e(t.T("pub.g.yourPart")) + ` <b>` + e(strings.Join(t.roleNames(x.Roles), ", ")) + `</b></p>`)
+		}
+		sb.WriteString(formHTML(t, x.Form))
+		if strings.TrimSpace(x.Sheet) != "" {
+			sb.WriteString(chartPartHTML(t, x.Sheet, &x.Part))
+		}
+		switch x.Ref {
+		case "play":
+			sb.WriteString(`<div class="ref"><b>` + e(t.T("pub.g.ref")) + `</b><audio controls preload="none" src="` + e(base+"/referentie/"+strconv.FormatInt(x.Song, 10)) + `"></audio></div>`)
+		case "wait":
+			sb.WriteString(`<p class="meta ref">` + e(t.T("pub.g.refWait")) + `</p>`)
+		}
+		sb.WriteString(`</section>`)
+	}
 	if len(v.Songs) > 0 {
 		sb.WriteString(`<h2>` + t.T("pub.g.setlist") + `</h2><ol class="over">`)
 		// One numbered slot per song or medley (E88): a medley's songs follow
@@ -503,10 +613,14 @@ a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 
 		if v.Lyrics {
 			note = "pub.g.lyricsNote"
 		}
+		sb.WriteString(`</ol>`)
+		if len(v.Reserve) > 0 {
+			sb.WriteString(`<p class="meta resjump"><a href="#reserve">` + e(t.N("pub.g.reserveJump", len(v.Reserve))) + `</a></p>`)
+		}
 		if v.Gate { // the text loads only once the person taps (W91, brieftext.go)
-			sb.WriteString(`</ol><form class="gate" id="tekst" method="post" action="` + e(base+"/tekst") + `"><p>` + e(t.T("pub.g.lyricsGate")) + `</p><button class="btn pri">` + e(t.T("pub.g.lyricsShow")) + `</button></form>`)
+			sb.WriteString(`<form class="gate" id="tekst" method="post" action="` + e(base+"/tekst") + `"><p>` + e(t.T("pub.g.lyricsGate")) + `</p><button class="btn pri">` + e(t.T("pub.g.lyricsShow")) + `</button></form>`)
 		} else {
-			sb.WriteString(`</ol><p class="meta">` + e(t.T(note)) + `</p>`)
+			sb.WriteString(`<p class="meta">` + e(t.T(note)) + `</p>`)
 		}
 		if v.Reading.Ask {
 			sb.WriteString(`<p class="meta concert">` + e(t.T("pub.g.concert")) + `</p>`)
@@ -520,44 +634,31 @@ a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 
 			if size[slot[i]] > 1 {
 				sb.WriteString(`<p class="meta medley">Medley, ` + strconv.Itoa(pos[slot[i]]) + ` van ` + strconv.Itoa(size[slot[i]]) + `: zonder stop door</p>`)
 			}
+			songBody(x)
+		}
+	}
+	// Achter de hand (W84): after the set, not numbered and not counted in
+	// it; the overview links here so the person sees early what may come up.
+	if len(v.Reserve) > 0 {
+		sb.WriteString(`<h2 id="reserve">` + e(t.T("pub.g.reserve")) + `</h2><p class="meta">` + e(t.T("pub.g.reserveNote")) + `</p><ul class="over res">`)
+		for i, x := range v.Reserve {
 			var meta []string
-			if x.Artist != "" {
-				meta = append(meta, e(x.Artist))
-			}
 			if x.Key != "" {
-				meta = append(meta, e(t.T("pub.g.key", "key", x.Key)))
-			}
-			if x.Written != "" && x.Concert != "" {
-				meta = append(meta, e(t.T("pub.g.written", "written", x.Written, "concert", x.Concert)))
-			} else if x.Written != "" {
-				meta = append(meta, e(x.Written))
-			}
-			if x.Capo > 0 {
-				meta = append(meta, e(t.T("pub.g.capo", "n", x.Capo)))
+				meta = append(meta, e(x.Key))
 			}
 			if x.Tempo > 0 {
-				meta = append(meta, e(t.T("pub.g.tempo", "n", x.Tempo)))
+				meta = append(meta, strconv.Itoa(x.Tempo)+" bpm")
 			}
+			sb.WriteString(`<li><a href="#r` + strconv.Itoa(i+1) + `">` + e(x.Title) + `</a>`)
 			if len(meta) > 0 {
-				sb.WriteString(`<p class="meta">` + strings.Join(meta, " · ") + `</p>`)
+				sb.WriteString(` <span>· ` + strings.Join(meta, " · ") + `</span>`)
 			}
-			switch { // W86: their part in this song, when it is not the same in every song
-			case x.Out:
-				sb.WriteString(`<p class="songpart sitout">` + e(t.T("pub.g.sitOut")) + `</p>`)
-			case v.Varies:
-				sb.WriteString(`<p class="songpart">` + e(t.T("pub.g.yourPart")) + ` <b>` + e(strings.Join(t.roleNames(x.Roles), ", ")) + `</b></p>`)
-			}
-			sb.WriteString(formHTML(t, x.Form))
-			if strings.TrimSpace(x.Sheet) != "" {
-				sb.WriteString(chartPartHTML(t, x.Sheet, &x.Part))
-			}
-			switch x.Ref {
-			case "play":
-				sb.WriteString(`<div class="ref"><b>` + e(t.T("pub.g.ref")) + `</b><audio controls preload="none" src="` + e(base+"/referentie/"+strconv.FormatInt(x.Song, 10)) + `"></audio></div>`)
-			case "wait":
-				sb.WriteString(`<p class="meta ref">` + e(t.T("pub.g.refWait")) + `</p>`)
-			}
-			sb.WriteString(`</section>`)
+			sb.WriteString(`</li>`)
+		}
+		sb.WriteString(`</ul>`)
+		for i, x := range v.Reserve {
+			sb.WriteString(`<section class="song res" id="r` + strconv.Itoa(i+1) + `"><h3>` + e(x.Title) + `</h3>`)
+			songBody(x)
 		}
 	}
 	foot := "pub.g.footPersonal"
@@ -599,7 +700,7 @@ func (s *server) publicBriefRef(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	song, err := strconv.ParseInt(r.PathValue("song"), 10, 64)
-	if err != nil || !b.Personal() || ev.Setlist == 0 || !slices.Contains(s.briefSetSongs(r, ws.ID, ev.Setlist), song) {
+	if err != nil || !b.Personal() || !slices.Contains(s.briefSetSongs(r, ws.ID, ev), song) {
 		briefGonePage(w, r)
 		return
 	}

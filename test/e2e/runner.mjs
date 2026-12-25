@@ -105,10 +105,19 @@ const JOBS = {
   plannerfilter:  { est: 40,  setup: c => [c.newBand('Kwartet'), c.direct(1), c.direct(1), c.direct(1)] },
   wideobjects:    { est: 155, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
   keyboard:       { est: 25, setup: c => [c.newBand('Toetsband'), c.direct(1), c.bin, c.db] },
+  werkmoment:     { est: 25, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
   objectpage:     { est: 30, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
   // A medley as one slot (E88): the row toggle, print, Podium with Bladeren, the briefs signed out.
   setlists:       { est: 20, setup: c => [c.newBand('Coverband')] },
   achterdehand:   { est: 30, setup: c => [c.newBand('Coverband'), c.direct(1)] },
+  // Achter de hand beyond the set panel (M44): Setlijsten, Liedjes, Vul aan, Gespeeld, a follower and a sub night on Podium.
+  reserveoveral:  { est: 45, setup: c => [c.newBand('Coverband'), c.direct(1), c.direct(1)] },
+  // Achter de hand on paper and on the personal brief (W84).
+  reserveprint:   { est: 20, setup: c => [c.newBand('Coverband')] },
+  programmatelt:  { est: 30, setup: c => [c.newBand('Repetitieband')] },
+  klaarna:        { est: 30, setup: c => [c.newBand('Oefenband'), c.direct(1)] },
+  // Podium: a request from search (Erbij, In plaats van, also at the last song) and the reader's own Volgende line (M43).
+  podiumverzoek:  { est: 35, setup: c => [c.newBand('Coverband'), c.direct(1)] },
   setphone:       { est: 25, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
   rehearse:       { est:  6,  setup: c => [c.newBand('Repetitieband'), c.direct(1)] },
   gear:           { est: 12, setup: c => [c.newBand('De Maten'), c.direct(1)] },
@@ -122,6 +131,9 @@ const JOBS = {
   // J57: a bassist who sings one song, a sax player and the leader in one band.
   instruments:    { est: 25, setup: c => [c.newBand('Havenband'), c.direct(1), c.direct(1)] },
   partcues:       { est: 8, setup: c => [c.newBand('Samenzangband'), c.direct(1), c.direct(1)] },
+  // M46: Fenna writes cues, Lies sings as Backing, Bram sings without a part in the song.
+  cuefind:        { est: 10, setup: c => [c.newBand('Nachttreinband'), c.direct(1), c.direct(1)] },
+  midi:           { est: 6, setup: c => [c.newBand('Midiband'), c.direct(1)] },
   overleg:        { est: 12,  setup: c => [c.newBand('Overlegband'), c.direct(1)] },
   // S48: Overleg at a glance (Inbox rows, one list at 1440, the composer, Waarover? once).
   overlegblik:    { est: 10,  setup: c => [c.newBand('Blikband'), c.direct(1)] },
@@ -135,6 +147,11 @@ const JOBS = {
   import:         { est: 14,  setup: c => [c.newBand('Importband')] },
   sources:        { est: 10,  setup: c => [c.newBand('Bronnenband'), c.direct(1)] },
   bulksources:    { est: 8,   setup: c => [c.newBand('Aanvulband')] },
+  // M29: a PDF as a member's own reading view on Podium and in the set, offline.
+  pdfread:        { est: 20,  setup: c => [c.newBand('Blazersband'), c.direct(1)] },
+  // M30: the own pen on a PDF reading view, per page, private, offline; Vervangen and the page count.
+  pdfink:         { est: 25,  setup: c => [c.newBand('Blazersband'), c.direct(1)] },
+  docimport:      { est: 20,  setup: c => [c.newBand('Blazersband'), c.direct(1)] },
   chords:         { est: 6,  setup: c => [c.newBand('Schemaband')] },
   history:        { est: 12, setup: c => [c.newBand('Geschiedenisband')] },
   anchor:         { est: 10,  setup: c => [c.newBand('Ankerband')] },
@@ -170,6 +187,8 @@ const JOBS = {
   followset:      { est: 16, setup: c => [c.newBand('Volgers'), c.direct(1)] },
   // W87: a leader in Alleen tekst and a follower in Vorm keep the band's chunk breaks in Samen.
   samenreading:   { est: 6,  setup: c => [c.newBand('Samenleesband'), c.direct(1)] },
+  // M33: stops this server (SERVER_PID) twice mid-song and starts its own on the same address and data.
+  samenherstart:  { est: 45, env: c => ({ SERVER_PID: String(c.serverPid) }), setup: c => [c.newBand('Herstartband'), c.direct(1), c.bin, c.db, c.addr] },
   recedit:        { est: 29, setup: c => [c.newBand('Montageband'), c.direct(1)] },
   reeks:          { est: 10,  setup: c => [c.newBand('Reeksband')] },
   search:         { est: 12,  setup: c => [c.newBand('Zoekband')] },
@@ -193,6 +212,8 @@ const JOBS = {
   muzikantpagina: { est: 28, setup: c => [c.newBand('Lucht'), c.newBand('Polder'), c.db] },
   // Own work or cover after the upgrade: a band's releases written at schema 0194 (workupgrade.sql), upgraded by this binary.
   workupgrade:    { est: 30, setup: c => { c.legacy(194, 'workupgrade'); return [c.direct(1)] } },
+  // One set per gig (M18): a band at schema 0279 (just before 0280) whose gigs share a set (oneset.sql), upgraded by this binary.
+  oneset:         { est: 35, setup: c => { c.legacy(279, 'oneset'); return [c.direct(1), c.db] } },
   publicrelease:  { est: 45, server: c => ['-fake-smtp-dir', c.db + '.mail'], setup: c => [c.newBand('Openband'), c.bin, c.db, c.newBand('Zandlicht'), c.db + '.mail'] },
   // The gone page and old links without a band (UX §4an): Anna in both bands, Xander only in Wolven.
   // Moving a band (V10): this server is the old one; the script starts the new one at port+13 and runs `akkoord move-band` on both.
@@ -261,6 +282,8 @@ const JOBS = {
   // A home without a band: Niet meer volgen, oud-lid home, Aanhang worden (PERSONAS R8, R10, M2).
   // The phone bar per tier and the chat landing (U50); the db sets the tiers.
   sectiontabs:    { est: 22,  setup: c => [c.newBand('Wolven'), c.newBand('Koperkapel'), c.bin, c.db] },
+  // Pick a view (COH-5): the chosen tab or segment in ink, one keyboard behaviour.
+  viewpick:       { est: 40,  setup: c => [c.newBand('Wolven')] },
   phonebar:       { est: 40,  setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.direct(1), c.db] },
   widths:         { est: 25,  setup: c => [c.newBand('Wolven'), c.bin, c.db] },
   contrast:       { est: 90,  server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
@@ -276,7 +299,7 @@ const JOBS = {
   // A backup stamp (the script touches it) so a quiet day has nothing waiting for the admin (E57).
   vandaag:        { est: 60,  server: c => ['-backup-stamp', c.db + '.stamp'], setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(1), c.direct(1), c.direct(2), c.direct(2), c.bin, c.db] } },
   lineup:         { est: 90,  setup: c => [c.newBand('Lijnband'), c.direct(1), c.direct(1), c.direct(1)] },
-  // The invaller learns (U48): a notice on assignment, ticks on Oefenen and the start page, Op leerlijst van… (Vera becomes invaller by sqlite3).
+  // The invaller learns (U48): a notice on assignment, ticks on Oefenen and the start page, Op de werklijst van… (Vera becomes invaller by sqlite3).
   leren:          { est: 30,  setup: c => [c.newBand('De Wolven'), c.direct(1), c.db] },
   // Deleting what is already gone (O20): a song, setlist, collectie and leerlijst removed elsewhere answer 404, the app drops them.
   alreadygone:    { est: 25,  setup: c => [c.newBand('Dubbelband')] },
@@ -339,6 +362,8 @@ const JOBS = {
   admincalls:     { est: 20, server: c => ['-fake-version-check', 'v2099.01.01,v2031.01.01', '-backup-stamp', c.db + '.stamp'], setup: c => [c.newBand('Wolven'), c.direct(1), c.newBand('Kraaien'), c.direct(2), c.bin, c.db] },
   // A band of one and a duo (E95): Band aanvragen → Solo of duo, approved by the admin (CLI grant, sqlite3 for low proof-of-work bits).
   aanvraag:       { est: 30,  setup: c => [c.newBand('Wolven'), c.bin, c.db] },
+  // A2 M20, M36: a band's founding week and its draft while the request waits.
+  oprichting:     { est: 60,  setup: c => [c.newBand('De Vonk'), c.db] },
   // An admin in no band (J61): Olaf leaves his only band, the CLI makes him admin.
   // A machine listener, so Beheer shows Machines (hidden on one box since E18) and its forms are measured too.
   wideforms:      { est: 125, server: c => ['-machines-listen', '127.0.0.1:' + (+new URL(c.base).port + 3)], setup: c => [c.newBand('Beuken'), c.direct(1), c.bin, c.db] },

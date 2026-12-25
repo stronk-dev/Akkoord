@@ -348,7 +348,7 @@ function drawProfile(box: HTMLElement, p: ProfileView) {
   const ks = p.kinds;
   const roleRow = (r: string) => {
     const items = p.profile.roles[r], sugg = p.suggest[r];
-    const text = !items ? uiText('uiAgenda.nogNietIngesteld') + (sugg ? ` · voorstel: ${sugg.map(i => itemText(i, ks)).join(', ')}` : '') : items.length ? items.map(i => itemText(i, ks)).join(', ') : uiText('uiAgenda.nietsNodig');
+    const text = !items ? uiText('uiAgenda.nogNietIngesteld') + (sugg ? ` · ${msg('guess.needs', { items: sugg.map(i => itemText(i, ks)).join(', ') })}` : '') : items.length ? items.map(i => itemText(i, ks)).join(', ') : uiText('uiAgenda.nietsNodig');
     return `<li class="ndRole" data-role="${esc(r)}" data-set="${!!items}"><span class="ndRoleName">${roleIcon(r)}${esc(r)}</span><span class="small">${esc(text)}</span>
       ${edit ? `<button type="button" class="sm" data-np="edit">${items ? uiText('setlist.edit') : 'Instellen'}</button>` : ''}<div class="ndEditor" hidden></div></li>`;
   };
@@ -505,8 +505,6 @@ export async function fillNeedsChips(root: HTMLElement) {
 }
 
 export interface NeedsTask { event: number; day: string; part: string; open: number }
-export const taskTitle = (t: NeedsTask) => 'Spullen regelen · ' + fmtDay(t.day);
-export const taskHint = (t: NeedsTask) => `${t.open} ${uiText('uiAgenda.nogTeRegelenVoorDe')}`;
 
 export function initNeeds() {
   const style = document.createElement('style'); style.textContent = styles; document.head.append(style);

@@ -331,7 +331,8 @@ try {
   const second = (await call(B, 'POST', '/api/invites')).j;
   await E.size(390, 844);
   await E.go(second.path);
-  check(await E.until(`const b=document.getElementById('inbLogin'),n=document.getElementById('inbName');return !!b&&!!(b.compareDocumentPosition(n)&Node.DOCUMENT_POSITION_FOLLOWING)&&b.getBoundingClientRect().bottom<=innerHeight&&document.activeElement!==n`), 'invite: sign in before entering a new name');
+  // The invitation card (M47): Meedoen first with the name, and below it Heb je al een Akkoord-account? Log in.
+  check(await E.until(`const b=document.getElementById('inbLogin'),n=document.getElementById('inbName');return !!b&&!!n&&b.checkVisibility()&&!!(n.compareDocumentPosition(b)&Node.DOCUMENT_POSITION_FOLLOWING)`), 'invite: Log in is offered below the new name');
   await E.click('#inbLogin');
   check(await E.until(`return !!document.querySelector('#loginCard[open] #loginCode')`), 'invite: sign in without losing the invitation');
   await E.click('#loginClose');

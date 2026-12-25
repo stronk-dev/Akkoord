@@ -88,9 +88,13 @@ select,input{min-height:38px;border:1px solid var(--field);border-radius:9px;bac
 .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .small{font-size:13px;color:var(--mut)}
 .sp{flex:1}
+/* Pick a view (UX "Pick a view", COH-5; behaviour in viewpick.ts): two components, one chosen colour, the ink.
+   Tabs (.tabs, below) for the sections of one page: an ink underline under ink text.
+   The segmented filter (.seg) for narrowing or arranging one list: an ink fill with the page colour on it.
+   A red fill stays for the active mode (Podium, .pri); viewpick.test.ts keeps every chosen state in ink. */
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;padding:2px;gap:2px;background:var(--card)}
 .seg button{border:0;min-height:32px;background:none;font-size:14px}
-.seg button.on{background:var(--ink);color:var(--bg)}
+.seg button.on,.seg :is(button,a):is([aria-pressed=true],[aria-selected=true]){background:var(--ink);color:var(--bg)}
 .seg.vtabs{margin-bottom:12px}
 .chips{display:flex;flex-wrap:wrap;gap:5px}
 .chips button{min-height:34px;padding:0 10px}
@@ -248,14 +252,33 @@ textarea.code{width:100%;min-height:70px;margin:8px 0;border:1px solid var(--fie
 
 /* ---- banner + toast ---- */
 #inbox{grid-column:1/-1;background:var(--action);color:#fff;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:10px 16px}
-#inbox button{background:#fff;color:#141210;border-color:#fff}#inbox button+button{background:transparent;color:#fff}
-#inbox input{background:#fff;color:#141210;border-color:#fff;width:min(220px,100%)}
-#inbExisting{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-bottom:6px}
-#inbExisting button{min-height:44px}
-#inbAanhang{display:block;margin-top:4px;font-size:.92em;opacity:.92}
+#inbox:not([data-card]) button{background:#fff;color:#141210;border-color:#fff}#inbox:not([data-card]) button+button{background:transparent;color:#fff}
+#inbox:not([data-card]) input{background:#fff;color:#141210;border-color:#fff;width:min(220px,100%)}
+#inbox #inbNoKey{border-color:transparent;text-decoration:underline;text-underline-offset:3px;padding-inline:8px} /* M28: the quiet way past the passkey */
+#inbAanhang,#inbTierWhat{display:block;margin-top:4px;font-size:.92em;opacity:.92}
 #inbox .inbage{display:inline-flex;gap:8px;align-items:center;min-height:44px;cursor:pointer}#inbox .inbage[hidden]{display:none}
-#inbox .inbage a{color:#fff;text-decoration:underline}
-#inbox .inbage input{width:20px;height:20px;min-height:0;margin:0;accent-color:#141210}
+#inbox:not([data-card]) .inbage a{color:#fff;text-decoration:underline}
+#inbox:not([data-card]) .inbage input{width:20px;height:20px;min-height:0;margin:0;accent-color:#141210}
+/* A2 M47 (FT-7): an invitation to join is a card over a plain backdrop, not a strip over the device library. */
+#inbox[data-card]{position:fixed;inset:0;z-index:40;background:var(--bg);color:var(--ink);display:flex;flex-direction:column;flex-wrap:nowrap;justify-content:safe center;align-items:center;gap:14px;padding:calc(24px + var(--safe-t,0px)) 16px calc(24px + var(--safe-b,0px));overflow:auto}
+#inbox[data-card]>*{width:min(480px,100%)}
+#inbox[data-card]>.row:first-child{flex-direction:column;align-items:flex-start;gap:12px!important;background:var(--card);border:1px solid var(--line);border-bottom:0;border-radius:18px 18px 0 0;padding:20px 20px 0;margin-bottom:-14px}
+#inbox[data-card]>.row:first-child akkoord-mascot{width:56px!important}
+#inbox[data-card]>.row:nth-child(2){display:grid;gap:10px;background:var(--card);border:1px solid var(--line);border-top:0;border-radius:0 0 18px 18px;padding:12px 20px 20px}
+#inbox[data-card] #inbT{display:grid;gap:8px;font-size:16px;line-height:1.45}
+#inbox[data-card] #inbHead{font-size:21px;line-height:1.3}
+#inbox[data-card] #inbPersonal,#inbox[data-card] #inbFounding{display:flex;gap:8px;align-items:flex-start;border-left:3px solid var(--acc);padding-left:10px;font-weight:600}
+#inbox[data-card] #inbAsk{font-weight:600;margin-top:4px}
+#inbox[data-card] input:not([type]),#inbox[data-card] #inbName{width:100%;min-height:48px;font-size:17px}
+#inbox[data-card] .inbage input{width:22px;height:22px;min-height:0;margin:0}#inbox[data-card] .inbage a{color:var(--accent-text)}
+#inbox[data-card] #inbA{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#inbox[data-card] #inbA .pri{flex:1 1 100%;min-height:52px;font-size:17px}
+#inbox[data-card] #inbA button:not(.pri){background:none;border-color:transparent;color:var(--mut)}
+#inbox[data-card] #inbA #inbNoKey{color:var(--ink)}
+#inbFoot{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:space-between;color:var(--mut);font-size:14.5px}
+#inbFoot #inbExisting{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px}
+#inbFoot #inbExisting button{min-height:44px;background:none;border-color:transparent;color:var(--accent-text);text-decoration:underline;text-underline-offset:3px;padding-inline:4px}
+#inbFoot .langSel{display:inline-flex;align-items:center;gap:6px}#inbFoot .langSel .ic{width:16px;height:16px}#inbFoot .langSel select{min-height:44px;font-size:15px}
 /* The join prompt or a read-only band's bar (beheer.ts #bandPausedBar) gets a row of its own under the header. */
 body:has(:is(#inbox,#bandPausedBar):not([hidden])){grid-template-rows:auto auto minmax(0,1fr)}
 body:has(:is(#inbox,#bandPausedBar):not([hidden])) nav.rail,body:has(:is(#inbox,#bandPausedBar):not([hidden])) main,body:has(:is(#inbox,#bandPausedBar):not([hidden])) #insp{grid-row:3}
@@ -307,7 +330,7 @@ body.insp-open.insp-dock{grid-template-columns:88px minmax(0,1fr)}
 .lplay [aria-expanded=true] .ic{transform:rotate(180deg)}
 #lOptions [data-a=del]{margin-left:auto;color:var(--accent-text)}
 #lOptions{padding-block:6px;border-block:1px solid var(--line)}
-.lname{font-family:inherit;font-size:24px;font-weight:800;line-height:1.2;border:0;border-bottom:1px solid transparent;background:none;padding:2px 0;width:100%}.lname:hover,.lname:focus{border-bottom-color:var(--line);outline:none}
+.lname{font-family:inherit;font-size:24px;font-weight:800;line-height:1.2;border:0;border-bottom:1px solid transparent;background:none;padding:2px 0;width:100%}.lname:hover,.lname:focus{border-bottom-color:var(--line)}
 .litems{list-style:none;padding:0;margin:6px 0 14px;display:grid;gap:4px;max-width:1200px;grid-template-columns:auto 1.6em minmax(0,1fr) auto auto;column-gap:8px}.litems>li{grid-column:1/-1}
 /* The running order reads first: number, title, key, tempo, duration, faces. A row's controls open under it. */
 .litems>li{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:5px 8px}
@@ -371,13 +394,13 @@ body.insp-open.insp-dock{grid-template-columns:88px minmax(0,1fr)}
 #vSongs.active[data-library-only]{grid-template-columns:minmax(0,1fr)}#vSongs[data-library-only] .song,#vSongs[data-library-only] .vgrip{display:none}
 #vSongs.active[data-list="0"]{grid-template-columns:minmax(0,1fr)}#vSongs[data-list="0"] .slist{display:none}
 .slist{border-right:1px solid var(--line);display:flex;flex-direction:column;gap:8px;padding:12px;overflow:auto}
-#sInstall{display:flex;align-items:center;flex:none;border-radius:12px;background:var(--card);border:1px solid var(--line);padding:2px}
+#sInstall,#tInstall{display:flex;align-items:center;flex:none;border-radius:12px;background:var(--card);border:1px solid var(--line);padding:2px}
 #sMoment:not([hidden])+#sInstall{display:none}
-#sInstall button{border:0;background:transparent;padding:8px;min-height:44px}
-#sInstall button:first-child{flex:1;display:flex;gap:9px;align-items:center;text-align:left;white-space:normal;font-size:14px}
-#sInstall button:last-child{width:40px;flex:none;color:var(--mut)}
-#sInstall img{flex:none;border-radius:9px}
-#sInstall .small{display:block;font-weight:400;font-size:12px}
+:is(#sInstall,#tInstall) button{border:0;background:transparent;padding:8px;min-height:44px}
+:is(#sInstall,#tInstall) button:first-child{flex:1;display:flex;gap:9px;align-items:center;text-align:left;white-space:normal;font-size:14px}
+:is(#sInstall,#tInstall) button:last-child{width:40px;flex:none;color:var(--mut)}
+:is(#sInstall,#tInstall) img{flex:none;border-radius:9px}
+:is(#sInstall,#tInstall) .small{display:block;font-weight:400;font-size:12px}
 .dlg .install-steps{margin:0;padding-left:22px;display:grid;gap:8px}
 .slist ul{list-style:none;margin:0;padding:0;display:grid;gap:1px}
 .slist li button{width:100%;text-align:left;border:0;background:none;min-height:0;padding:7px 9px 7px 22px;border-radius:8px;display:block;white-space:normal;position:relative}
@@ -528,7 +551,7 @@ ak-preview[data-current] button[data-listen]{color:var(--accent-text);border-col
 @media(max-width:700px){ak-preview button[data-listen]{min-height:44px}}
 @media (pointer:coarse){ak-preview button[data-listen]{min-height:44px}} /* COH-12: the same targets for a finger at any width */
 #imProgress{color:var(--mut);font-size:14px}
-#sFilter button{min-height:28px;padding:0 8px;font-size:12.5px}
+#sFilter button{min-height:28px;padding:0 8px;font-size:12.5px}#sFilter .sfstatus{flex-wrap:wrap;gap:2px 4px}#sFilter .sfgroup{display:contents}#sFilter .sfstatus>.sfbtn{border:1px solid var(--line);background:var(--bg);margin-inline-start:auto}
 /* Liedjes on a phone (U93): search and + Liedje (as +) on one row, the status chips, and Filters for the rest (E87). */
 @media(max-width:700px){
   #vSongs .slist{flex-flow:row wrap;align-content:flex-start}
@@ -547,6 +570,9 @@ ak-preview[data-current] button[data-listen]{color:var(--accent-text);border-col
 .song{display:flex;flex-direction:column;min-height:0}
 .song-create,.set-create{display:flex}
 .set-create #lNew{flex:1}
+/* On a phone Setlijsten is reached from Meer (M32): the page names itself, as Opnames does; the rail names it on a wide screen. */
+.set-create .slh{display:none}
+@media(max-width:700px){.set-create{align-items:center;gap:8px}.set-create .slh{display:block;margin:0 auto 0 0;font-size:18px}.set-create #lNew{flex:none}.set-create .helpbox.inhead{margin-left:0}}
 .song-create #sAdd{flex:1;justify-content:center;gap:6px;font-size:15px}
 .slist #sFind{flex:none}
 .sbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line)}
@@ -632,7 +658,7 @@ button.fchip[aria-pressed=true]{background:var(--ink);color:var(--bg)}button.fch
 .panes button{min-width:38px;padding:0 8px}.panes button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .ptabs{display:flex;align-items:flex-end;gap:2px;padding:6px 8px 0;border-bottom:1px solid var(--line)}
 .ptabs button[role=tab]{border:0;border-bottom:2px solid transparent;border-radius:6px 6px 0 0;background:none;min-height:34px;font-weight:600;color:var(--mut)}
-.ptabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--acc)}
+.ptabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--ink)}
 .ptabs .close{border:0;background:none;min-height:30px;padding:0 6px;color:var(--mut);align-self:center}
 .left{display:none;min-height:0;min-width:0;flex-direction:column;border-right:1px solid var(--line);background:var(--bg)}
 #vSongs[data-edit="1"] .left{display:flex}
@@ -815,6 +841,7 @@ dialog.dlg::backdrop{background:var(--ov-shade)}
 #recDlg :is(h2,p){overflow-wrap:anywhere}
 [data-recommendation]{grid-column:1/-1;overflow-wrap:anywhere}
 .dlgf{display:grid;gap:6px;font-size:13px;font-weight:600;color:var(--mut)}.dlgf input{width:100%;font-size:16px;font-weight:400;color:var(--ink)}
+.dlgChoice{border:0;padding:0;margin:0;min-width:0}.dlgChoice legend{padding:0;margin-bottom:4px}.dlgChoice label{display:flex;gap:10px;align-items:flex-start;min-height:44px;padding:6px 0;font-weight:400;color:var(--ink);font-size:15px;cursor:pointer}.dlgChoice input{width:auto;margin-top:3px;flex:none}.dlgChoice small{display:block;color:var(--mut);font-size:13px}
 .dlga{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:2px}
 @media(max-width:700px){dialog.dlg{inset:auto 0 var(--safe-end) var(--safe-l);margin:0;width:var(--safe-w);max-height:calc(var(--safe-h) - 40px);border-radius:16px 16px 0 0;border-bottom:0;box-shadow:0 -8px 30px rgba(0,0,0,.25)}
   .dlg form{padding:18px 16px calc(16px + var(--safe-b))}.dlga button{flex:1}}
@@ -848,7 +875,8 @@ dialog.dlg::backdrop{background:var(--ov-shade)}
 .gm .inh:hover{border-color:var(--acc);color:var(--accent-text)}
 .gm .na{color:var(--line)}
 .gm .x{position:absolute;top:-6px;right:-6px;width:20px;height:20px;padding:3px;border-radius:50%;display:grid;place-items:center;background:var(--action);color:#fff;border:0}
-textarea#src:focus-visible{outline:none}
+/* The editor fills its frame, so its focus ring sits inside the edge (M59). */
+textarea#src:focus-visible{outline:3px solid var(--sup);outline-offset:-3px}
 .prev{display:flex;flex-direction:column;min-height:0;background:var(--desk)}
 #pPart:not([hidden]),#pPartChoices{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
 #pPart{flex-basis:100%}#pPart b{color:var(--ink);margin-right:.5em}
@@ -1137,7 +1165,7 @@ textarea#src:focus-visible{outline:none}
 }
 .tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
 .tabs a{flex:none;display:inline-flex;align-items:center;gap:6px;padding:9px 12px;color:var(--mut);text-decoration:none;font-weight:600;white-space:nowrap;border-bottom:2px solid transparent;margin-bottom:-1px}
-.tabs a:hover{color:var(--ink)}.tabs a.on{color:var(--accent-text);border-bottom-color:var(--accent-text)}
+.tabs a:hover{color:var(--ink)}.tabs a.on{color:var(--ink);border-bottom-color:var(--ink)}
 .tabs .ic{width:17px;height:17px}
 #ikTabs{gap:0}#ikTabs a{padding-inline:8px;gap:5px} /* five tabs: in one line from a laptop up */
 .tabs.fade-r{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 32px),transparent)}
@@ -1331,7 +1359,6 @@ dialog#tourBook.dlg[data-overlay][open]{--ov-width:420px}
 .ikfoot a{color:var(--mut);text-decoration:none}.ikfoot a:hover{color:var(--ink);text-decoration:underline}
 .ikSync{display:flex;gap:6px;align-items:center}.ikSync .ic{width:16px;height:16px;flex:none}
 .field.local{border-left:3px solid var(--sup);padding-left:9px}
-.devtag{color:var(--sup);font-size:12px;font-weight:600;display:inline-flex;gap:3px;align-items:center}.devtag .ic{width:13px;height:13px}
 .devonly{display:flex;gap:6px;align-items:center}.devonly input{min-height:0;margin:0}
 .members{list-style:none;padding:0;margin:0;display:grid;gap:4px}
 .dupl{background:color-mix(in srgb,var(--acc) 14%,var(--bg));border-radius:10px;padding:8px 10px;margin:0;font-size:13.5px}.dupl .ic{color:var(--acc)}
@@ -1398,11 +1425,23 @@ textarea{border:1px solid var(--field);border-radius:9px;background:var(--bg);pa
 #stage.scroll{display:block;overflow-y:auto;cursor:auto}#stage.scroll .ak-page{position:relative;margin:0 auto}#pages .pw{overflow:clip}
 #stageDots{position:relative;display:flex;align-items:center;border-radius:20px;background:#f6f3efd9;max-width:min(25vw,260px);overflow-x:auto;scrollbar-width:none}
 
+/* A PDF as the reading view (M29): the page as drawn, fitted to the stage; stage light tints it. */
+#stage .ak-pdf{position:relative;background:#fff;box-shadow:0 0 0 1px #0000001a;line-height:1.2}#stage .ak-pdf canvas{display:block}#stage .ak-pdfanchor{position:absolute;inset:0;pointer-events:none}#stage .ak-pdfanchor>div{height:0}#stage .ak-pdf>svg.ak-ink{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#stage .ak-pdfaside{position:absolute;inset:0 0 auto;margin:0;padding:6px 10px;background:#eef4ffef;color:#141210;font:500 14px/1.3 Inter,system-ui,sans-serif;text-align:center}
+#stage .ak-pdfgap{position:absolute;inset:auto 0 0;margin:0;padding:6px 10px;background:#fffbe9f2;color:#141210;font:500 14px/1.3 Inter,system-ui,sans-serif;text-align:center}
+#stage .ak-pdfmsg{display:grid;place-content:center;gap:12px;width:min(92vw,560px);min-height:40vh;padding:24px;text-align:center;font:500 17px/1.4 Inter,system-ui,sans-serif;color:#141210;box-shadow:none;background:none}
+#stage[data-light=dark] .ak-pdf canvas{filter:invert(1) hue-rotate(180deg)}
+#stage[data-light=amber] .ak-pdf canvas{filter:invert(1) sepia(1) saturate(4) hue-rotate(-12deg) brightness(.9)}
+#stage[data-light=red] .ak-pdf canvas{filter:invert(1) sepia(1) saturate(8) hue-rotate(-48deg) brightness(.8)}
+#stage:is([data-light=dark],[data-light=amber],[data-light=red]) .ak-pdf{background:#000;box-shadow:none}
+#stage:is([data-light=dark],[data-light=amber],[data-light=red]) :is(.ak-pdfmsg,.ak-pdfgap,.ak-pdfaside){color:var(--st-label);background:#000}
 .ak-pause{display:grid;place-items:center;align-content:center;gap:12px;height:100%;width:100%;color:#141210;font:700 9vmin/1.1 Inter,system-ui,sans-serif}.ak-pause span{font-size:4vmin;font-weight:500;color:#6b645c}
 
 .ak-cover h1{font:800 28pt/1.2 Inter,system-ui,sans-serif;margin:0 0 4pt}.ak-cover p{color:#6b645c;margin:0 0 18pt;font:12pt Inter,system-ui,sans-serif}.ak-cover ol{list-style:none;padding:0;margin:0;font:15pt/1.9 Inter,system-ui,sans-serif;columns:1}.ak-cover li span{color:#c0392b;font-size:11pt}.ak-cover li i{color:#6b645c;font-size:11pt;margin-left:6pt}.ak-cover .brk{color:#6b645c;border-top:1px dashed #ccc;border-bottom:1px dashed #ccc;font-style:italic}
 .ak-cover .med>ol{list-style:lower-alpha;padding-left:22pt;margin:0 0 2pt;border-left:2pt solid #6b645c;font-size:13pt;line-height:1.6}
 .ak-cover dl.times{display:grid;grid-template-columns:max-content 1fr;gap:1pt 10pt;margin:0 0 16pt;font:11pt/1.5 Inter,system-ui,sans-serif}.ak-cover dl.times dt{font-weight:700;font-variant-numeric:tabular-nums}.ak-cover dl.times dd{margin:0}.ak-cover dl.times span{color:#6b645c;font-size:9.5pt}
+.ak-cover .res{margin:14pt 0 0;border-top:1px solid #ccc;padding-top:8pt}.ak-cover .res h2{font:700 13pt/1.3 Inter,system-ui,sans-serif;margin:0 0 4pt}.ak-cover .res h2 span{font-weight:400;color:#6b645c;font-size:10pt}.ak-cover .res ul{list-style:none;padding:0;margin:0;columns:2;column-gap:18pt;font:11pt/1.6 Inter,system-ui,sans-serif}.ak-cover .res li{break-inside:avoid}.ak-cover .res li span{color:#6b645c;font-size:9.5pt}.ak-cover .resnote{margin:4pt 0 0;font-size:10pt}
+.ak-cover.dense ol{font-size:12pt;line-height:1.5}
 #stage .ak-pn,#pages.screen .ak-pn{display:none}
 
 #stageNav #stageDots button{min-width:24px;width:24px;height:36px;border:0;background:transparent;padding:0;display:grid;place-items:center}
@@ -1668,7 +1707,12 @@ body:has(#stage:not([hidden])) #recMini{display:none}
     --ak-ink-0:#ff6a6a;--ak-ink-1:#ff3030;--ak-ink-2:#ff9a9a;--ak-ink-3:#e04a4a;--ak-ink-hl:#ff3030;--ak-ink-hlo:.45;--ak-ink-blend:screen
   }
   #stage:is([data-light=dark],[data-light=amber],[data-light=red]) .ak-cut.now::after{color:var(--st-root)}
+  /* Amber and red light leave one hue (M59): each pen also draws its own line there (ink.ts sets
+     --ak-dash per stroke from inkpen.ts), and its swatch shows that line. */
+  #stage:is([data-light=amber],[data-light=red]) svg.ak-ink path{stroke-dasharray:var(--ak-dash,none)}
 }
+:is(#inkBar,#penPal) .sw .swl{display:none}
+body:is([data-stagelight=amber],[data-stagelight=red]) :is(#inkBar,#penPal) .sw .swl{display:block;width:100%;height:100%;fill:none;stroke:#000;stroke-width:3;stroke-linecap:round}
 #stageNav[data-light=dark]{--type:white;--paper:black;--pad:#181818;--border:#4d4d4d;--chosen:white;--contrast:black}
 body[data-stagelight=dark] :is(#stagePulse,#stageClock,#stageNext,#stageLock button){background:#181818;color:white;border-color:#444}
 body[data-stagelight=dark] #stageNext :is(.sn-key,.sn-k){color:inherit}
@@ -1764,6 +1808,7 @@ dialog:is(.bulk,.pdfsplit,.gigsheet) h2{margin:0;font-size:18px;display:flex;gap
 .pd-test{border:2px dashed var(--line);border-radius:12px;padding:16px;text-align:center;margin:8px 0;font-size:16px}
 .pd-map{width:100%;border-collapse:collapse}.pd-map th{text-align:left;font-weight:500}.pd-map td,.pd-map th{padding:5px 4px;border-bottom:1px solid var(--line)}
 .pd-key{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--line);border-radius:8px;padding:1px 2px 1px 8px;font-weight:600}.pd-key button{border:0;padding:2px;min-width:0}
+.pd-midi{margin-top:14px;border-top:1px solid var(--line);padding-top:6px}.pd-midi h3{display:flex;align-items:center;gap:6px;margin:6px 0}.pd-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:6px 0}.pd-row select{min-height:44px;max-width:100%}.pd-row2{display:flex;flex-wrap:wrap;gap:0 18px}
 .tu-strings{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.tu-strings button.on{background:var(--action);color:#fff}
 .tu-ask{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0}
 .tu-dial{display:block;width:min(280px,80%);margin:6px auto 0;color:var(--ink)}#tuNeedle{transition:transform .08s linear}
@@ -1961,6 +2006,7 @@ dialog.pdfsplit:not([open]){display:none}
 .laybar [data-lpane=screen]{padding-top:8px;border-top:1px solid var(--line)}.laybar .lsec{display:block;color:var(--fg,inherit);font-size:13px}
 .laybar .lpane>.lsub{color:var(--mut);font-size:12px}
 .laybar .lg.lwrap{flex-wrap:wrap}.laybar .lg.lwrap .ll{flex:1 1 12em}.laybar .lg.lwrap .seg{flex:1 1 auto;display:flex;flex-wrap:wrap}.laybar .lg.lwrap .seg button{flex:1}
+.laybar .lg.lfull .seg{flex-basis:100%}
 .laybar .lfoot .lmine{flex:1 1 180px}
 .prev[data-lay=top] .pinfo{order:0}.prev[data-lay=top] #pLayBar{order:1;margin:0 12px 6px;flex:none;max-height:min(40dvh,300px)}.prev[data-lay=top] .lhead .lsub{display:none}.prev[data-lay=top] #pages{order:2;min-height:min(36dvh,260px)}
 #vSongs:has(#pLay[aria-expanded=true]) .prev[data-lay=side]{display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) 400px}
@@ -2112,7 +2158,7 @@ body:is([data-tier=aanhang],[data-tier=oud-lid],[data-tier=geen]) nav.rail a[dat
 body:is([data-tier=wacht],[data-tier=oud-lid],[data-tier=geen]) #railMore{display:none!important}
 /* The bottom bar on a phone (U85, UX §3), arranged around the band's loop.
    lid and invaller: Vandaag, Liedjes, Oefenen or Scene (body[data-bar3], SC16; Automatisch or the account's choice, E51), Agenda
-   (Komend, Maand and Setlijsten), Overleg, then Meer (Opnames, the other of Scene and Oefenen, Band).
+   (Komend, Week, Maand, Geweest), Overleg, then Meer (Setlijsten, M32; Opnames, the other of Scene and Oefenen, Band).
    aanhang: Vandaag, Agenda, Opnames, Overleg, Scene, without Meer.
    Ik is the avatar; Grepen is reached from the song and Oefenen. The desktop rail keeps every tab. */
 @media(max-width:700px){
@@ -2127,15 +2173,15 @@ body:is([data-tier=wacht],[data-tier=oud-lid],[data-tier=geen]) #railMore{displa
   body:is([data-tier=lid],[data-tier=invaller])[data-bar3=scene] nav.rail a[data-nav=oefenen]{display:none}
   body:is([data-tier=lid],[data-tier=invaller])[data-bar3=scene] nav.rail a[data-nav=scene]{display:flex}
 }
-/* Agenda (U85): Komend, Maand, Geweest and Setlijsten as one place; the strip shows on a phone, and in Agenda and Maand. */
-.agseg{display:none;gap:2px;padding:3px;border:1px solid var(--line);border-radius:12px;background:var(--bg);margin:0 0 10px}
-.agseg a{flex:1;display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:9px;color:var(--mut);text-decoration:none;font-weight:600;font-size:14px}
-.agseg a[aria-selected=true]{background:var(--card);color:var(--ink);box-shadow:0 0 0 1px var(--line)}
+/* Agenda (U85): Komend, Week, Maand and Geweest as one place; Setlijsten is a place of its own (M32).
+   It is the segmented filter (Pick a view): the same frame and the same ink fill as .seg (M57). */
+.agseg{display:none;gap:2px;padding:2px;border:1px solid var(--line);border-radius:10px;background:var(--card);margin:0 0 10px}
+.agseg a{flex:1;display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:8px;color:var(--ink);text-decoration:none;font-weight:600;font-size:14px}
+.agseg a[aria-selected=true]{background:var(--ink);color:var(--bg)}
 body:is([data-tier=lid],[data-tier=invaller]) :is(#vAgenda,#vPlan) .agseg{display:flex}
-/* Wide screen: Setlijsten has its own rail item; the strip switches Komend, Maand and Geweest (K27). */
-@media(min-width:701px){.agseg [data-agseg=sets]{display:none}.agseg{max-width:420px}}
+@media(min-width:701px){.agseg{max-width:420px}}
 @media(max-width:420px){.agseg a{flex:1 1 auto;padding-inline:3px;font-size:13px}}
-@media(max-width:700px){body:is([data-tier=lid],[data-tier=invaller]) .agseg{display:flex}#vSets .slist .agseg{margin:0}}
+@media(max-width:700px){body:is([data-tier=lid],[data-tier=invaller]) .agseg{display:flex}}
 #vAgenda h2{margin:4px 0 6px}
 /* Komend groups dates in calendar order. Each date links to the appointment,
    with its set and day-sheet actions available independently. */
@@ -2223,7 +2269,7 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=gee
 /* ---- band transitions (lineup.ts, docs/UX.md §4n) ---- */
 .lnlist,.depitems,.learn,.kroniek{list-style:none;padding:0;margin:0;display:grid;gap:4px}
 .lnlist li,.depitems li,.learn li{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:space-between;background:var(--bg);border-radius:10px;padding:6px 8px;min-height:44px}
-.lnlist li>span{display:grid;gap:1px;min-width:0}
+.lnlist li>span{display:grid;gap:1px;min-width:0;flex:1 1 0}
 .depitems li{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
 .depitems .seg{flex-wrap:wrap;justify-self:start}.depitems .seg button{font-size:13px;padding:0 9px}
 .mmem{font-style:italic;color:var(--mut);white-space:nowrap}
@@ -2359,8 +2405,9 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=gee
 @media(max-width:850px){.top:has(#samen:not([hidden])) :is(h1,.whot){display:none}.top:has(#samen:not([hidden])) #here .hdot:nth-child(n+2){display:none}}
 @media(max-width:600px){
   .top:has(#samen:not([hidden])) #here,.top:has(#samen:not([hidden])) #net{display:none}
-  #samenGroup button{padding-inline:7px;max-width:28vw;font-size:12px}
-  .top:has(#samen:not([hidden])) #bandBtn{min-width:35px;padding-right:4px}
+  #samenGroup button{padding-inline:7px;max-width:24vw;font-size:12px}
+  /* M54 (A2 COH-9): the band switch keeps a few letters of its name beside Samen, also in German */
+  .top:has(#samen:not([hidden])) #bandBtn{min-width:min(15vw,60px);padding-right:4px}
   .top:has(#samen:not([hidden])) #bandBtn .ic,.top:has(#samen:not([hidden])) .caret::after{display:none}
 
 }
@@ -2541,7 +2588,7 @@ dialog#relDlg.dlg[data-overlay][open]{--ov-width:440px}
 <style id="pagecss"></style>
 <style>
 #talkIndex{display:grid;align-content:start;gap:12px}
-#talkIndex input{width:100%;min-width:0}#talkIndex button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#talkIndex input{width:100%;min-width:0}#talkIndex .jlinks.seg{gap:2px;justify-self:start}
 #rXshare select,#rXshare input{display:block;width:100%;max-width:100%;margin-block:5px 12px}
 #jdAgreement h3{margin:0}#jdAgreement>div[tabindex]{white-space:pre-wrap;max-width:76ch;max-height:min(28dvh,14rem);overflow:auto}
 #jdAgreement .row{justify-content:space-between}#jdAgreement :is(a,button){min-height:44px;display:inline-flex;align-items:center}
@@ -2620,6 +2667,8 @@ dialog[data-overlay]>input[type=search]{margin:12px 16px 0;width:auto}
 dialog[data-overlay]>[data-new]{margin:10px 16px}
 dialog[data-overlay] .pd-map{overflow-wrap:anywhere}
 dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
+dialog[data-overlay] .pd-map button{overflow-wrap:normal}
+body.midi-out #stage .ak-nt.ak-cue:has(.ak-patch:not(.ak-patchadd)){overflow:visible}body.midi-out #stage .ak-patch:not(.ak-patchadd){position:relative;z-index:3;cursor:pointer}body.midi-out #stage .ak-patch:not(.ak-patchadd)::after{content:'';position:absolute;left:-8px;right:-8px;top:calc(50% - 22px);height:44px}
 @media(max-width:700px){
   body:has(>.ctx.sheet)::before{content:"";z-index:69}
   .ovHead,#insp>.ovHead,.pop.ctx.sheet>.ovHead{padding-top:18px}
@@ -2685,6 +2734,8 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
 /* A status set by hand (DESIGN §4e): a small pen after the word, on the row and the song's chip. */
 .stman{display:inline-flex;margin-left:2px}.stw .stman .ic,#sState .stman .ic{color:var(--mut);width:12px;height:12px}
 .sl-learn{display:inline-flex;align-items:center;gap:3px}.sl-learn.done{color:var(--ink)}.sl-learn.done .ic{color:var(--ok)}
+/* Achter de hand on the row (M44): the band's reserve list, quiet like the leerlijst mark. */
+.sl-reserve{display:inline-flex;align-items:center;gap:3px}.sl-reserve .ic{color:var(--mut)}
 .plpermalink{color:inherit;text-decoration:none}
 .plpermalink:hover{text-decoration:underline}
 [data-revealed]:focus,.plev[tabindex]:focus{outline:2px solid var(--acc);outline-offset:-2px;scroll-margin:10px}
@@ -2722,6 +2773,8 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
   body #ovBands .tsub{min-height:44px}
   /* Chips that wrap: 36 px with 8 px between the rows, so each owns 44 px. */
   body #sFilter{row-gap:8px;margin-bottom:4px}body #sFilter button{min-height:36px}
+  /* The status chips sit in the segmented frame (M57): the frame gives them the same 8 px between rows and 4 px above and below. */
+  body #sFilter .sfstatus{row-gap:8px;padding-block:4px}
   body :is(#pInk,#pLay){z-index:1}
   /* Small buttons side by side grow to 44 px wide; a row of them gets air. */
   body :is(.prbtns,#vTalk .tkside h4,.rl-sa,.rtrans,.rtrans .np-ctl,.rtrans .seg) :is(button,a).sm,
@@ -2882,11 +2935,11 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
         <span id="sMine" class="minechip" hidden><span id="sMineT"></span><button id="sMineX" aria-label="Terug naar de toonsoort van de band" data-tip="Terug naar de toonsoort van de band" data-i18n-tip="songs.mineBackTip" data-i18n-label="songs.mineBackTip">×</button></span><button id="sApply" class="sm" hidden data-tip="Eerst proberen: je ziet de nieuwe tekst met de gewijzigde akkoorden gemarkeerd, en kiest dan of het voor de hele band wordt" data-i18n="songs.applyBand" data-i18n-tip="songs.applyBandTip">Toepassen voor de band…</button>
         <div id="sPrepare" role="group" aria-label="Voorbereiden" data-i18n-label="setlist.prepare"><small id="sMineParts" hidden></small>
           <button id="sRecBtn" class="sm" aria-label="Bronnen van dit liedje" data-tip="Bronnen · luisteren en koppelen" data-i18n-tip="songs.sourcesTip" data-i18n-label="songs.sourcesLabel"><span data-ic="wave"></span><span class="tkl" data-i18n="songs.sources"> Bronnen</span></button><div id="sourceChips" class="row"><span id="sourceLinks"></span><span id="sFiles"></span></div>
-          <button id="sLearnOf" class="sm" hidden aria-haspopup="dialog" data-tip="Op wiens leerlijst dit liedje staat (alleen leden zien dit). Kies hier om het op een leerlijst te zetten" data-i18n-tip="sheetUI.assign"></button>
+          <button id="sLearnOf" class="sm" hidden aria-haspopup="dialog" data-tip="Op wiens werklijst dit liedje staat (alleen leden zien dit). Kies hier om het op iemands werklijst te zetten, of op de jouwe" data-i18n-tip="sheetUI.assign"></button>
         </div>
       </div>
-      <dialog id="conflict" hidden>
-        <div class="confHead"><h2 data-i18n="sheetUI.conflict">Conflict</h2></div>
+      <dialog id="conflict" hidden aria-labelledby="conflictH">
+        <div class="confHead"><h2 id="conflictH" data-i18n="sheetUI.conflict">Conflict</h2></div>
         <div class="ovBody"><p id="conflictT"></p>
         <p class="small" data-i18n="sheetUI.compare">− Mijn tekst · + Hun tekst</p>
         <div id="confDiff"></div>
@@ -2981,7 +3034,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
 
   <div class="view" id="vSets">
     <aside class="slist" aria-label="Setlijsten" data-i18n-label="rail.setlijsten">
-      <div class="set-create"><button class="pri" id="lNew" data-tour="sets" data-i18n="tour.newSet">Nieuwe setlijst</button></div>
+      <div class="set-create"><h2 class="slh" data-i18n="rail.setlijsten">Setlijsten</h2><button class="pri" id="lNew" data-tour="sets" data-i18n="tour.newSet">Nieuwe setlijst</button></div>
       <div id="lList"></div>
     </aside>
     <section class="setl" aria-label="Setlijst" data-i18n-label="agenda.setlist"><button id="lBack" class="sm" aria-label="Terug naar de lijst" data-i18n-label="setlist.back"><span data-ic="back"></span></button><div id="lMain"></div><p id="lLive" class="vh" aria-live="polite"></p></section>
@@ -3040,7 +3093,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
     <nav class="tabs" id="ikTabs" aria-label="Ik" data-i18n-label="rail.ik">
       <a href="/ik" data-tab="overzicht" data-i18n="ik.tabOverzicht"><span data-ic="user"></span> Overzicht</a>
       <a href="/ik/agenda" data-tab="agenda" data-i18n="agenda.mine"><span data-ic="calendar"></span> Mijn agenda</a>
-      <a href="/ik/geld" data-tab="wiebetaaldwat" data-i18n="ik.tabWbw"><span data-ic="euro"></span> Geld</a>
+      <a href="/ik/geld" data-tab="wiebetaaldwat" data-i18n="ik.tabMoney"><span data-ic="euro"></span> Mijn geld</a>
       <a href="/ik/muzikantkaart" data-tab="muzikantkaart" data-i18n="ik.tabCard"><span data-ic="note"></span> Muzikantkaart</a>
       <a href="/ik/uitnodigen" data-tab="uitnodigen" data-i18n="ik.tabInvite"><span data-ic="users"></span> Uitnodigen</a>
       <a href="/ik/instellingen" data-tab="instellingen" data-i18n="menu.settings"><span data-ic="sliders"></span> Instellingen</a>
@@ -3075,6 +3128,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
       <section id="stageSongTools"><h3 data-i18n="chart.this">Dit liedje</h3>
         <div class="grp" data-tip="Alleen op dit scherm" data-i18n-tip="chart.here"><button id="stageDn" aria-label="Halve toon omlaag" data-i18n-label="setlist.lower">−½</button><span><b data-i18n="chart.pitch">Toon <span id="stageT">±0</span></b><small id="stageKeyName"></small></span><button id="stageUp" aria-label="Halve toon omhoog" data-i18n-label="setlist.raise">+½</button></div>
         <button id="stageParts" hidden aria-pressed="false" data-i18n="chart.show">Andere partijen tonen</button>
+        <button id="stageRead" hidden aria-pressed="false" data-tip="Alleen op dit scherm, tot je terugwisselt" data-i18n-tip="pdfRead.readTip"></button>
         <button id="stageShare" hidden aria-label="Deel dit nummer" data-i18n-label="uiBand.deelDitNummer" data-tip="Opent het bij de band; ieder leest zelf" data-i18n-tip="uiBand.deelDitNummerHint"><span data-ic="share"></span><span class="lbl-long" data-i18n="uiBand.deelDitNummer">Deel dit nummer</span><span class="lbl-short" data-i18n="setlist.share">Delen</span></button>
       </section>
       <section id="stageSheetTools"><h3 data-i18n="songs.sheetLabel">Blad</h3>

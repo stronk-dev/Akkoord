@@ -107,8 +107,46 @@ try {
   await N.click('dialog.dlg[open] button.pri');
   check(await N.until(`return !!document.querySelector('#pages .ak-cue[data-sound=orgel] .ak-patchadd')`, 6000), 'an empty sound removes it: "+ Jouw klank" again');
 
-  // Rules 1 and 2 (W85): the share link's scat sheet keeps the part cues as
-  // written (who sings, names as typed, the keys sound), never a lyric.
+  // M68 (leader 25 Dec, R2-14 "Per woord, elk instrument"): one sound per word for all her songs, a song's own over it; every instrument.
+  const song2 = (await call(A, 'POST', '/api/songs', { body: 'Title: Havenlicht\nKey: C\n\n[Couplet]\n> Toetsen: orgel\n> Gitaar: clean\nC   G\nhet licht op het water\n' })).j.id;
+  let r2 = (await call(A, 'GET', '/api/songroles/' + song2)).j;
+  for (const [label, instrument, who] of [['Toetsen', 'toetsen', noor], ['Gitaar', 'gitaar', lies]]) {
+    const have = r2.parts.find(p => p.label === label);
+    r2 = (await call(A, 'PUT', '/api/songroles/' + song2, { key: have?.key ?? '', base: r2.base, part: { ...(have ?? { label, instrument, cue: '' }), players: [{ id: who }], state: 'assigned' } })).j;
+  }
+  check(await open(N, 390), '390: Noor opens the first song again');
+  await N.click('#pages .ak-cue[data-sound=orgel] .ak-patchadd');
+  check(await N.until(`const d=document.querySelector('dialog.dlg[open]');return !!d&&d.querySelector('input[name=c][value=all]')?.checked&&!!d.querySelector('input[name=c][value=song]')`, 4000), '390: the dialog offers all her songs (chosen) or this song only', await N.ev(`return document.querySelector('dialog.dlg[open]')?.innerText`));
+  if (shotDir) for (const theme of ['light', 'dark']) { await N.ev(`document.documentElement.dataset.theme='${theme}'`); await sleep(250); await N.shot(`${shotDir}/partcues-noor-word-390-${theme}.png`) }
+  await N.type('dialog.dlg[open] input[name=v]', 'A12 Hammond');
+  await N.click('dialog.dlg[open] button.pri');
+  check(await N.until(`return document.querySelector('#pages .ak-cue[data-sound=orgel] .ak-patch')?.textContent==='A12 Hammond'`, 6000), '390: her sound stands beside "orgel"');
+  const on2 = async (p, w) => { await p.size(w, w < 700 ? 844 : 900); await p.go('/liedjes/' + song2); return p.until(`return document.querySelectorAll('#pages .ak-cue').length>=2`, 10000) };
+  check(await on2(N, 390) && await N.until(`return document.querySelector('#pages .ak-cue[data-sound=orgel] .ak-patch')?.textContent==='A12 Hammond'`, 6000), '390: the other song shows the same sound without her setting it again');
+  await N.click('#pages .ak-cue[data-sound=orgel] .ak-patch');
+  await N.until(`return !!document.querySelector('dialog.dlg[open] input[name=v]')`, 4000);
+  await N.type('dialog.dlg[open] input[name=v]', 'C3 Kerkorgel');
+  await N.click('dialog.dlg[open] input[name=c][value=song]');
+  await N.click('dialog.dlg[open] button.pri');
+  check(await N.until(`return document.querySelector('#pages .ak-cue[data-sound=orgel] .ak-patch')?.textContent==='C3 Kerkorgel'`, 6000), '390: "Alleen dit liedje" overrides it here');
+  check(await open(N, 390) && await N.until(`return document.querySelector('#pages .ak-cue[data-sound=orgel] .ak-patch')?.textContent==='A12 Hammond'`, 6000), '390: the first song keeps the word\'s sound');
+  // Every instrument: Lies plays Gitaar in this song: "> Gitaar: clean" is hers, with her own sound.
+  for (const w of [390, 1440]) {
+    check(await on2(M, w), `${w}: Lies opens the second song`);
+    const lc = await M.ev(CHIPS);
+    check(lc.find(c => c.cue === 'fretted')?.mine === true && lc.find(c => c.cue === 'keys')?.mine === false, `${w}: the guitar chip is Lies's, the keys chip is not`, lc);
+    check(await M.until(`return !!document.querySelector('#pages .ak-cue[data-sound=clean] .ak-patchadd')`, 6000), `${w}: "+ Jouw klank" beside "clean" for the guitarist`);
+    if (shotDir) for (const theme of ['light', 'dark']) { await M.ev(`document.documentElement.dataset.theme='${theme}'`); await sleep(250); await M.shot(`${shotDir}/partcues-lies-guitar-${w}-${theme}.png`) }
+  }
+  await M.click('#pages .ak-cue[data-sound=clean] .ak-patchadd');
+  await M.until(`return !!document.querySelector('dialog.dlg[open] input[name=v]')`, 4000);
+  await M.type('dialog.dlg[open] input[name=v]', 'preset 3');
+  await M.click('dialog.dlg[open] button.pri');
+  check(await M.until(`return document.querySelector('#pages .ak-cue[data-sound=clean] .ak-patch')?.textContent==='preset 3'`, 6000), "1440: Lies's preset 3 stands beside 'clean'");
+  check(await on2(A, 1440) && !(await A.ev(`return !!document.querySelector('#pages .ak-patchadd')||document.querySelector('#pages').textContent.includes('preset 3')`)), '1440: Fenna, who plays neither, sees the band\'s words only');
+
+  // Rules 1 and 2 (W85, M31): the share link's scat sheet keeps the part cues
+  // (who sings, the keys sound), singers numbered, never a name or a lyric.
   const link = (await call(A, 'POST', `/api/songs/${song}/share`, {})).j;
   const url = link?.url || link?.path || (link?.code ? '/s/' + link.code : '');
   if (url) {
@@ -116,8 +154,8 @@ try {
     await S.go(url.replace(/^https?:\/\/[^/]+/, ''));
     check(await S.until(`return !!document.querySelector('#scatView .ak-page')`, 8000), 'share link: the scat sheet');
     const txt = await S.ev(`return document.querySelector('#scatView').textContent`);
-    check(/lead/.test(txt) && /samen/.test(txt) && /Lies/.test(txt) && /2e stem/.test(txt) && /orgel/.test(txt), 'share link: lead, samen, the singer Lies, 2e stem and the keys sound go along as band text', txt.slice(0, 400));
-    check(!/trein|lampen/i.test(txt), 'share link: no lyric', txt.slice(0, 400));
+    check(/lead/.test(txt) && /samen/.test(txt) && /zanger 1/.test(txt) && /2e stem/.test(txt) && /orgel/.test(txt), 'share link: lead, samen, zanger 1, 2e stem and the keys sound go along as band text', txt.slice(0, 400));
+    check(!/Lies|trein|lampen/i.test(txt), 'share link: no singer\'s name (M31), no lyric', txt.slice(0, 400));
     if (shotDir) { await S.size(390, 844); await sleep(200); await S.shot(`${shotDir}/partcues-scat-390.png`) }
   } else check(false, 'share link: created', link);
 } catch (e) { check(false, 'script error: ' + (e?.stack || e)) }

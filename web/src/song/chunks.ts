@@ -12,7 +12,7 @@ import { stageFit } from './stage.ts';
 import { hasKant, kantMargin, inkIdentity, lineKeys, type Extra, type FitOptions, type Frame } from './layout.ts';
 import { rowOf, sameHead, type Line, type Section } from './parse.ts';
 import { sectionChords } from './resolve.ts';
-import { planHead, type HeadPlan } from './strip.ts';
+import { planHead, SCREEN_DIA_MIN, type HeadPlan } from './strip.ts';
 
 /** A screen as a device reports it: stage area (px), text scale, margin, character width (em), diagram scale. */
 export interface Screen { w: number; h: number; k: number; m: number; cw: number; d: number; who?: number }
@@ -107,7 +107,7 @@ export function head(env: Env, s: Screen, width: number, ranges: Range[], first:
   const cw = width - 2 * s.m, row = READABLE * s.k * 1.2;
   const title = first ? env.titleRows * row : 0;
   const n = env.diagrams(ranges), w0 = Math.min(width, s.h) / 11 * s.d * (env.gk ?? 1);
-  const plan = planHead(n, cw, w0);
+  const plan = planHead(n, cw, w0, false, SCREEN_DIA_MIN * (s.d || 1));
   const height = plan.inline ? Math.max(title, plan.height) : title + plan.height;
   return { plan, height: height ? height + s.m / 2 : 0, title };
 }

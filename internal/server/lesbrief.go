@@ -634,7 +634,7 @@ func (s *server) lessonView(ctx context.Context, lt pubText, ws store.Workspace,
 	}
 	items := s.lessonItems(ctx, ws.ID, sl)
 	for _, x := range items {
-		sv := s.lessonSong(x.doc, x.set, b)
+		sv := s.lessonSong(x.doc, x.set, b, false) // an open link: singers numbered (M31)
 		sv.Anchor = "lied-" + strconv.Itoa(x.Item)
 		v.Songs = append(v.Songs, sv)
 	}
@@ -705,13 +705,20 @@ func (s *server) lessonView(ctx context.Context, lt pubText, ws store.Workspace,
 	return v
 }
 
-// lessonSong: one song of the setlist as it may leave the band.
-func (s *server) lessonSong(d store.SongDoc, it SetItem, b store.LessonBrief) lessonSongView {
+// lessonSong: one song of the setlist as it may leave the band. named keeps
+// the singers' names in the scat sheet's part cues, only for a personal link
+// (M31); every open link numbers them (zanger 1, zanger 2).
+func (s *server) lessonSong(d store.SongDoc, it SetItem, b store.LessonBrief, named bool) lessonSongView {
 	key := scat.TransposeKey(d.Key, it.Transpose)
 	flat := scat.FlatKey(key)
 	var sheet string
 	if b.Scat {
-		sheet = scat.Sheet(d.Body, scatSeed(b.Ref+":"+strconv.FormatInt(d.ID, 10)))
+		seed := scatSeed(b.Ref + ":" + strconv.FormatInt(d.ID, 10))
+		if named {
+			sheet = scat.SheetNamed(d.Body, seed)
+		} else {
+			sheet = scat.Sheet(d.Body, seed)
+		}
 	} else {
 		sheet = scat.Chart(d.Body)
 	}

@@ -35,7 +35,7 @@ const fencedMove = `m.role = 'source' AND m.state IN ('fenced', 'released')`
 // Read marks: rows a person's reading writes. They change nothing of the
 // band and nothing that travels.
 var fenceFree = map[string]bool{
-	"song_views": true, "own_sounds": true, "recording_seen": true, "setlist_seen": true, "recording_review_seen": true,
+	"song_views": true, "own_sounds": true, "own_sound_words": true, "song_readings": true, "recording_seen": true, "setlist_seen": true, "recording_review_seen": true,
 	"quiet_told": true, "begin_hidden": true, "judge_progress": true,
 }
 

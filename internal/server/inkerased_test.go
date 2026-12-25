@@ -129,12 +129,9 @@ func TestInkBandErasedHistory(t *testing.T) {
 
 	// Bram's duplicate seat merged into his other one: his strokes and history follow.
 	bram2 := joined(t, ts, st, ws, "Bram (tablet)")
-	b2id := meID(bram2)
 	want(t, bram2.do("PUT", band, map[string]any{"base": l.Rev, "strokes": []any{stroke("n1", 0), stroke("t1", 0), stroke("t2", 0)}}, &l), 200)
 	want(t, noor.do("PUT", band, map[string]any{"base": l.Rev, "strokes": []any{stroke("n1", 0), stroke("t1", 0)}}, &l), 200)
-	var proof struct{ Proof string }
-	want(t, bram2.do("POST", "/api/account/merge-proof", map[string]any{"into": bme.ID}, &proof), 200)
-	want(t, bram.do("POST", "/api/members/"+itoa(b2id)+"/merge", map[string]any{"into": bme.ID, "proof": proof.Proof}, nil), 204)
+	mergeSeats(t, st, bram2, bram)
 	var all []layer
 	bram.do("GET", "/api/ink/"+itoa(doc.ID), nil, &all)
 	want(t, bram.do("GET", "/api/ink/"+itoa(doc.ID)+"/erased", nil, &hist), 200)

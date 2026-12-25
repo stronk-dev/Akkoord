@@ -172,7 +172,7 @@ function head() {
     sub: [time, e.place, state].filter(Boolean).join(' · '),
     // Delen sits beside ⋯ unless the gig's Laten weten has that place; then it heads the sheet (2 taps).
     tool: announce ? { icon: e.day < today() ? 'users' : 'megaphone', label: e.day < today() ? tr('firstday.went') : tr('firstday.notify'),
-      run: () => void gigSheet(e.id) } : { icon: 'share', label: tr('delen.label'), tip: tr('delen.tip'), run: () => void share() },
+      run: () => void gigSheet(e.id) } : { icon: 'share', label: shareLabel(e), tip: tr('delen.tip'), run: () => void share() },
     more: () => moreItems(), moreLabel: tr('firstday.moreEvent'),
   });
   wrap?.querySelector('.objhead .objtool')?.toggleAttribute('data-share', !announce);
@@ -183,7 +183,7 @@ function moreItems(): CtxItem[] {
   const e = ev!;
   return [
     { label: tr('firstday.inPlanner'), hint: tr('firstday.manageEvent'), icon: 'calendar', run: () => nav(eventPath(e.day, e.id)) },
-    { label: tr('delen.label'), hint: tr('delen.tip'), icon: 'share', run: () => void share() },
+    { label: shareLabel(e), hint: tr('delen.tip'), icon: 'share', run: () => void share() },
     { label: tr('rail.overleg'), icon: 'chat', run: () => root().querySelector('[data-b=overleg]')?.scrollIntoView({ block: 'start', behavior: 'smooth' }) },
   ];
 }
@@ -486,6 +486,14 @@ async function drawSet(el: HTMLElement, e: Ev) {
   if (!e.setlist) {
     const pick = pickSetButton(e);
     el.innerHTML = `<h3>${icon('list')} ${tr('agenda.setlist')}</h3><p class="small">${tr('firstday.noSet')}</p>${pick ? `<div class="row">${pick}</div>` : ''}`;
+    // Without a set the rehearsal programme is the date's songs (M23, "Programma telt mee"): Oefenen opens them.
+    if (!full()) return;
+    const who = owner();
+    const r = await api<{ source: string; songs: { song: number }[] }>('GET', `/api/planner/events/${e.id}/songs`, undefined, true);
+    if (!el.isConnected || owner() !== who || !r.ok || r.j.source !== 'programma') return;
+    const n = new Set(r.j.songs.map(x => x.song)).size;
+    el.innerHTML = `<h3>${icon('list')} ${tr('agenda.setlist')}</h3><p class="small" id="afProg">${esc(tr('firstday.programmeCounts', { songs: tn('firstday.song', n) }))}</p>
+      <div class="row"><a class="btn sm" id="afProgPractice" href="/oefenen?voor=programma&amp;event=${e.id}">${icon('flag')} ${tr('rail.oefenen')}</a>${pick}</div>`;
     return;
   }
   const who = owner();
@@ -542,6 +550,9 @@ async function drawTakes(el: HTMLElement, e: Ev, key: string) {
 }
 
 /** Naar de groepsapp (E11): the date's line with its group link, answered signed out (G22). */
+/** The date's Delen says what it asks (M26): a date to come asks who's coming; a past or cancelled one only shares. */
+const shareLabel = (e: { day: string; state: string }) => e.day >= today() && e.state !== 'geschrapt' ? tr('delen.askWho') : tr('delen.label');
+
 function share() {
   const e = ev;
   if (e) return shareDate(e, today(), `${eventName(e.kind) ?? e.kind} · Akkoord`);
@@ -560,14 +571,7 @@ function onClick(ev0: MouseEvent) {
     return;
   }
 }
-// Arrow keys move between the phase tabs (the tablist pattern).
-addEventListener('keydown', e => {
-  const tab = (e.target as HTMLElement)?.closest?.<HTMLElement>('#vAfspraak [data-fase]');
-  if (!tab || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
-  const i = PHASES.indexOf(tab.dataset.fase as Phase), j = (i + (e.key === 'ArrowRight' ? 1 : PHASES.length - 1)) % PHASES.length;
-  e.preventDefault();
-  root().querySelector<HTMLElement>(`[data-fase="${PHASES[j]}"]`)?.click();
-});
+// Arrow keys move between the phase tabs: the shared tablist behaviour (viewpick.ts).
 
 
 const CSS = `
@@ -713,7 +717,7 @@ ${BILL_CSS}
 #vAfspraak .gs-time dd,#vAfspraak .gs-grid dd{margin:0}
 #vAfspraak .gs-grid{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0}
 #vAfspraak .gs-grid dt{color:var(--mut)}
-#vAfspraak .gs-songs{margin:0;padding-inline-start:22px}
+#vAfspraak .gs-songs{margin:0;padding-inline-start:22px}@media (max-width:520px){#vAfspraak .gs-songs{columns:1}} /* a phone keeps each song and its minutes on one line */
 #vAfspraak .gs-songs .t{display:inline-block;min-width:48px;color:var(--mut);font-variant-numeric:tabular-nums}
 @media(max-width:900px){#vAfspraak .afcols{grid-template-columns:minmax(0,1fr)}
   #vAfspraak .afcols,#vAfspraak .afwrap.one .afcols{display:flex;flex-direction:column;align-items:stretch;gap:12px}

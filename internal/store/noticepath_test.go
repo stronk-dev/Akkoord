@@ -138,7 +138,7 @@ func TestNoticePathStored(t *testing.T) {
 		t.Fatal(err)
 	}
 	ev, _ := res.LastInsertId()
-	s.NotifyEventChange(ctx, noor, Event{ID: ev, Day: day, Kind: "repetitie", State: "bevestigd"}, "cancelled")
+	s.NotifyEventChange(ctx, noor, Event{ID: ev, Day: day, Kind: "repetitie", State: "bevestigd"}, "cancelled", nil)
 	stored := func() string {
 		var p *string
 		s.DB.QueryRow(`SELECT path FROM notices WHERE member_id = ? AND kind = 'event'`, bram.ID).Scan(&p)

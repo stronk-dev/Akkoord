@@ -156,7 +156,7 @@ audio{display:block;width:100%;min-width:0;height:44px}
 <h1>{{.Name}}</h1>
 {{if .Genres}}<ul class="chips" aria-label="{{t "pub.p.genres"}}">{{range .Genres}}<li>{{.}}</li>{{end}}</ul>{{end}}
 {{if .Bio}}<p class="bio" id="bio">{{.Bio}}</p>{{end}}
-{{with .Clip}}<div class="clip" id="pubClip"><p><span class="cliplabel">{{t "pub.kit.clip"}}</span><b>{{.Title}}</b><span>{{.Span}}</span></p><audio controls preload="none" src="{{.Src}}" aria-label="{{t "pub.listenTo" "name" .Title}}"></audio></div>{{end}}
+{{with .Clip}}<div class="clip" id="pubClip"><p><span class="cliplabel">{{t "pub.kit.clip"}}</span><b>{{.Title}}</b><span>{{.Span}}</span></p>{{if .Watch}}<a class="btn clipwatch" href="{{.Watch}}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4v16l13-8z"/></svg>{{t "pub.kit.clipWatch"}}</a>{{end}}{{if .Src}}<audio controls preload="none" src="{{.Src}}" aria-label="{{t "pub.listenTo" "name" .Title}}"></audio>{{end}}</div>{{end}}
 {{if or .Streams .Takes .Gigs .Boekbaar .Ask .Follow}}<nav class="actions" aria-label="{{t "pub.onThisPage"}}">
 {{range .Streams}}<a class="btn" href="{{.Href}}">{{if .Upcoming}}{{t "pub.p.streamUpcoming"}}{{else}}{{t "pub.p.watchLive"}}{{end}}</a>{{end}}
 {{if .Takes}}<a class="btn" href="#takes"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4v16l13-8z"/></svg>{{t "pub.listen"}}</a>{{end}}

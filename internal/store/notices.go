@@ -59,6 +59,7 @@ type Notice struct {
 	Joining    bool     `json:"joining,omitempty"`    // approval: a new member waiting to get in
 	OneLid     bool     `json:"one_lid,omitempty"`    // approval: Subject asks to switch "Een tweede lid keurt goed" off
 	For        string   `json:"for,omitempty"`        // aanvraag (personal.go): the name on the personal invite
+	Group      bool     `json:"group,omitempty"`      // aanvraag (personal.go): came in through the founding group link (M20)
 	Until      int64    `json:"until,omitempty"`      // aanvraag: Toch weigeren is possible until (unix s)
 	Refuser    string   `json:"refuser,omitempty"`    // aanvraag: the lid who refused (What "geweigerd")
 	Seat       bool     `json:"seat,omitempty"`       // aanvraag: they claimed an existing seat (seatclaim.go)
@@ -558,9 +559,17 @@ func (s *Store) SeenConvNotices(ctx context.Context, m Member, conv int64) error
 // planned gig or rehearsal moved (what "moved") or was cancelled
 // ("cancelled"), or its agreement changed ("changed"). Only for an optie or bevestigd event from today on: a
 // voorstel is not a plan yet. Returns who got one (for live pings).
-func (s *Store) NotifyEventChange(ctx context.Context, m Member, before Event, what string) []int64 {
+//
+// Only who the date asks hears of it (M37, A1 F6): every lid, and an
+// invaller only when the date asks them (askedRule); unasked names the
+// invallers it does not ask, read before a delete (nil: read now, the date
+// still there).
+func (s *Store) NotifyEventChange(ctx context.Context, m Member, before Event, what string, unasked map[int64]bool) []int64 {
 	if before.State != "optie" && before.State != "bevestigd" || before.Day < time.Now().Format(time.DateOnly) {
 		return nil
+	}
+	if unasked == nil && before.ID != 0 {
+		unasked = s.Unasked(ctx, m.Workspace.ID, before.ID)
 	}
 	rows, err := s.DB.QueryContext(ctx, `SELECT id FROM members WHERE workspace_id = ? AND removed_at IS NULL AND id != ? AND tier IN ('lid', 'invaller')`, m.Workspace.ID, m.ID)
 	if err != nil {
@@ -575,6 +584,9 @@ func (s *Store) NotifyEventChange(ctx context.Context, m Member, before Event, w
 	rows.Close()
 	var out []int64
 	for _, id := range ids {
+		if unasked[id] {
+			continue
+		}
 		if _, err := s.DB.ExecContext(ctx, `INSERT INTO notices(member_id, kind, by_member, event_id, day, what, created_at) VALUES (?, 'event', ?, ?, ?, ?, ?)`,
 			id, nullable(m.ID), nullable(before.ID), before.Day, what+":"+before.Kind, nowMS()); err == nil {
 			s.noticed(0, id, 0)
