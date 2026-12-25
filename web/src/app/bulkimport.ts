@@ -7,7 +7,8 @@ import { t as uiText, tn, uiAttribute, uiTable } from './i18n.ts';
 // an "overtypen" view: the PDF beside a text box, written back into the song.
 // Everything is parsed on this device; only the chosen songs go to the band.
 
-import { formDialog, $, esc, api, app, bp, clientId, owner, toast, full, mascot } from './core.ts';
+import { formDialog, $, esc, api, app, bp, clientId, owner, toast, full, mascot, openMenu } from './core.ts';
+import { loadReadings, readingOf, setReading, forgetFile, sendPdf } from './pdfread.ts';
 import { icon } from './icons.ts';
 import { readTable, textSet, readSets, referenceResolver, type Ref, type List } from '../song/library.ts';
 import { unzip } from './zip.ts';
@@ -372,26 +373,70 @@ async function run() {
 
 // ---------- files on a song: the PDF chip and overtypen ----------
 
-interface FileInfo { id: number; name: string; size: number }
+interface FileInfo { id: number; name: string; size: number; rev?: number }
 let host: { body: () => string; set: (b: string) => boolean; title: () => string } | null = null;
 let shown: number | null = null;
 
 export function initSongFiles(h: typeof host) { host = h }
 
-/** The open song's files as chips next to its links (none for a local song). */
+/**
+ * The open song's PDFs as chips next to its links (none for a local song).
+ * A chip opens its menu (M29): read it on Podium (the member's own choice),
+ * open it in the browser's viewer, retype it, replace it, remove it.
+ */
 export async function showSongFiles(id: number | null) {
   shown = id;
   const el = document.getElementById('sFiles');
   if (!el) return;
   if (!id || !app.me || !full()) { el.innerHTML = ''; return }
-  const r = await api<FileInfo[]>('GET', `/api/songs/${id}/files`, undefined, true);
+  const [r] = await Promise.all([api<FileInfo[]>('GET', `/api/songs/${id}/files`, undefined, true), loadReadings()]);
   if (shown !== id) return;
-  el.innerHTML = r.ok ? r.j.map(f => `<button class="sm lnk" data-file="${f.id}" data-tip="${uiAttribute('uiLiedjes.dePDFNaastEenTekstvak')}">${icon('file')} ${esc(f.name)}</button>`).join(' ') : '';
+  const mine = readingOf(id)?.file;
+  el.innerHTML = r.ok ? r.j.map(f => `<button class="sm lnk" data-file="${f.id}" aria-haspopup="menu" data-tip="${uiAttribute(mine === f.id ? 'pdfRead.chipOn' : 'pdfRead.chipTip')}">${icon('file')} ${esc(f.name)}${mine === f.id ? ` <span class="pdf-mine">${esc(uiText('pdfRead.marker'))}</span>` : ''}</button>`).join(' ') : '';
   el.onclick = e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-file]');
     const f = b && r.j.find(x => x.id === +b.dataset.file!);
-    if (f) openOvertypen(id, f);
+    if (f) fileMenu(id, f, b);
   };
+}
+addEventListener('akkoord-readings', () => { if (shown) void showSongFiles(shown) });
+
+function fileMenu(song: number, f: FileInfo, at: HTMLElement) {
+  const on = readingOf(song)?.file === f.id;
+  openMenu([
+    { label: f.name },
+    { label: uiText('pdfRead.read'), lead: icon('eye'), on, hint: uiText('pdfRead.readHint'), run: async () => {
+      const ok = await setReading(song, on ? 0 : f.id, f);
+      toast(uiText(ok ? (on ? 'pdfRead.off' : 'pdfRead.on') : 'pdfRead.failed'), 4000, ok ? 'nod' : 'shake');
+    } },
+    { label: uiText('copy.separatePDF'), icon: 'newtab', run: () => { open(bp(`/api/songs/${song}/files/${f.id}`), '_blank', 'noopener') } },
+    { label: uiText('pdfRead.retype'), icon: 'pencil', run: () => openOvertypen(song, f) },
+    { label: uiText('pdfRead.replace'), icon: 'upload', hint: uiText('pdfRead.replaceHint'), run: () => pickPdf(song, f) },
+    { label: uiText('uiLiedjes.bijlageVerwijderen'), icon: 'x', danger: true, sub: [
+      { label: uiText('setlist.really'), icon: 'x', danger: true, run: async () => {
+        const r = await api('DELETE', `/api/songs/${song}/files/${f.id}`);
+        if (r.ok) { forgetFile(song, f.id); toast(uiText('uiLiedjes.bijlageVerwijderd')); void showSongFiles(song) } else toast(uiText('uiLiedjes.verwijderenLukteNiet'), 4000, 'shake');
+      } }] },
+  ], { anchor: at }, f.name);
+}
+
+/** PDF toevoegen (Bronnen) or Vervangen (a chip): pick a file, send it. */
+export function pickPdf(song: number, f?: FileInfo) {
+  const input = document.createElement('input');
+  input.type = 'file'; input.accept = 'application/pdf,.pdf';
+  input.onchange = async () => {
+    const file = input.files?.[0];
+    if (!file) return;
+    if (file.size > 25 << 20) { toast(uiText('pdfRead.tooBig'), 5000, 'shake'); return }
+    const data = new Uint8Array(await file.arrayBuffer());
+    if (String.fromCharCode(...data.subarray(0, 5)) !== '%PDF-') { toast(uiText('pdfRead.onlyPdf'), 5000, 'shake'); return }
+    const r = await sendPdf(song, data, file.name, f?.id);
+    if (!r.ok) { toast(uiText(r.status === 409 || r.status === 400 ? 'pdfRead.limit' : 'pdfRead.failed'), 5000, 'shake'); return }
+    if (f) forgetFile(song, f.id, r.j?.rev);
+    toast(uiText(f ? 'pdfRead.replaced' : 'pdfRead.added'), 4000, 'nod');
+    void showSongFiles(song);
+  };
+  input.click();
 }
 
 /** The PDF beside a text box with the song's text; Bewaren writes it back as a new revision. */

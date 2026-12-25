@@ -74,7 +74,7 @@ test('a sheet with fonts that are not embedded: pages, sizes and every glyph dra
   assert.deepEqual(doc.size(doc.pages[0]), { w: 612, h: 792 });
   const { g, log } = recorder();
   const gaps = await drawPage(doc, 0, g, 1);
-  assert.deepEqual(gaps, ['font']);
+  assert.deepEqual(gaps, [], 'base-14 text faces drawn with a system face are no gap');
   const text = log.filter(x => x.op === 'text').map(x => x.arg).join('');
   assert.match(text, /Zomerlicht/);
   assert.match(text, /Lampenga/);

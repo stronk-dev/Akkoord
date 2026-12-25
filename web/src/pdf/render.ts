@@ -375,7 +375,9 @@ export class Renderer {
     let f: PdfFont;
     try { f = new PdfFont(this.doc, d) } catch { return null }
     if (f.fallback) {
-      this.doc.gaps.add('font');
+      // The standard text faces (and their usual Windows names) look right in a system face;
+      // anything else (Symbol, Dingbats, a music font left out) is a gap the page says.
+      if (!/^(?:[A-Z]{6}\+)?(?:Times|Helvetica|Courier|Arial|Liberation|Calibri|Cambria|Georgia|Verdana|Tahoma|Garamond|Book ?Antiqua|Palatino|Century)/i.test(f.name)) this.doc.gaps.add('font');
       const fb = f.fallback, gm = this.gfx.measure;
       if (gm) f.measure = ch => gm.call(this.gfx, ch, fb.family, fb.bold, fb.italic);
     }
