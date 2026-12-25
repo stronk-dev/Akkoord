@@ -69,7 +69,7 @@ export function advertiseHTML(o: { listen: string[]; bound?: string[]; advertise
 
 const advertiseErr = (status: number, j: any): string =>
   status === 409 && j?.fixed ? uiText('uiBeheer.advertiseVastFout')
-  : status === 400 && /shared/.test(j?.error || '') ? uiText('uiBeheer.advertiseGedeeld')
+  : status === 400 && j?.code === 'public' ? uiText('uiBeheer.advertiseOpenbaar')
   : status === 400 ? uiText('uiBeheer.advertiseOngeldig')
   : uiText('uiBeheer.advertiseLuktNiet');
 

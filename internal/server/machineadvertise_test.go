@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -89,13 +90,20 @@ func TestMachineAdvertise(t *testing.T) {
 		t.Fatalf("before: %v", j.Addrs)
 	}
 
-	// Refused: public, shared (Tailscale IPv4), any address, a name.
-	for _, bad := range []string{"203.0.113.5:42090", "100.101.102.103:42090", "0.0.0.0:42090", "akkoord.example"} {
-		var e struct{ Error string }
+	// Refused: public and any address with code public (Beheer says why in
+	// plain words), a name with code invalid. A tailnet IPv4 address
+	// (100.64.0.0/10) is private under rule 5 (25 Dec 2026).
+	for bad, code := range map[string]string{"203.0.113.5:42090": "public", "0.0.0.0:42090": "public", "[2001:db8::1]:42090": "public", "akkoord.example": "invalid"} {
+		var e struct{ Error, Code string }
 		want(t, r.ad.do("PUT", "/api/admin/machines/advertise", map[string]any{"addrs": bad}, &e), 400)
-		if bad == "100.101.102.103:42090" && !strings.Contains(e.Error, "fd7a:115c:a1e0") {
-			t.Fatalf("shared address unexplained: %q", e.Error)
+		if e.Code != code {
+			t.Fatalf("%s: code %q, want %q (%s)", bad, e.Code, code, e.Error)
 		}
+	}
+	var tail machineListAdv
+	want(t, r.ad.do("PUT", "/api/admin/machines/advertise", map[string]any{"addrs": "100.101.102.103"}, &tail), 200)
+	if len(tail.Advertise.Addrs) != 1 || tail.Advertise.Addrs[0] != "100.101.102.103:"+strconv.Itoa(int(bound.Port())) {
+		t.Fatalf("tailnet IPv4: %+v", tail.Advertise)
 	}
 
 	var got machineListAdv

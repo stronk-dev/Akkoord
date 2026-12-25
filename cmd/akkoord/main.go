@@ -82,7 +82,7 @@ func main() {
 		reserveMiB := flag.String("recording-reserve-mib", os.Getenv("AKKOORD_RECORDING_RESERVE_MIB"), "keep this many MiB free on the recording volume (default 256)")
 		recMax := flag.Int64("max-recording-mb", server.DefaultRecMaxMB, "largest recording upload in MB")
 		ffmpeg := flag.String("ffmpeg", "", `ffmpeg for recording proxies, peaks and renders (default: "ffmpeg" on PATH; "none" disables)`)
-		machinesListen := flag.String("machines-listen", os.Getenv("AKKOORD_MACHINES_LISTEN"), "optional private machine listener, comma-separated ip:port (loopback, private or link-local; never the public address)")
+		machinesListen := flag.String("machines-listen", os.Getenv("AKKOORD_MACHINES_LISTEN"), "optional private machine listener, comma-separated ip:port (loopback, private, link-local or carrier-grade NAT such as Tailscale 100.64.0.0/10; never a public address)")
 		machinesAdvertise := flag.String("machines-advertise", os.Getenv("AKKOORD_MACHINES_ADVERTISE"), "optional address machines dial when it is not the listener's own (an app in Docker behind a published port): comma-separated ip[:port], private like the listener; fixes Beheer's setting")
 		// Retired: Partijen follow each band's plan and the machines' duties.
 		// An old unit file that still passes it starts anyway.

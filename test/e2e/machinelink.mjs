@@ -538,14 +538,17 @@ try {
   check(nasBefore?.addrs?.[0] === listenAt, 'the NAS enrolled with the listener address', JSON.stringify(nasBefore));
   check(await p.until(`return !!document.querySelector('${adv} summary')?.textContent.includes('het adres van de koppelpoort zelf')`), 'Machines shows the address for machines, none set', await p.ev(`return document.querySelector('${linked} [data-listener]')?.innerHTML`));
   await p.ev(`document.querySelector('${adv}').open=true`);
-  check(await p.ev(`const d=document.querySelector('${adv}');return d.textContent.includes('${listenAt}')&&d.textContent.includes('compose.yaml')&&d.textContent.includes('Tailscale-IPv4')&&d.textContent.includes('nieuwe code')`),
+  check(await p.ev(`const d=document.querySelector('${adv}');return d.textContent.includes('${listenAt}')&&d.textContent.includes('compose.yaml')&&d.textContent.includes('100.64.x.x')&&d.textContent.includes('nieuwe code')`),
     'it says where the listener binds, how to publish the port, the limits and that linked machines follow a change');
   const saveAdv = async v => { await p.type(`${adv} [name=advertise]`, v); await p.click(`${adv} [data-advertise-save]`) };
-  await saveAdv('100.101.102.103:42090');
-  check(await p.until(`const e=document.querySelector('${adv} [data-advertise-error]');return !e.hidden&&e.textContent.includes('fd7a:115c:a1e0')&&document.querySelector('${adv} [name=advertise]').getAttribute('aria-invalid')==='true'`),
-    'a Tailscale IPv4 address is refused with the tailnet IPv6 pointer');
+  // A public address is refused with the reason in plain words and the
+  // private networks that do work, Tailscale's 100.64/10 among them (rule 5,
+  // 25 Dec 2026; the Go test saves one).
   await saveAdv('203.0.113.5');
-  check(await p.until(`const e=document.querySelector('${adv} [data-advertise-error]');return !e.hidden&&e.textContent.includes('openbaar adres')`), 'a public address is refused');
+  check(await p.until(`const e=document.querySelector('${adv} [data-advertise-error]');return !e.hidden&&e.textContent.includes('openbaar adres')&&e.textContent.includes('iedereen op internet')&&e.textContent.includes('100.64')&&document.querySelector('${adv} [name=advertise]').getAttribute('aria-invalid')==='true'`),
+    'a public address is refused, saying why and which addresses work');
+  await saveAdv('kelder.example');
+  check(await p.until(`const e=document.querySelector('${adv} [data-advertise-error]');return !e.hidden&&e.textContent.includes('Een naam kan niet')`), 'a name is refused as not an address');
   check(sql(`SELECT count(*) FROM server_settings WHERE key='machines_advertise' AND value<>''`) === '0', 'nothing refused is kept');
   await saveAdv(published);
   check(await p.until(`return document.querySelector('${adv} summary')?.textContent.includes('${published}')&&document.querySelector('${linked} [data-listen]')?.textContent.includes('${published}')`, 10000),
