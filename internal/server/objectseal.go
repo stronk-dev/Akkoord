@@ -1,22 +1,28 @@
 package server
 
-// Object encryption per store (DESIGN §9, "Encryption at rest"): the one
+// Object encryption per store (DESIGN §9, "Encryption at rest"): each
 // store that holds originals away from this server, the recordings
-// machine's store or the S3 bucket, seals new objects by default and an
-// admin may switch that off and on in Beheer → Machines → Opslag van
-// opnames. The switch changes only what is written next: every object
-// carries its own header and stays readable either way, and originals the
-// bucket held before it was sealed are read as they are. The keys stay in
-// the storage settings folder next to the database (config.json and
-// keys/), go into every sealed backup and never into a response, export or
-// log.
+// machine's store and the S3 bucket (one or both, stores.go), seals new
+// objects by default under its own key set, and an admin may switch that
+// off and on per store in Beheer → Machines → Opslag van opnames. The
+// switch changes only what is written next: every object carries its own
+// header and stays readable either way, and originals the bucket held
+// before it was sealed are read as they are. The keys stay in the storage
+// settings folders next to the database (the machine's in storage/, the
+// bucket's in storage/s3/, each config.json and keys/), go into every
+// sealed backup and never into a response, export or log.
 //
-//	PUT  /api/admin/storage/encryption        {on, session} → {on}
-//	POST /api/admin/storage/encryption/count  → 202 (the count shows in GET /api/admin/storage)
+//	PUT  /api/admin/storage/encryption        {on, session, store?} → {on}
+//	POST /api/admin/storage/encryption/count  {store?} → 202 (the count shows in GET /api/admin/storage)
+//
+// store is "machine" or "s3"; without it, the machine's store when there
+// is one, else the bucket's. The machine's store needs the page's storage
+// session.
 
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -25,6 +31,7 @@ import (
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/recstore"
+	"github.com/stronk-dev/akkoord/internal/store"
 	"github.com/stronk-dev/akkoord/internal/vaultcodec"
 	"github.com/stronk-dev/akkoord/internal/vaultlink"
 )
@@ -58,23 +65,88 @@ func openS3Seal(t *recstore.S3, dir string) (*s3Seal, error) {
 	return &s3Seal{dir: dir, cfg: cfg, codec: codec}, nil
 }
 
-// sealTarget is the store whose encryption Beheer switches: its kind
-// ("machine" or "s3"), settings folder, the lock over its settings and
-// the codec that writes to it.
+// s3SealDir is the S3 originals' settings folder, storage/s3 next to the
+// database: a key set of its own beside the machine's in storage/ (M65).
+// A server that sealed S3 originals before kept them in storage/ itself;
+// when no recordings machine is bound to that folder, it moves into
+// storage/s3 once, so the keys stay with the originals they sealed.
+func s3SealDir(ctx context.Context, st *store.Store, data string) string {
+	old := filepath.Join(data, "storage")
+	dir := filepath.Join(old, "s3")
+	if _, err := os.Stat(filepath.Join(dir, "config.json")); err == nil {
+		return dir
+	}
+	cfg, err := vaultlink.ReadConfig(old)
+	if err != nil || st.WorkerBinding(ctx) == "worker-"+cfg.ID {
+		return dir
+	}
+	if err := adoptS3Settings(old, dir); err != nil {
+		slog.Error("moving the S3 storage settings into storage/s3", "err", err)
+	}
+	return dir
+}
+
+// adoptS3Settings moves config.json and keys/ from old into dir. Each key
+// file is copied and synced before the old one goes, and the config last.
+func adoptS3Settings(old, dir string) error {
+	if err := os.MkdirAll(filepath.Join(dir, "keys"), 0o700); err != nil {
+		return err
+	}
+	keys, _ := filepath.Glob(filepath.Join(old, "keys", "*.key"))
+	for _, k := range keys {
+		if err := copySynced(k, filepath.Join(dir, "keys", filepath.Base(k))); err != nil {
+			return err
+		}
+	}
+	if err := copySynced(filepath.Join(old, "config.json"), filepath.Join(dir, "config.json")); err != nil {
+		return err
+	}
+	for _, k := range keys {
+		os.Remove(k)
+	}
+	return os.Remove(filepath.Join(old, "config.json"))
+}
+
+func copySynced(from, to string) error {
+	in, err := os.Open(from)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(to, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(out, in)
+	if e := out.Sync(); err == nil {
+		err = e
+	}
+	if e := out.Close(); err == nil {
+		err = e
+	}
+	return err
+}
+
+// sealTarget is a store whose encryption Beheer switches: its kind
+// ("machine" or "s3"), settings folder, the lock over its settings, the
+// codec that writes to it and its last count.
 type sealTarget struct {
 	kind  string
 	dir   string
 	mu    *sync.Mutex
 	cfg   *vaultlink.Config
 	codec *vaultcodec.Storage
+	count *sealCounter
 }
 
-func (s *server) sealTarget() *sealTarget {
-	if v := s.vault; v != nil && v.storage != nil {
-		return &sealTarget{kind: "machine", dir: v.dir, mu: &v.mu, cfg: &v.cfg, codec: v.storage}
+// sealTarget: the store of this kind; "" is the machine's when there is
+// one, else the bucket's.
+func (s *server) sealTarget(kind string) *sealTarget {
+	if v := s.vault; v != nil && v.storage != nil && (kind == "" || kind == "machine") {
+		return &sealTarget{kind: "machine", dir: v.dir, mu: &v.mu, cfg: &v.cfg, codec: v.storage, count: &s.sealCount}
 	}
-	if c := s.s3seal; c != nil && s.remote != nil {
-		return &sealTarget{kind: "s3", dir: c.dir, mu: &c.mu, cfg: &c.cfg, codec: c.codec}
+	if c := s.s3seal; c != nil && s.s3Target() != "" && (kind == "" || kind == "s3") {
+		return &sealTarget{kind: "s3", dir: c.dir, mu: &c.mu, cfg: &c.cfg, codec: c.codec, count: &s.sealCountS3}
 	}
 	return nil
 }
@@ -96,12 +168,12 @@ type sealReport struct {
 // sealCounter counts the objects of the store by their header: sealed or
 // plain. One count at a time; a request during a count runs one more.
 type sealCounter struct {
-	mu                    sync.Mutex
-	running, again        bool
-	at, tried             time.Time
+	mu             sync.Mutex
+	running, again bool
+	at, tried      time.Time
 	// copies: the database's count of copies on the store when the last
 	// count started; a different number makes the next look count again.
-	copies, wantCopies int64
+	copies, wantCopies    int64
 	sealed, plain, failed int
 	unavailable           bool
 }
@@ -111,15 +183,15 @@ type sealCounter struct {
 // look and again when that number changed since, so the count shown is
 // never older than the copies Beheer reports; an unused store gets no
 // requests.
-func (s *server) sealReport(copies int64) *sealReport {
-	t := s.sealTarget()
-	if t == nil {
+func (s *server) sealReport(kind string, copies int64) *sealReport {
+	t := s.sealTarget(kind)
+	if t == nil || kind == "" && s.bothStores() && t.kind != "machine" {
 		return nil
 	}
 	t.mu.Lock()
 	on := t.cfg.ActiveKey != ""
 	t.mu.Unlock()
-	c := &s.sealCount
+	c := t.count
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	// After a failed count, a minute later.
@@ -136,7 +208,7 @@ func (s *server) sealReport(copies int64) *sealReport {
 
 // startSealCount runs a count in the background; c.mu is held.
 func (s *server) startSealCount(t *sealTarget) {
-	c := &s.sealCount
+	c := t.count
 	if c.running {
 		c.again = true
 		return
@@ -196,14 +268,20 @@ func countSealed(ctx context.Context, codec *vaultcodec.Storage) (sealed, plain,
 }
 
 func (s *server) adminSealCount(w http.ResponseWriter, r *http.Request) {
-	t := s.sealTarget()
+	var q struct {
+		Store string `json:"store"`
+	}
+	if r.ContentLength > 0 && !readJSON(w, r, &q) {
+		return
+	}
+	t := s.sealTarget(q.Store)
 	if t == nil {
 		writeErr(w, 400, "target unavailable")
 		return
 	}
-	s.sealCount.mu.Lock()
+	t.count.mu.Lock()
 	s.startSealCount(t)
-	s.sealCount.mu.Unlock()
+	t.count.mu.Unlock()
 	w.WriteHeader(202)
 }
 
@@ -214,11 +292,12 @@ func (s *server) adminSeal(w http.ResponseWriter, r *http.Request) {
 	var q struct {
 		On      bool   `json:"on"`
 		Session string `json:"session"`
+		Store   string `json:"store"`
 	}
 	if !readJSON(w, r, &q) {
 		return
 	}
-	t := s.sealTarget()
+	t := s.sealTarget(q.Store)
 	if t == nil {
 		writeErr(w, 400, "target unavailable")
 		return

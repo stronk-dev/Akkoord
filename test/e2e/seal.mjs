@@ -18,7 +18,7 @@ const [base, invite, bin, db] = process.argv.slice(2);
 const sql = q => execFileSync('sqlite3', ['-cmd', '.timeout 5000', db, q], { encoding: 'utf8' }).trim();
 const admin = (...args) => execFileSync(bin, ['admin', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 const bucket = join(db + '.s3', 'akkoord', 'originals');
-const storage = join(dirname(db), 'storage');
+const storage = join(dirname(db), 'storage', 's3'); // the bucket's own key set (M65)
 const box = '#admStorage [data-seal]';
 const SHOTS = process.env.E2E_SHOTS;
 

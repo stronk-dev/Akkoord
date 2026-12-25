@@ -13,7 +13,8 @@ import (
 // A mixed table has to stay global until split, even if some of its rows
 // carry a workspace_id. E.g. messages.workspace_id is the sender's band,
 // which need not own the conversation. video_policies holds the server
-// default (workspace_id 0) alongside overrides for individual bands.
+// default (workspace_id 0) alongside overrides for individual bands, and
+// so does storage_choices.
 // Channel logs include personal posts with no band. Release saves are
 // private to an account even when the saved recording belongs to a band.
 //
@@ -25,7 +26,7 @@ recording_id_clock admin_card admin_card_checks begin_hidden_account account_ale
 band_blocks band_cells band_connections band_follow_off band_follows band_profiles band_requests cafe cafe_archives cafe_mutes card_follows card_recordings
 capability_revisions cells channel_log contact_requests conversation_members conversation_reads conversation_votes
 backup_files backup_objects backup_recovery conversations db_backup_requests db_backups dep_jobs direct_pairs evening_asks evening_handover evening_lines evening_links evening_mail evening_mail_links evening_requests evening_slots evening_task_names evening_tasks event_places event_rsvps event_series_follows event_takes event_walkins fed_keys invaller_asks
-machine_ca machine_codes machine_folders machine_move_objects machine_moves machines mail_addresses mail_follow_items mail_follows mail_marks mail_sent mail_tokens placement placement_machines video_policies
+machine_ca machine_codes machine_folders machine_move_objects machine_moves machines mail_addresses mail_follow_items mail_follows mail_marks mail_sent mail_tokens placement placement_machines video_policies storage_choices
 invaller_free invaller_instruments invaller_optin invaller_requests jam_comparisons
 jam_instruments jam_pool jam_votes message_reactions messages mod_hidden mod_log ops_conditions
 help_pref help_seen moment_cards moment_mutes moment_off musician_cards musician_questions own_notes_left pairings part_policy_revisions passkeys person_blocks

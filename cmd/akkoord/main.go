@@ -163,10 +163,8 @@ func main() {
 			slog.Info("akkoord", "version", version.Version)
 			var remote *recstore.S3
 			if *endpoint != "" {
-				if os.Getenv("AKKOORD_STORAGE_DIR") != "" {
-					slog.Error("choose one private storage destination")
-					os.Exit(1)
-				}
+				// S3 may run beside a recordings machine, chosen per data
+				// class or band in Beheer (M65).
 				remote, err = recstore.NewS3(recstore.Config{Endpoint: *endpoint, Bucket: *bucket, Region: *region, Access: os.Getenv("AKKOORD_S3_ACCESS_KEY"), Secret: os.Getenv("AKKOORD_S3_SECRET_KEY")})
 				if err != nil {
 					slog.Error("invalid S3 configuration")
@@ -239,9 +237,10 @@ func main() {
 			storage := server.Option(nil)
 			if dir := os.Getenv("AKKOORD_STORAGE_DIR"); dir != "" {
 				storage = server.WithStorageWorker(dir)
-			} else if len(machineAddrs) > 0 && remote == nil {
-				// Recordings may live on a machine: the app's own storage
-				// settings and keys sit next to the database.
+			} else if len(machineAddrs) > 0 {
+				// Recordings may live on a machine, also beside S3: the
+				// app's own storage settings and keys sit next to the
+				// database (the bucket's in storage/s3).
 				storage = server.WithStorageWorker(filepath.Join(filepath.Dir(*dataPath), "storage"))
 			}
 			err = serve(*addr, *dataPath, server.WithFakeParts(*fakeParts), server.WithS3(remote), server.WithRecordings(*recDir, *recMax<<20),

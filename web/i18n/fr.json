@@ -18122,5 +18122,19 @@
   "seal.sealed_many": "{n} chiffrés",
   "seal.plain_many": "{n} non chiffrés",
   "seal.failed_many": "{n} illisibles pour l’instant",
-  "seal.count": "Compter les fichiers"
+  "seal.count": "Compter les fichiers",
+  "seal.titleOf": "Chiffrement · {where}",
+  "stores.title": "Où les originaux sont gardés hors de ce serveur",
+  "stores.intro": "Ce serveur a deux emplacements : {name} et S3. Choisis par groupe où vont les originaux, les parties et les photos. La vidéo choisit sa place sous Vidéo.",
+  "stores.where": "Emplacement",
+  "stores.whereBand": "Emplacement pour ce groupe",
+  "stores.machine": "Sur {name}",
+  "stores.s3": "Dans S3",
+  "stores.overflow": "Sur {name}, dans S3 quand c’est plein",
+  "stores.unset": "Les nouveaux sur {name}, l’existant reste en place",
+  "stores.likeServer": "Comme le serveur : {choice}",
+  "stores.bandLine": "Emplacement de ce groupe :",
+  "stores.moves": "Si tu choisis un autre emplacement, les copies de ce groupe déménagent via ce serveur. D’ici là, elles se lisent là où elles sont. Si un emplacement est injoignable, l’original reste sur ce serveur.",
+  "stores.saved": "Emplacement enregistré",
+  "stores.failed": "L’enregistrement a échoué. Réessaie."
 }

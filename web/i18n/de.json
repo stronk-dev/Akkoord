@@ -17893,5 +17893,19 @@
   "seal.savedOff": "Verschlüsselung ist für neue Dateien aus.",
   "seal.stale": "Der Speicher hat sich inzwischen geändert. Neu laden und noch einmal versuchen.",
   "seal.failedSave": "Das hat nicht geklappt. Noch einmal versuchen.",
-  "seal.count": "Dateien zählen"
+  "seal.count": "Dateien zählen",
+  "seal.titleOf": "Verschlüsselung · {where}",
+  "stores.title": "Wo Originale außerhalb dieses Servers liegen",
+  "stores.intro": "Dieser Server hat zwei Speicherorte: {name} und S3. Wähle pro Band, wohin Originale, Stimmen und Fotos gehen. Video wählt seinen Ort unter Video.",
+  "stores.where": "Speicherort",
+  "stores.whereBand": "Speicherort für diese Band",
+  "stores.machine": "Auf {name}",
+  "stores.s3": "In S3",
+  "stores.overflow": "Auf {name}, wenn voll in S3",
+  "stores.unset": "Neue auf {name}, Vorhandenes bleibt, wo es ist",
+  "stores.likeServer": "Wie der Server: {choice}",
+  "stores.bandLine": "Speicherort dieser Band:",
+  "stores.moves": "Wählst du einen anderen Ort, ziehen die Kopien dieser Band über diesen Server um. Bis dahin spielen sie, wo sie liegen. Ist ein Ort nicht erreichbar, bleibt das Original auf diesem Server.",
+  "stores.saved": "Speicherort gespeichert",
+  "stores.failed": "Speichern hat nicht geklappt. Versuch es noch einmal."
 }

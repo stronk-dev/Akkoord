@@ -2963,9 +2963,12 @@ internal/server/pubcopy.go       publicrelease signedout buiten profile recordin
 internal/server/takefiles.go     recordings bestanden jobs backups ownrec
 
 # W90: encryption of the originals' store (machine or S3), switch and count
-internal/server/objectseal.go    seal machinelink backups
-web/src/app/adminseal.ts         seal machinelink
+internal/server/objectseal.go    seal machinelink backups stores
+web/src/app/adminseal.ts         seal machinelink stores
 test/e2e/seal.mjs                SELF
+internal/server/stores.go        stores seal backups
+web/src/app/adminstores.ts       stores
+test/e2e/stores.mjs              SELF
 
 # W91: a ticked brief's text never in a link preview; W92: watch limits, audio budget, the busy page
 internal/server/brieftext.go       brief buiten

@@ -21,6 +21,7 @@ import { badgePills, bandStateText, type Badge } from './badges.ts';
 import { workerCSS, partsState, storageState, type StorageWorker, type PlacementBand, type PlacementReport } from './adminworkers.ts';
 import { drawRuns, runsCSS } from './adminruns.ts';
 import { sealBlock, bindSeal, sealCSS } from './adminseal.ts';
+import { storesBlock, bindStores, storesCSS } from './adminstores.ts';
 import { paintMove, drawMachineCards, linkedCSS, machinesLayout, showCard } from './adminmachines.ts';
 import type { OvMachine, Overview as MachinesOverview } from './machinesview.ts';
 import { bytes } from './units.ts';
@@ -113,6 +114,7 @@ ${dashboardStyle}
 ${stemLoadCSS}
 ${workerCSS}
 ${sealCSS}
+${storesCSS}
 ${linkedCSS}
 ${runsCSS}
 ${partPolicyCSS}
@@ -1662,6 +1664,9 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false, report?:(p:Plac
     for(const b of data.bands)if(b.override==='s3+local')b.override='local+s3';
   }
   const totals=(...keys:(keyof PlacementBand)[])=>data.bands.reduce((n,b)=>n+keys.reduce((v,k)=>v+Number(b[k]||0),0),0);
+  // Both stores (M65): the verified copies in S3, beside the machine's.
+  type S3Copy=NonNullable<PlacementReport['s3_copies']>[number];
+  const s3Totals=(k:keyof S3Copy)=>(data.s3_copies||[]).filter(c=>data.bands.some(b=>b.id===c.id)).reduce((n,c)=>n+Number(c[k]||0),0);
   const copies=(label:string,total:number,verified:number,bytes:number,verifiedBytes:number)=>`
     <div><b>${label} · ${storageSize(bytes)}</b>
     <progress aria-label="${esc(uiText('beheer.labelChecked',{label}))}" max="${Math.max(bytes,1)}" value="${verifiedBytes}"></progress>
@@ -1686,7 +1691,9 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false, report?:(p:Plac
   const [stLabel,stHint,stWarn]=storageState(data);
   box.innerHTML=`<div class="admrow"><h3 class="grow">${icon('wave')} ${uiText('uiBeheer.opslagVanOpnames')}</h3>${fixed?'':`<span class="admpill${stWarn?' warn':''}" data-storage-state>${esc(worker?.name&&worker.machine?worker.name+' · ':'')}${esc(stLabel)}</span>`}<button class="sm" data-refresh>${uiText('uiLiedjes.vernieuwen')}</button></div>
     ${!fixed&&stHint?`<p class="small admworkerhint${stWarn?' warn':''}" data-storage-hint>${stHint}</p>`:''}
-    ${!fixed&&data.encryption?sealBlock(data.encryption,worker?.name||uiText('adminMsg.storage')):!fixed&&worker?.machine?`<p class="small" data-protection>${storageProtection(worker)}</p>`:''}
+    ${!fixed&&data.encryption?sealBlock(data.encryption,worker?.name||uiText('adminMsg.storage'),!!data.both):!fixed&&worker?.machine?`<p class="small" data-protection>${storageProtection(worker)}</p>`:''}
+    ${!fixed&&data.encryption_s3?sealBlock(data.encryption_s3,'S3',true):''}
+    ${storesBlock(data,worker?.name||uiText('adminMsg.storage'),fixed,band)}
     ${!fixed?`<p class="small" data-durable><b>${esc(labels[data.default]||uiText('uiOverleg.opDezeServer'))}</b> · ${storageSize(totals('LocalBytes'))} ${uiText('uiBeheer.aanOpnamesEn')} ${storageSize(totals('LocalPartBytes'))} ${uiText('uiBeheer.aanSporenLokaal')} ${worker?.machine?`${uiText('adminMsg.cache', {used:storageSize(worker.cache),max:storageSize(worker.limit)})}`:''}</p>`:''}
     <p class="small" data-space>${space.known?uiText('beheer.free',{size:size(space.free)}):uiText('ov.noFree')} · ${uiText('beheer.reserve',{size:size(space.reserve)})} · ${size(space.pending)} ${uiText('uiBeheer.voorLopendeUploads')}</p>
     ${space.paused?`<p role="alert">${uiText('uiBeheer.weinigSchijfruimteVerwerkingWachtTot')}</p>`:''}
@@ -1695,7 +1702,11 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false, report?:(p:Plac
     ${copies('Originelen',totals('Total'),totals('Remote'),totals('OriginalBytes'),totals('RemoteBytes'))}
     ${copies(uiText('uiBeheer.sporen'),totals('Sets'),totals('RemoteSets'),totals('PartBytes'),totals('RemotePartBytes'))}
     ${totals('Media')?copies(uiText('adminMsg.media'),totals('Media'),totals('RemoteMedia'),totals('MediaBytes'),totals('RemoteMediaBytes')):''}
-    </div><p class="small">${uiText('uiBeheer.lokaleBestanden')} ${storageSize(totals('LocalBytes','LocalPartBytes','LocalMediaBytes'))} ${uiText('uiBeheer.aanOriginelenSporenFotoS')}</p>`:''}
+    </div>${data.both?`<h4>${uiText('uiBeheer.inS3')} · ${fixed?uiText('uiBand.dezeBand'):uiText('uiBeheer.alleBands')}</h4><div class="admStorageUsage" data-s3-usage>
+    ${copies('Originelen',totals('Total'),s3Totals('remote'),totals('OriginalBytes'),s3Totals('remote_bytes'))}
+    ${copies(uiText('uiBeheer.sporen'),totals('Sets'),s3Totals('remote_sets'),totals('PartBytes'),s3Totals('remote_part_bytes'))}
+    ${totals('Media')?copies(uiText('adminMsg.media'),totals('Media'),s3Totals('remote_media'),totals('MediaBytes'),s3Totals('remote_media_bytes')):''}
+    </div>`:''}<p class="small">${uiText('uiBeheer.lokaleBestanden')} ${storageSize(totals('LocalBytes','LocalPartBytes','LocalMediaBytes'))} ${uiText('uiBeheer.aanOriginelenSporenFotoS')}</p>`:''}
     ${worker?`<p class="small">${uiText('uiBeheer.bijEenDubbeleKopieSpeelt')}</p>`:''}
 
     ${worker||data.s3||t.queued+t.waiting+t.running?`<p class="small">${uiText('beheer.copiesState',{running:t.running,queued:t.queued,waiting:t.waiting})}</p>`:''}
@@ -1713,11 +1724,13 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false, report?:(p:Plac
     <p class="small" role="status"></p><p class="small admderived" data-derived></p>`;
   bindStorageAudit(box);
   if(!fixed)bindSeal(box,data.encryption,worker?.session,()=>void drawStorage(box,current(),fixed,report));
+  if(!fixed)bindSeal(box,data.encryption_s3,worker?.session,()=>void drawStorage(box,current(),fixed,report));
+  if(!fixed)bindStores(box,data,worker?.name||uiText('adminMsg.storage'),worker?.session,()=>void drawStorage(box,current(),fixed,report));
   const forms=[...box.querySelectorAll<HTMLFormElement>('form')];
   const global=forms.find(f=>!f.querySelector('[name=band]')&&f.querySelector('[name=policy]'));
   const one=forms.find(f=>f.querySelector('[name=band]'))||(fixed?forms[forms.length-1]:undefined);
   if(fixed) {
-    for(const node of [...box.children]) if (!node.querySelector('h3') && node!==one && !node.hasAttribute('data-band-storage') && node.getAttribute('role')!=='status')node.remove();
+    for(const node of [...box.children]) if (!node.querySelector('h3') && node!==one && !node.hasAttribute('data-band-storage') && !node.hasAttribute('data-band-store') && node.getAttribute('role')!=='status')node.remove();
   }
   const current=()=>fixed?band:Number(one?.querySelector<HTMLSelectElement>('[name=band]')?.value)||0;
   box.querySelector<HTMLButtonElement>('[data-refresh]')!.onclick=()=>void drawStorage(box,current(),fixed,report);
@@ -1745,7 +1758,8 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false, report?:(p:Plac
     if(!b)return;
     const slot=one.querySelector('div');
     if(slot&&data.s3&&!onCard){slot.innerHTML=pick(b.override,true);bind(one,b.id,b.override)}
-    box.querySelector('[role=status]')!.textContent=`${tn('beheer.recCount',b.Total)} · ${uiText('beheer.localCount',{n:b.Local})} · ${uiText('beheer.checkedWhere',{n:b.Remote,where:worker?uiText('beheer.onMachine',{name:worker.name||uiText('adminMsg.storage')}):data.s3?uiText('beheer.inS3'):uiText('firstday.other')})}`+(b.Failed?` · ${b.Failed} ${uiText('uiBeheer.misluktZieVerwerking')}`:'');
+    const inS3=data.both?` · ${uiText('beheer.checkedWhere',{n:data.s3_copies?.find(c=>c.id===b.id)?.remote||0,where:uiText('beheer.inS3')})}`:'';
+    box.querySelector('[role=status]')!.textContent=`${tn('beheer.recCount',b.Total)} · ${uiText('beheer.localCount',{n:b.Local})} · ${uiText('beheer.checkedWhere',{n:b.Remote,where:worker?uiText('beheer.onMachine',{name:worker.name||uiText('adminMsg.storage')}):data.s3?uiText('beheer.inS3'):uiText('firstday.other')})}`+inS3+(b.Failed?` · ${b.Failed} ${uiText('uiBeheer.misluktZieVerwerking')}`:'');
     const extra=box.querySelector<HTMLElement>('[data-derived]');
     if(extra&&derived?.ok){
       extra.innerHTML=derivedLine(derived.j.bands.find(d=>d.id===b.id));

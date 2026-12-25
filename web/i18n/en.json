@@ -17893,5 +17893,19 @@
   "seal.savedOff": "Encryption is off for new files.",
   "seal.stale": "The storage changed meanwhile. Refresh and try again.",
   "seal.failedSave": "That did not work. Try again.",
-  "seal.count": "Count files"
+  "seal.count": "Count files",
+  "seal.titleOf": "Encryption · {where}",
+  "stores.title": "Where originals are kept away from this server",
+  "stores.intro": "This server has two stores: {name} and S3. Choose per band where originals, Parts and photos go. Video picks its place under Video.",
+  "stores.where": "Store",
+  "stores.whereBand": "Store for this band",
+  "stores.machine": "On {name}",
+  "stores.s3": "In S3",
+  "stores.overflow": "On {name}, S3 when full",
+  "stores.unset": "New ones on {name}, existing ones stay put",
+  "stores.likeServer": "Like the server: {choice}",
+  "stores.bandLine": "This band’s store:",
+  "stores.moves": "If you pick another store, that band’s copies move through this server. Until then they play from where they are. If a store cannot be reached, the original stays on this server.",
+  "stores.saved": "Store saved",
+  "stores.failed": "Saving failed. Try again."
 }

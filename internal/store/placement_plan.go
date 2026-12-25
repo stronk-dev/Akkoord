@@ -47,19 +47,33 @@ type PlacementPlan struct {
 	Stamp   [32]byte `json:"-"`
 	Machine *Machine `json:"-"`
 	target  string
+	// also: the other open store (M65), whose copies are known too.
+	also string
 }
 
-func (s *Store) PreviewPlacement(ctx context.Context, target string, band int64, policy string) (out PlacementPlan, err error) {
+// knows: dest is the plan's store or the other open one.
+func (p *PlacementPlan) knows(dest string) bool {
+	return dest != "" && (dest == p.target || dest == p.also)
+}
+
+func firstOf(also []string) string {
+	if len(also) > 0 {
+		return also[0]
+	}
+	return ""
+}
+
+func (s *Store) PreviewPlacement(ctx context.Context, target string, band int64, policy string, also ...string) (out PlacementPlan, err error) {
 	err = s.snapshot(ctx, func(tx *sql.Tx) error {
 		var e error
-		out, e = placementPlan(ctx, tx, target, band, policy)
+		out, e = placementPlan(ctx, tx, target, band, policy, also...)
 		return e
 	})
 	return
 }
 
-func placementPlan(ctx context.Context, tx *sql.Tx, target string, band int64, policy string) (p PlacementPlan, err error) {
-	p.target = target
+func placementPlan(ctx context.Context, tx *sql.Tx, target string, band int64, policy string, also ...string) (p PlacementPlan, err error) {
+	p.target, p.also = target, firstOf(also)
 	var def string
 	var rev int64
 	if err = tx.QueryRowContext(ctx, `SELECT coalesce((SELECT value FROM server_settings WHERE key=?),'local'),
@@ -129,13 +143,13 @@ func placementPlan(ctx context.Context, tx *sql.Tx, target string, band int64, p
 			return
 		}
 		fmt.Fprintf(h, "%s %d %d %d %t %t %q %q %q %q\n", kind, id, gen, n, local, remote, dest, key, digest, installed)
-		if dest != "" && dest != target || remote && (dest != target || digest == "") || !local && !remote {
+		if dest != "" && !p.knows(dest) || remote && (!p.knows(dest) || digest == "") || !local && !remote {
 			p.Unsafe = true
 		}
 		// Reinstalling a bundle stages a fresh generation before retiring the
 		// previous one, including on a disk that already holds the old bundle.
 		rewrite := kind == "parts" && installed != p.To && !(installed == "local" && dest != "" && p.To == "local+s3")
-		p.add(kind, n, local, remote && dest == target && digest != "", rewrite)
+		p.add(kind, n, local, remote && p.knows(dest) && digest != "", rewrite)
 	}
 	copy(p.Stamp[:], h.Sum(nil))
 	return p, rows.Err()

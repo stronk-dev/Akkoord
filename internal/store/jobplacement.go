@@ -336,6 +336,41 @@ func (s *Store) RecordingsRemote(ctx context.Context) bool {
 	return inUse
 }
 
+// machineNamed: beside the S3 backend (M65), a remote policy needs the
+// machine only while a store choice can still send originals there: the
+// server's choice is not S3, or a band has its own that is not. Video
+// that names the machine always does.
+const machineNamed = `SELECT EXISTS(SELECT 1 FROM video_policies WHERE policy IN ('worker','worker+local'))
+ OR ((EXISTS(SELECT 1 FROM server_settings WHERE key=? AND value!='local') OR EXISTS(SELECT 1 FROM recording_policies WHERE policy!='local'))
+ AND (coalesce((SELECT store FROM storage_choices WHERE workspace_id=0),'')!='s3' OR EXISTS(SELECT 1 FROM storage_choices WHERE workspace_id>0 AND store!='s3')))`
+
+// RecordingsRemoteOn is RecordingsRemote; besideS3: the S3 backend is
+// open beside the machine, so only a choice that names the machine counts.
+func (s *Store) RecordingsRemoteOn(ctx context.Context, besideS3 bool) bool {
+	if !besideS3 {
+		return s.RecordingsRemote(ctx)
+	}
+	var inUse bool
+	s.DB.QueryRowContext(ctx, machineNamed, storageSetting).Scan(&inUse)
+	return inUse
+}
+
+// RecordingsInUseOn is RecordingsInUse; beside S3, a choice that names the
+// machine or a copy still on a machine.
+func RecordingsInUseOn(ctx context.Context, besideS3 bool) func(*sql.Tx) (bool, error) {
+	if !besideS3 {
+		return RecordingsInUse(ctx)
+	}
+	return func(tx *sql.Tx) (bool, error) {
+		var inUse bool
+		err := tx.QueryRowContext(ctx, machineNamed+` OR EXISTS(SELECT 1 FROM recording_copies WHERE target LIKE 'worker-%')
+ OR EXISTS(SELECT 1 FROM media_copies WHERE target LIKE 'worker-%')
+ OR EXISTS(SELECT 1 FROM recording_parts WHERE target LIKE 'worker-%')
+ OR EXISTS(SELECT 1 FROM card_recordings WHERE target LIKE 'worker-%' AND object_key<>'')`, storageSetting).Scan(&inUse)
+		return inUse, err
+	}
+}
+
 // dropDuties removes every duty of a machine (revocation); data classes it
 // held go back to this server, and so does a job kind no one else does.
 func dropDuties(ctx context.Context, tx *sql.Tx, id string) error {

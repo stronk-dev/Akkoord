@@ -17893,5 +17893,19 @@
   "seal.savedOff": "Versleuteling staat uit voor nieuwe bestanden.",
   "seal.stale": "De opslag is intussen veranderd. Vernieuw en probeer het opnieuw.",
   "seal.failedSave": "Dat lukte niet. Probeer het opnieuw.",
-  "seal.count": "Bestanden tellen"
+  "seal.count": "Bestanden tellen",
+  "seal.titleOf": "Versleuteling · {where}",
+  "stores.title": "Waar originelen buiten deze server staan",
+  "stores.intro": "Deze server heeft twee opslagplekken: {name} en S3. Kies per band waar originelen, Partijen en foto’s heen gaan. Video kiest zijn plek bij Video.",
+  "stores.where": "Opslagplek",
+  "stores.whereBand": "Opslagplek voor deze band",
+  "stores.machine": "Op {name}",
+  "stores.s3": "In S3",
+  "stores.overflow": "Op {name}, bij vol naar S3",
+  "stores.unset": "Nieuwe op {name}, wat er staat blijft staan",
+  "stores.likeServer": "Zoals de server: {choice}",
+  "stores.bandLine": "Opslagplek van deze band:",
+  "stores.moves": "Kies je een andere plek, dan verhuizen de kopieën van die band via deze server. Tot dan spelen ze af waar ze staan. Is een plek onbereikbaar, dan blijft het origineel op deze server.",
+  "stores.saved": "Opslagplek bewaard",
+  "stores.failed": "Bewaren lukte niet. Probeer het opnieuw."
 }

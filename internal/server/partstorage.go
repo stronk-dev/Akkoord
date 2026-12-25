@@ -18,13 +18,14 @@ import (
 func (s *server) openParts(ctx context.Context, p store.PartSet) (io.ReadSeekCloser, error) {
 	local := func() (io.ReadSeekCloser, error) { return s.localStore().Get(ctx, p.Key) }
 	remote := func() (io.ReadSeekCloser, error) {
-		if s.remote == nil || s.target != p.Target {
+		remote := s.storeAt(p.Target)
+		if remote == nil {
 			if isVaultTarget(p.Target) {
 				return nil, recstore.ErrUnavailable
 			}
 			return nil, os.ErrNotExist
 		}
-		return s.remote.Get(ctx, p.Key)
+		return remote.Get(ctx, p.Key)
 	}
 	policy := p.Policy
 	if isVaultTarget(p.Target) && policy == "s3+local" {
@@ -59,7 +60,10 @@ func (s *server) moveParts(ctx context.Context, q *job) error {
 		return err
 	}
 	pending := p.Policy == "local" && p.Target != ""
-	if p.Key == "" || p.Policy == p.WantedPolicy && !pending {
+	// A set in a store the band's choice no longer names is written again
+	// where it points (stores.go); the old set stays playable until then.
+	moved := p.Policy != "local" && p.Target != "" && !s.acceptsTarget(p.Store, p.Target)
+	if p.Key == "" || p.Policy == p.WantedPolicy && !pending && !moved {
 		return nil
 	}
 	f, err := s.openParts(ctx, p)
@@ -67,12 +71,12 @@ func (s *server) moveParts(ctx context.Context, q *job) error {
 		return err
 	}
 	defer f.Close()
-	if pending && dualPolicy(p.WantedPolicy) {
-		if p.Target != s.target {
+	if pending && dualPolicy(p.WantedPolicy) && s.acceptsTarget(p.Store, p.Target) {
+		if s.storeAt(p.Target) == nil {
 			return errTarget
 		}
 		if q.attempt > 1 {
-			if err := s.probeMirror(ctx, p.Key); err != nil {
+			if err := s.probeMirror(ctx, p.Target, p.Key); err != nil {
 				return err
 			}
 		}
@@ -85,7 +89,7 @@ func (s *server) moveParts(ctx context.Context, q *job) error {
 		if sum != p.Digest {
 			return errChecksum
 		}
-		if err := s.mirror(ctx, p.Key, f, p.Bytes, p.Digest, true); err != nil {
+		if err := s.mirror(ctx, p.Target, p.Key, f, p.Bytes, p.Digest, true); err != nil {
 			return err
 		}
 		return s.st.ConfirmPartMirror(ctx, p)
@@ -109,19 +113,20 @@ func (s *server) saveParts(ctx context.Context, p store.PartSet, f io.ReadSeeker
 
 func (s *server) writeParts(ctx context.Context, p store.PartSet, f io.ReadSeeker, policy string) error {
 	previous := p.Key
+	target := s.pickTarget(p.Store, p.Bytes)
 	p.Key, p.Policy, p.Target = rand.Text(), policy, ""
 	if policy != p.WantedPolicy {
-		p.Target = s.target
+		p.Target = target
 	}
 	local, remote := strings.Contains(policy, "local"), strings.Contains(policy, "s3")
 	if !remote && !local {
 		return errors.New("invalid storage policy")
 	}
 	if remote {
-		if s.remote == nil || s.target == "" {
+		if target == "" {
 			return errTarget
 		}
-		p.Target = s.target
+		p.Target = target
 	}
 	if local {
 		if err := s.roomFor(p.Bytes); err != nil {
@@ -135,7 +140,7 @@ func (s *server) writeParts(ctx context.Context, p store.PartSet, f io.ReadSeeke
 	// For a dual migration stage the destination first. The existing set
 	// stays playable, without filling the local disk on every failed retry.
 	if remote {
-		if err := s.mirror(ctx, p.Key, f, p.Bytes, p.Digest, p.Key != fresh); err != nil {
+		if err := s.mirror(ctx, p.Target, p.Key, f, p.Bytes, p.Digest, p.Key != fresh); err != nil {
 			return err
 		}
 	}
@@ -172,24 +177,30 @@ func (s *server) cleanRetiredParts(ctx context.Context, remote bool) {
 	if s.recDir == "" {
 		return
 	}
-	target := ""
-	if remote && s.remote != nil {
-		target = s.target
-	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	retired, err := s.st.RetiredParts(ctx, target)
-	if err != nil {
-		return
+	targets := []string{""}
+	if remote {
+		targets = append(targets, s.storeTargets()...)
 	}
-	for _, p := range retired {
-		if ctx.Err() != nil {
+	for _, target := range targets {
+		retired, err := s.st.RetiredParts(ctx, target)
+		if err != nil {
 			return
 		}
-		err := s.localStore().Delete(ctx, p.Key)
-		if err == nil && p.Target != "" {
-			err = s.remote.Delete(ctx, p.Key)
+		for _, p := range retired {
+			if ctx.Err() != nil {
+				return
+			}
+			err := s.localStore().Delete(ctx, p.Key)
+			if err == nil && p.Target != "" {
+				if st := s.storeAt(p.Target); st != nil {
+					err = st.Delete(ctx, p.Key)
+				} else {
+					err = errTarget
+				}
+			}
+			_ = s.st.FinishRetiredPart(ctx, p.Key, err == nil)
 		}
-		_ = s.st.FinishRetiredPart(ctx, p.Key, err == nil)
 	}
 }

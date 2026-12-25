@@ -77,7 +77,7 @@ func sealSetup(t *testing.T) (*server, *client, *client, *fakeBucket, string, in
 	b := joined(t, ts, s.st, ws, "Bas")
 	makeAdmin(t, s.st, a)
 	want(t, a.do("PUT", "/api/admin/storage", map[string]any{"band": ws, "policy": "s3"}, nil), 200)
-	return s, a, b, bucket, filepath.Join(data, "storage"), ws
+	return s, a, b, bucket, filepath.Join(data, "storage", "s3"), ws
 }
 
 // s3Upload adds a recording and waits until its only copy is on S3.
@@ -140,7 +140,7 @@ func TestS3OriginalsSealedByDefault(t *testing.T) {
 	for _, f := range s.backupFiles() {
 		names = append(names, f.Name)
 	}
-	if !strings.Contains(strings.Join(names, " "), "storage/keys/"+cfg.ActiveKey+".key") || !strings.Contains(strings.Join(names, " "), "storage/keys/integrity.key") {
+	if !strings.Contains(strings.Join(names, " "), "storage/s3/keys/"+cfg.ActiveKey+".key") || !strings.Contains(strings.Join(names, " "), "storage/s3/keys/integrity.key") || !strings.Contains(strings.Join(names, " "), "storage/s3/config.json") {
 		t.Fatalf("the S3 keys are not in the backup bundle: %v", names)
 	}
 	var r sealView

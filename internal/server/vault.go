@@ -13,7 +13,6 @@ import (
 	"crypto/rand"
 	"errors"
 	"io"
-	"log/slog"
 	"math"
 	"net/http"
 	"os"
@@ -36,7 +35,9 @@ type vaultService struct {
 	cfg      vaultlink.Config
 	storage  *vaultcodec.Storage
 	reserved atomic.Int64
-	session  string
+	// remoteOnly mirrors cfg.AllowRemoteOnly for readers without mu.
+	remoteOnly atomic.Bool
+	session    string
 	// Vervangen door (machinereplace.go): the copier holds moveMu while it
 	// switches the holder, raw writes hold it shared.
 	moveMu sync.RWMutex
@@ -102,17 +103,15 @@ func (s *server) vaultReport() *vaultReport {
 // app and local media stay available when something is missing.
 func WithStorageWorker(dir string) Option {
 	return func(s *server) {
-		v := &vaultService{dir: dir}
-		s.vault = v
-		s.st.SetMirrorOnly(true)
-		s.remote, s.target = nil, ""
-		if err := s.configureVault(v); err != nil {
-			slog.Error("recordings on a machine are disabled; check the storage settings folder", "err", err)
-		}
+		// Opened with the other stores once every option is known
+		// (setupStores).
+		s.vault = &vaultService{dir: dir}
 	}
 }
 
-func (s *server) configureVault(v *vaultService) error {
+// configureVault opens the machine's codec. also: the other store still
+// configured (the S3 bucket), whose copies stay readable beside it.
+func (s *server) configureVault(v *vaultService, also ...string) error {
 	cfg, err := vaultlink.ReadConfig(v.dir)
 	if errors.Is(err, os.ErrNotExist) {
 		if err = os.MkdirAll(v.dir, 0o700); err == nil {
@@ -126,11 +125,11 @@ func (s *server) configureVault(v *vaultService) error {
 	if !cfg.Enabled {
 		return nil
 	}
-	if s.recDir == "" || os.Getenv("AKKOORD_S3_ENDPOINT") != "" {
+	if s.recDir == "" {
 		return errors.New("conflicting storage")
 	}
 	target := "worker-" + cfg.ID
-	if err = s.st.CheckTarget(context.Background(), target); err != nil {
+	if err = s.st.CheckTarget(context.Background(), target, also...); err != nil {
 		return err
 	}
 	c := vaultcodec.Config{Target: target, CacheDir: s.recDir + ".cache", KeyDir: filepath.Join(v.dir, "keys"), ActiveKey: cfg.ActiveKey, CacheBytes: cfg.CacheMiB << 20, ReserveBytes: int64(min(s.recReserve, uint64(math.MaxInt64-maxChunk))) + maxChunk, ExtraReserve: v.reserved.Load}
@@ -138,6 +137,7 @@ func (s *server) configureVault(v *vaultService) error {
 	if err != nil {
 		return err
 	}
+	v.remoteOnly.Store(cfg.AllowRemoteOnly)
 	s.st.SetMirrorOnly(!cfg.AllowRemoteOnly)
 	v.storage = codec
 	v.session = rand.Text()

@@ -315,6 +315,7 @@ const JOBS = {
   backups:        { est: 27, server: c => ['-machines-listen', '127.0.0.1:' + (+new URL(c.base).port + 3), '-fake-s3-dir', c.db + '.s3'], setup: c => [c.newBand('Back-upband'), c.bin, c.db] },
   // Encryption of S3 originals: the fake bucket (<db>.s3) holds them (W90).
   seal:           { est: 20, server: c => ['-fake-s3-dir', c.db + '.s3'], setup: c => [c.newBand('Kluisband'), c.bin, c.db] },
+  stores:         { est: 30, server: c => ['-machines-listen', '127.0.0.1:' + (+new URL(c.base).port + 3), '-fake-s3-dir', c.db + '.s3'], setup: c => [c.newBand('Wolven'), c.bin, c.db, c.newBand('Rood')] },
   // A member's own Spotify against the in-process stand-in (Spotify's consent page, token endpoint, Web API).
   livescene: { est: 72, server: ['-fake-frameworks'], setup: c => [c.newBand('Getij'), c.newBand('Licht'), c.newBand('Strand'), c.bin, c.db] },
   livehome: { est: 92, server: ['-fake-frameworks'], setup: c => [c.newBand('Kaartband'), c.direct(1), c.newBand('Licht'), c.bin, c.db] },
