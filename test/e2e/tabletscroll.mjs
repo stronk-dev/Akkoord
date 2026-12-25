@@ -151,7 +151,7 @@ async function sweep(p, name) {
     const tinted = await p.ev(`return [...document.querySelectorAll('main .view.active *')].filter(e=>e.matches(':hover')||e.matches(':active')).filter(e=>{const cs=getComputedStyle(e);return /inset/.test(cs.boxShadow)&&!/rgba\\(0, 0, 0, 0\\)|none/.test(cs.boxShadow)}).map(e=>(e.id?'#'+e.id:e.localName+'.'+[...e.classList].join('.'))+' '+(e.textContent||'').trim().slice(0,24)).slice(0,3)`);
     check(tinted.length === 0, `${name}: after the drag on ${f.name} no row stays tinted as pressed or hovered`, { tinted, look0 });
     if (href1 !== href) { await p.go(new URL(href).pathname + new URL(href).search); await sleep(600); await p.ev(WATCH) }
-    if (open1 !== open0) { await p.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`); await sleep(200) }
+    if (open1 !== open0) { await p.ev(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`); await sleep(200) }
   }
   return tested.length;
 }
@@ -239,9 +239,22 @@ async function run() {
     await sleep(400);
     const sel1 = await p.ev(`return getSelection().toString().trim()`);
     check(!sel1, `${name0}: a long press on a row (“${at.t}”) selects none of its text`, { sel: sel1, at });
-    await p.ev(`getSelection().removeAllRanges();document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+    await p.ev(`getSelection().removeAllRanges();document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
     await sleep(200);
   }
+
+  // What a real tablet adds and a desktop browser's touch emulation does not draw: the browser's own tap highlight, a hover
+  // tint that stays on the row a finger touched, and a long press that selects a row's text. The rows must ask for none.
+  for (const [name0, path, sel] of rest) {
+    await p.go(path);
+    await p.until(`return !!document.querySelector(${JSON.stringify(sel)})`, 9000); await sleep(300);
+    const st = await p.ev(`const e=document.querySelector(${JSON.stringify(sel)}),cs=getComputedStyle(e);return {tap:cs.webkitTapHighlightColor,sel:cs.webkitUserSelect||cs.userSelect,callout:cs.webkitTouchCallout??'(none)'}`);
+    check(/rgba\(0, 0, 0, 0\)|transparent/.test(st.tap) && st.sel === 'none', `${name0}: a row asks the tablet for no tap highlight and no text selection`, st);
+  }
+  const hoverRule = await p.ev(`for(const sh of document.styleSheets){let rs;try{rs=[...sh.cssRules]}catch{continue}
+    const walk=(list,media)=>{for(const r of list){if(r.cssRules&&r.conditionText!==undefined){const m=walk(r.cssRules,(media?media+' & ':'')+r.conditionText);if(m)return m}else if(r.selectorText&&r.selectorText.includes(':where(:hover)')&&/inset/.test(r.style.boxShadow))return {media:media||'',sel:r.selectorText.slice(0,60)}}return null};
+    const m=walk(rs,'');if(m)return m}return null`);
+  check(hoverRule && /hover:\s*hover/.test(hoverRule.media) && !(await p.ev(`return matchMedia('(hover:hover)').matches`)), 'the hover tint on every control applies only on a device that hovers (never stuck on touch)', hoverRule);
 
   // A tap still opens: a topic row at 1024×768.
   await touch(p, 1024, 768);
