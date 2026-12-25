@@ -263,3 +263,30 @@ test('golden: a drummer’s Vorm sheet of an original song', () => {
   if (process.env.UPDATE) writeFileSync(golden, got);
   assert.equal(got, readFileSync(golden, 'utf8'));
 });
+
+// The road map a brief without login draws (W99) is this reading's: play
+// order, the bars of one pass (writtenBars without the head's ×N), the head's
+// ×N, the rhythm directions on shared chord lines and the lanes. Shared with
+// internal/scat (testdata/vorm/roadmap.json, scat.Form).
+test('the brief road map is the Vorm reading (testdata/vorm/roadmap.json)', async () => {
+  const { tokenize, rhythmMark } = await import('./chord.ts');
+  const { timesOf } = await import('./autoscroll.ts');
+  const cases: { about: string; src: string; steps: { raw: string; bars: number; times: number; hits?: string[]; lanes?: string[] }[] }[] =
+    JSON.parse(readFileSync(new URL('../../../testdata/vorm/roadmap.json', import.meta.url), 'utf8')).cases;
+  for (const c of cases) {
+    const song = parseSong(c.src);
+    const model = new Map<string, Section>();
+    for (const s of song.sections) if (s.lines.length && !model.has(s.name.toLowerCase())) model.set(s.name.toLowerCase(), s);
+    const step = (s: Section) => {
+      const m = s.lines.length ? s : model.get(s.name.toLowerCase()) ?? s, times = timesOf(s);
+      const lanes = new Set(m.lanes?.flatMap(l => l.lines));
+      const hits = m.lines.filter(l => !lanes.has(l) && (l.kind === 'chords' || l.kind === 'pair'))
+        .flatMap(l => tokenize((l as { chords: string }).chords).map(t => rhythmMark(t.text)).filter(Boolean) as string[]);
+      const bars = writtenBars(m);
+      return { raw: s.name, bars: bars ? bars / timesOf(m) : 0, times, ...(hits.length ? { hits } : {}), ...(m.lanes?.length ? { lanes: m.lanes.map(l => l.part) } : {}) };
+    };
+    // arranged() picks the last section of a name; the road map plays the first one written.
+    const order = song.order.length ? song.order.flatMap(n => song.sections.find(s => s.name.toLowerCase() === n.toLowerCase()) ?? []) : arranged(song);
+    assert.deepEqual(order.map(step), c.steps.map(({ raw, bars, times, hits, lanes }) => ({ raw, bars, times, ...(hits ? { hits } : {}), ...(lanes ? { lanes } : {}) })), c.about);
+  }
+});

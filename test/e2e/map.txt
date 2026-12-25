@@ -549,6 +549,7 @@ web/src/app/brief.ts            brief gig availability bezetting
 internal/server/brief.go        brief setlists
 internal/store/brief.go         brief
 internal/server/briefperson.go  brief reach buiten setlists
+internal/server/briefpart.go    brief buiten
 internal/db/migrations/0204_brief_person.sql brief reach
 test/e2e/briefbuiten.mjs        brief
 web/src/app/lesbrief.ts         lesbrief lesinbox

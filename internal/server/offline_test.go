@@ -27,4 +27,22 @@ func TestOfflineIndex(t *testing.T) {
 		t.Fatalf("wrong band or revision: %+v", idx)
 	}
 	want(t, a.do("GET", "/api/offline", nil, nil), 400)
+
+	// A remark on the song's sheet changes its stamp, so a device reads the
+	// remark layer again (W99); settling it changes it once more.
+	if idx.Songs[0].Remarks != "" {
+		t.Fatalf("a song without remarks has a stamp: %+v", idx.Songs[0])
+	}
+	var r struct{ ID int64 }
+	want(t, a.do("POST", "/api/songs/"+itoa(id)+"/comments", map[string]any{"text": "langer"}, &r), 201)
+	want(t, v.do("GET", path, nil, &idx), 200)
+	first := idx.Songs[0].Remarks
+	if first == "" {
+		t.Fatalf("no remark stamp after a remark: %+v", idx.Songs[0])
+	}
+	want(t, a.do("POST", "/api/comments/"+itoa(r.ID)+"/done", map[string]any{"done": true}, nil), 200)
+	want(t, v.do("GET", path, nil, &idx), 200)
+	if idx.Songs[0].Remarks == first {
+		t.Fatalf("settling a remark keeps the stamp %q", first)
+	}
 }

@@ -7,7 +7,8 @@
 //   so). Only once the device keeps band data (offline by default, or the
 //   explicit download), and only the offline reader's inputs: the lists, songs,
 //   setlists, the member's own view and ink per song, rehearsal agendas and
-//   planner months (offline.ts decides what stays; it prunes the rest).
+//   planner months, the member's own keys sounds and the open remarks drawn on
+//   a song (offline.ts decides what stays; it prunes the rest).
 //   Each band has its own identity entry (/api/b/{band}/me) and its own bucket
 //   (keyed by that band's member), so one band's lyrics never answer another
 //   band's page and a band you leave is wiped on its own. Bare /api/... (the
@@ -29,7 +30,7 @@ const TIMEOUT = 4000;
 
 // Keep only the offline reader's inputs. Room links, discussions, notices,
 // recordings and new endpoints must never implicitly opt into storage.
-const READABLE = /^\/api\/(?:songs(?:\/\d+(?:\/(?:myview|versions|alignments))?)?|songroles|sheets|setlists(?:\/\d+)?|members|myviews|ink\/\d+|margin\/\d+|agenda\/\d+|planner|practice|me\/settings)$/;
+const READABLE = /^\/api\/(?:songs(?:\/\d+(?:\/(?:myview|versions|alignments|comments))?)?|songroles|sheets|setlists(?:\/\d+)?|members|myviews|mysounds|ink\/\d+|margin\/\d+|agenda\/\d+|planner|practice|me\/settings)$/;
 // The planner is read per month grid; seen=1 (the visit) shares the month's copy.
 const PLANNER = /^\?from=(\d{4}-\d{2}-\d{2})&to=(\d{4}-\d{2}-\d{2})(?:&seen=1)?$/;
 const IDENTITY = '/api/me';
@@ -198,6 +199,15 @@ self.addEventListener('fetch', e => {
               if (items.length) await c.put(key,Response.json({items,writable:false}));
               else await c.delete(key);
             }
+          } else if (res.ok && rest.endsWith('/comments')) {
+            // The remark layer as the member was served it (the server decides
+            // who sees which remark): only the open remarks with a place on the
+            // sheet, which Podium draws, never the settled ones or the talk.
+            const layer = await res.clone().json();
+            const items = (layer.items || []).filter(r => r.state === 'open' && r.place && !r.deleted && !r.hidden)
+              .map(({id, conv, author, author_name, body, mine, replies, at, end, rec, role, anchor, state, place, created_at}) =>
+                ({id, conv, author, author_name, body, mine, replies, at, end, rec, role, anchor, state, place, created_at}));
+            if (generation === epoch) await c.put(key, Response.json({rev: layer.rev, items}));
           } else if (res.ok && rest.startsWith('/api/agenda/')) {
             // The live agenda includes discussion messages. Offline material
             // keeps the rehearsal plan, never the chat attached to it.

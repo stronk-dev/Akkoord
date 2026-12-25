@@ -1,0 +1,112 @@
+{
+ "note": "Road maps of songs (W78 Vorm, W99): read by internal/scat/form_test.go and web/src/song/vorm.test.ts. Fictional songs only.",
+ "cases": [
+  {
+   "about": "Order: plays the sections in its order; a head's x2 and a line's x2 count; hits stay",
+   "src": "Title: Proefrit\nOrder: Intro, Couplet, Refrein, Couplet, Refrein, Outro\n\n[Intro] x2\n| C . . . | G . . . |\n\n[Couplet]\n| Am | F | C | G | x2\n\n[Refrein]\n| F | G | HIT | STOP |\n\n[Outro]\n| C | % |\n",
+   "steps": [
+    {
+     "name": "Intro",
+     "raw": "Intro",
+     "bars": 2,
+     "times": 2
+    },
+    {
+     "name": "Couplet",
+     "raw": "Couplet",
+     "bars": 8,
+     "times": 1
+    },
+    {
+     "name": "Refrein",
+     "raw": "Refrein",
+     "bars": 4,
+     "times": 1,
+     "hits": [
+      "HIT",
+      "STOP"
+     ]
+    },
+    {
+     "name": "Couplet",
+     "raw": "Couplet",
+     "bars": 8,
+     "times": 1
+    },
+    {
+     "name": "Refrein",
+     "raw": "Refrein",
+     "bars": 4,
+     "times": 1,
+     "hits": [
+      "HIT",
+      "STOP"
+     ]
+    },
+    {
+     "name": "Outro",
+     "raw": "Outro",
+     "bars": 2,
+     "times": 1
+    }
+   ]
+  },
+  {
+   "about": "a sung line or a chord line without bar marks leaves the bars unknown; a lane's bars do not count; an empty head plays its section again",
+   "src": "Title: Havenlicht\n\n[Couplet: de kade]\nAm      F\nlampen op het water\n\n[Refrein] 3x\n| C | G |\nDrums:\nHH|x-x-x-x-|\nSD|--o---o-|\n\n[Brug]\nC  G  Am\n\n[Refrein]\n",
+   "steps": [
+    {
+     "name": "Couplet",
+     "raw": "Couplet: de kade",
+     "bars": 0,
+     "times": 1
+    },
+    {
+     "name": "Refrein",
+     "raw": "Refrein",
+     "bars": 2,
+     "times": 3,
+     "lanes": [
+      "Drums"
+     ]
+    },
+    {
+     "name": "Brug",
+     "raw": "Brug",
+     "bars": 0,
+     "times": 1
+    },
+    {
+     "name": "Refrein",
+     "raw": "Refrein",
+     "bars": 2,
+     "times": 1,
+     "lanes": [
+      "Drums"
+     ]
+    }
+   ]
+  },
+  {
+   "about": "a pickup before the first bar is no bar; an unknown Order name is left out",
+   "src": "Title: Opmaat\nOrder: Intro, Solo, Refrein\n\n[Intro]\nE7 | Am | Dm | x2\n\n[Refrein]\n| C | PUSH G |\n",
+   "steps": [
+    {
+     "name": "Intro",
+     "raw": "Intro",
+     "bars": 4,
+     "times": 1
+    },
+    {
+     "name": "Refrein",
+     "raw": "Refrein",
+     "bars": 2,
+     "times": 1,
+     "hits": [
+      "PUSH"
+     ]
+    }
+   ]
+  }
+ ]
+}
