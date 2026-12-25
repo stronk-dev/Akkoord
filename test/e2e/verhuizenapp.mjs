@@ -162,6 +162,9 @@ try {
   await A.go('/beheer?tab=bands');
   await A.until(`return !!document.querySelector('#admMoves [data-key]')`, 10000);
   await shots(A, 'beheer-aanvraag', '/beheer?tab=bands', `return !!document.querySelector('#admMoves [data-key]')`);
+  // M74: the terms start their own line, so the capital of "Oude openbare links" never sits mid-line after a "·".
+  check(await A.ev(`const t=document.querySelector('#admMoves [data-req] .mvaTerms')?.textContent||'',p=document.querySelector('#admMoves [data-req] .mvaTerms')?.previousElementSibling?.textContent||'';return /^Oude openbare links .* · .*gewist op deze server$/.test(t.trim())&&!/Oude openbare links/.test(p)`),
+    'M51: the request card puts the move terms on a line of their own', await A.ev(`return [...document.querySelectorAll('#admMoves [data-req] p.small')].map(p=>p.textContent)`));
   await A.click('#admMoves [data-key]');
   const key = await A.until(`return document.querySelector('#admMoves [id^=mvaKey]')?.textContent`, 8000);
   const newKey = sql(NEWDB, `SELECT id FROM fed_keys WHERE retired_at IS NULL ORDER BY created DESC LIMIT 1`);

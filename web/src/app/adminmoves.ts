@@ -78,7 +78,8 @@ function reqCard(q: Req): string {
   const key = (q.target_key ? `<p class="small" id="mvaKey${q.id}">${icon('check')} ${T('mva.keyChecked', { host, key: q.target_key })}</p>` : '')
     + (!q.target_key || q.update ? `<button class="sm" data-key="${q.id}">${icon('key')} ${T('mva.checkKey', { host })}</button>` : '');
   return `<div class="admcard mvaReq" data-req="${q.id}"><h3>${esc(q.band)} <span class="small">${T('mva.to', { host })}</span></h3>
-    <p class="small">${T('mva.when', { when: when(q.at) })} · ${who} · ${q.public_redirect ? T('mvp.redirectOn') : T('mvp.redirectOff')} · ${q.wipe_now ? T('mvp.wipeOn') : T('mvp.wipeLater')}</p>
+    <p class="small">${T('mva.when', { when: when(q.at) })} · ${who}</p>
+    <p class="small mvaTerms">${q.public_redirect ? T('mvp.redirectOn') : T('mvp.redirectOff')} · ${q.wipe_now ? T('mvp.wipeOn') : T('mvp.wipeLater')}</p>
     ${q.update ? `<p class="small warn" id="mvaUpdate${q.id}">${icon('warn')} ${T(q.update === 'there' ? 'mva.updateThere' : 'mva.updateHere', { host, version: q.target_version || '?' })}</p>` : ''}
     ${q.error ? `<p class="small warn" id="mvaErr${q.id}">${T('mvp.blockedNow')} ${esc(blockedText(q.error, host))}${q.error.startsWith('blocked: ') || q.error.startsWith('update: ') ? '' : ` <span class="mono">${esc(q.error)}</span>`}</p>` : ''}
     <div class="row">${key}

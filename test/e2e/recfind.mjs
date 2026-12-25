@@ -173,6 +173,16 @@ try {
         const row = `[data-whole="${id}"]`, link = `${row} ${sel}`;
         check(await p.until(`const a=document.querySelector('${link}');return a&&a.pathname.endsWith('${path}')&&a.offsetWidth&&
           !!document.querySelector('${row} [data-wedit]')===${edit}&&!!document.querySelector('${row} [data-lplay]')`), `${w}: ${action} is a link, edit rights ${edit}`);
+        if (action !== 'wopen') {
+          // M74: the evening's button is De avond with its icon on every row, with or without an appointment.
+          check(await p.ev(`const a=document.querySelector('${link}');return !!a.querySelector('svg')&&a.textContent.trim()==='De avond'&&a.getAttribute('aria-label')==='De avond'`),
+            `${w}: the ${ev ? 'appointment' : 'loose'} evening's button reads De avond with its icon`, await p.ev(`return document.querySelector('${link}')?.outerHTML.slice(0,300)`));
+          for (const dark of [false, true]) {
+            await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] });
+            await sleep(250); await shot(p, `whole-${ev ? 'afspraak' : 'los'}-${w}${dark ? '-dark' : ''}`);
+          }
+          await p.send('Emulation.setEmulatedMedia', { features: [] });
+        }
         await p.click(link);
         check(await p.until(`return (${to ? `new RegExp(${JSON.stringify(to)}).test(location.pathname)` : `location.pathname.endsWith('${path}')`})&&document.querySelector('${landed}')&&
           (document.getElementById('recEd')?.hidden??true)&&[...document.querySelectorAll('audio,video')].every(m=>m.paused)`), `${w}: ${action} opens without editing or playing`);

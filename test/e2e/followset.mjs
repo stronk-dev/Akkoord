@@ -172,19 +172,25 @@ try {
     }
     return old(u,o);
   }`);
-  // The leader's own page reads the recording again too. Hold that read: the
-  // page still shows the controls of the leader's private visit (W56).
+  // The leader's own page reads the recording again too, after the library's
+  // lists. Hold both: the page still shows the controls of the leader's private
+  // visit (W56). The cue is tapped before the read even starts, while the lists
+  // load (M74: in a loaded full run that tap was dropped and the band stayed at 0:00).
   await a.ev(`const old=window.fetch;window.fetch=async (u,o)=>{
-    if(location.pathname.endsWith('/opnames/${rec}') && String(u).endsWith('/api/recordings/${rec}') && (!o?.method||o.method==='GET') && !window.releaseLead){
-      await new Promise(resolve=>window.releaseLead=resolve);
+    if(location.pathname.endsWith('/opnames/${rec}') && (!o?.method||o.method==='GET')){
+      if(String(u).endsWith('/api/recordings/caps') && !window.releaseList)await new Promise(resolve=>window.releaseList=resolve);
+      if(String(u).endsWith('/api/recordings/${rec}') && !window.releaseLead)await new Promise(resolve=>window.releaseLead=resolve);
     }
     return old(u,o);
   }`);
   await nav(a,'/opnames/'+rec);
   check(await at(b,'/opnames/'+rec)&&await b.until('return !!window.releaseRecording'),'shared recording starts loading');
-  check(await a.until("return !!window.releaseLead && !!document.querySelector('#rMain [data-a=f15]') && samen.textContent.includes('Opname')"),'leader can cue while a peer loads');
+  check(await a.until("return !!window.releaseList && !!document.querySelector('#rMain [data-a=f15]') && samen.textContent.includes('Opname')"),'leader can cue while a peer loads');
   check(await b.ev("return !seen.length && ![...document.querySelectorAll('audio,video')].some(x=>!x.paused)"),'no read receipt or playback');
   await a.click('#rMain [data-a=f15]');
+  await sleep(120);
+  await a.ev('window.releaseList()');
+  check(await a.until('return !!window.releaseLead'),'the leader\'s page reads the recording again after the cue');
   await sleep(120);
   await a.ev('window.releaseLead()');
   const cued="return document.getElementById('rSamen')?.textContent.includes('0:15') && document.getElementById('rTime')?.textContent.includes('0:15')";
@@ -393,16 +399,16 @@ try {
   check(await status(b,'Offline'),'offline keeps local view');
   await b.ev("Object.defineProperty(navigator,'onLine',{configurable:true,value:true});dispatchEvent(new Event('online'))");
   check(await b.until(paused),'reconnection keeps the pause');
-  await b.ev(`const old=window.fetch;window.fetch=async (u,o)=>{
-    if(String(u).endsWith('/setlists/${set.id}')){
-      window.fetch=old;
-      await new Promise(resolve=>window.releaseJoin=resolve);
-    }
+  // Hold every read of the set from here on, not only the first: a read the reconnection
+  // still makes can come first, and then the join's own read went through and Podium
+  // opened before the Escape below (M74: the flake of integ-91, 95, 96 and 98).
+  await b.ev(`const old=window.fetch;window.heldJoin=[];window.releaseJoin=()=>{window.fetch=old;window.heldJoin.splice(0).forEach(r=>r())};window.fetch=async (u,o)=>{
+    if(String(u).endsWith('/setlists/${set.id}'))await new Promise(resolve=>window.heldJoin.push(resolve));
     return old(u,o);
   }`);
   await action(b,'Weer volgen');
-  check(await b.until('return !!window.releaseJoin'),'loading saved set');
-  await b.ev("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));window.releaseJoin?.()");
+  check(await b.until("return window.heldJoin.length>0&&samen.textContent==='Verbinden…'"),'loading saved set');
+  await b.ev("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));window.releaseJoin()");
   check(await b.until(paused)&&await at(b,'/planner'),'interaction cancels pending return');
   await action(b,'Weer volgen');
   check(await b.until(`return !stage.hidden&&stageQ.textContent.startsWith('1/2')`)&&await status(b,'Volgt Lars'),'one tap to latest slot');
@@ -448,9 +454,21 @@ try {
   if(shots)await a.shot(shots+'/picker-1440.png');
   await a.click('#tussendoor [data-ready]');
   check(await b.ev("return stageQ.textContent.startsWith('2/4')"),'preparing keeps band at current slot');
+  await b.ev(`window.followReports=0;if(!window.countsReports){window.countsReports=true;const old=window.fetch;window.fetch=async (u,o)=>{const r=await old(u,o);
+    if(String(u).startsWith('/api/live/sessions')&&o?.method==='POST'&&/"action":"follow"/.test(String(o.body||'')))window.followReports++;return r}}`);
   await action(a,'Nu spelen');
   check(await b.until("return !stage.hidden&&!stageQ.textContent&&stage.textContent.includes('Havenlicht')"),'call a library song without a set edit');
   check(await b.ev("return recNow.hidden && ![...document.querySelectorAll('audio,video')].some(x=>!x.paused)"),'joining a request leaves PA silent');
+  // The leader cues again once the phone has reported its screen for the called song. A cue that
+  // arrives while the phone's own menu is open pauses the phone, by design (it never jumps under
+  // someone's hands), and then it missed Terug naar de set (M74, integ-100 run 2). Wait for the
+  // phone's report and for the shared position to hold after it, then open the menu.
+  check(await b.until('return window.followReports>0',8000),'the phone reports its screen for the called song');
+  for(let last=-1,end=Date.now()+10000;Date.now()<end;){
+    const seq=await a.ev("const s=(await (await fetch('/api/live/sessions')).json())[0];return s?s.seq:0");
+    if(seq===last)break;
+    last=seq;await sleep(800);
+  }
   await action(b,'Meespelen hier');
   check(await b.until("return !!document.querySelector('#dkSrc [data-src=metro]')&&!dkSrc.hidden"),'one local source picker on phone');
   check(await a.ev('return !document.querySelector("#dkSrc")'),'other device remains independent');

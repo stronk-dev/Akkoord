@@ -418,8 +418,10 @@ try {
     for (const theme of ['light', 'dark']) {
       await A.go('/ik/muzikantkaart');
       await A.ev(`document.documentElement.dataset.theme='${theme}'`);
-      await A.ev(`document.querySelector('#mkTabs [data-mktab=eigenwerk]')?.click()`); await sleep(200);
-      await A.ev(`const d=document.querySelector('#mkPublic');if(d&&!d.open)d.querySelector('summary').click()`); await sleep(200);
+      // The card editor draws after its own reads (the card, regions, settings): in a loaded run a tap on Eigen werk at once
+      // found no tab yet and the check read the hidden Gevonden worden moment (M74). Tap the tab and open the panel once they are there.
+      check(await A.until(`const t=document.querySelector('#mkTabs [data-mktab=eigenwerk]');if(!t)return false;if(!t.classList.contains('on'))t.click();
+        const d=document.querySelector('#mkPublic');if(!d||!d.offsetWidth)return false;if(!d.open)d.querySelector('summary').click();return d.open`, 10000), `${w} ${theme}: Ik → Muzikantkaart → Eigen werk opens its public card panel`);
       check(await A.until(`const c=document.querySelector('#mkPublic [name=follow]'),n=document.getElementById('mkFollowers');return !!c&&c.checked&&!!n&&n.dataset.followCount==='1'&&!n.textContent.includes('@')&&c.closest('label').offsetWidth>0`, 10000),
         `${w} ${theme}: Ik → Muzikantkaart shows the switch and 1 follower by mail, never the address`, await A.ev(`return document.querySelector('#mkPublic')?.innerText?.slice(0,400)`));
       if (SHOTS) { await A.ev(`document.getElementById('mkFollowers')?.scrollIntoView({block:'center'})`); await sleep(150); await A.shot(join(SHOTS, `m64-card-panel-${w}-${theme}.png`)) }

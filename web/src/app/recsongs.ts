@@ -65,7 +65,8 @@ function wholeHtml(w: OvWhole): string {
   const state = w.pieces ? `<span class="rs-wst">${w.pieces} ${w.pieces === 1 ? 'stuk' : 'stukken'}</span>` : `<span class="rs-wst todo">${uiText('uiOpnames.nogOpTeDelen2')}</span>`;
   const act = w.edit ? `<a class="btn sm${w.pieces ? '' : ' pri'}" href="/opnames/${w.id}/bewerken" data-wedit="${w.id}" data-tip="${w.pieces ? uiText('uiOpnames.deEditorEenKnipVerschuiven') : uiText('uiOpnames.deEditorDeAvondIn')}">${icon(w.pieces ? 'pencil' : 'scissors')} ${w.pieces ? uiText('firstchannel.edit') : uiText('context.split')}</a>` : '';
   // I09: an evening with an appointment has one page (De avond below); Sessie only for a loose evening.
-  const session = w.night && !w.event ? `<a class="btn sm" href="/opnames/sessie/${esc(w.night)}" data-session="${w.id}">${uiText('uiOpnames.avond')}</a>` : '';
+  // The same De avond either way (M74): a column of one width, one icon, whichever page the evening has.
+  const session = w.night && !w.event ? `<a class="btn sm" href="/opnames/sessie/${esc(w.night)}" data-session="${w.id}" data-tip="${uiAttribute('uiOpnames.naarDeAvondAlleTakes')}" aria-label="${uiAttribute('uiOpnames.deAvond')}">${icon('calendar')}<span class="lbl"> ${uiText('uiOpnames.deAvond')}</span></a>` : '';
   const eve = w.event ? `<a class="btn sm" href="${afspraakPath(w.event, 'erna')}" data-tip="${uiAttribute('uiOpnames.deAvondWatErGespeeld')}" aria-label="${uiAttribute('uiOpnames.deAvond')}">${icon('calendar')}<span class="lbl"> ${uiText('uiOpnames.deAvond')}</span></a>` : '';
   return `<div class="rs-lrow rs-wrow" data-whole="${w.id}">
       <button class="sm rl-play" data-lplay="${w.id}" aria-label="${uiAttribute('context.play')}" data-tip="${uiAttribute('uiOpnames.deHeleOpnameAfspelen')}">${icon('play')}</button>
