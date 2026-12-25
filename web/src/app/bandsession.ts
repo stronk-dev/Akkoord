@@ -399,7 +399,8 @@ function carried(){
   const s=current();
   if(!s||mode==='watch')return;
   if(waitUntil){waitUntil=0;clearTimeout(waitT);waitT=0}
-  if(s.resumed&&s.resumed!==told){
+  // Said once the live stream is back too, so the line never sits beside "Offline".
+  if(s.resumed&&s.resumed!==told&&online()){
     if(told!==-1)say(uiText('bandSession.restarted'),6000,'nod');
     told=s.resumed;
   }
