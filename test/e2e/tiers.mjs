@@ -63,15 +63,19 @@ async function invite(A, approver, P, tier, name) {
     for (const [w, h] of [[390, 844], [1440, 900]]) { await P.size(w, h); await sleep(300); await P.shot(`${process.env.E2E_SHOTS}/e74-invite-aanhang-${lang}-${w}.png`) }
     if (lang === 'en') { await P.ev(`document.cookie='ak_lang=;path=/;max-age=0'`); await P.go(link); await P.until(`return document.documentElement.lang==='nl'&&!document.querySelector('#inbName').hidden`) }
   }
+  // A2 FT-3: the invite leaves with Delen (share sheet, ready line) and a QR, beside Kopiëren.
+  const share = await A.ev(`const m=document.getElementById('bMsg');return !!m.querySelector('[data-share-invite]')&&!!m.querySelector('[data-invite-qr]')&&!!m.querySelector('[data-copy-link]')`);
   await P.type('#inbName', name); await P.age16(); await P.click('#inbA .pri');
   const pin = await P.until(`return document.querySelector('#inbT .plate')?.textContent`);
+  // A2 FT-1: the lids hear of a request at once, in the bell, not only at the day's reminder.
+  const told = !!await approver.until(`const r=await (await fetch('/api/notices')).json();return r.some(n=>n.kind==='aanvraag'&&n.subject===${JSON.stringify(name)}&&!n.day)`, 8000);
   await approver.send('Page.bringToFront');
   await approver.go('/band/leden');
   const grant = await approver.until(`const g=[...document.querySelectorAll('#requests .grant')].find(g=>g.querySelector('.plate')?.textContent===${JSON.stringify(pin)});return g&&g.textContent`);
   await approver.ev(`[...document.querySelectorAll('#requests .grant')].find(g=>g.querySelector('.plate')?.textContent===${JSON.stringify(pin)}).querySelector('[data-allow]').click()`);
   await P.send('Page.bringToFront');
   await P.until(`return document.getElementById('who')?.textContent.includes(${JSON.stringify(name)})`, 9000);
-  return { txt, grant, ban };
+  return { txt, grant, ban, share, told, pin };
 }
 
 const agreement = 'Iedereen geeft toestemming voor het delen van een opname. <stemmen>';
@@ -164,6 +168,46 @@ try {
   // C16: aanhang is the inner circle; the invite says who that is, never "fan".
   check(/kring rond de band: partners, familie en goede vrienden/.test(g.ban) && !/\bfans?\b/i.test(g.ban), 'invite aanhang: the banner explains aanhang as the inner circle', g.ban);
   check(await tierOf(G) === 'aanhang', 'invite aanhang: in at once, as aanhang');
+  check(g.share, 'invite (A2 FT-3): the new link offers Delen, a QR and Kopiëren');
+  check(g.told, 'join request (A2 FT-1): the lid has the request in the bell at once, before deciding');
+  // A2 FT-3: the QR for the rehearsal room, drawn here; Klaar closes it.
+  {
+    await A.send('Page.bringToFront');
+    await A.click('#bMsg [data-invite-qr]');
+    const qr = await A.until(`const d=document.querySelector('dialog.invqrdlg[open]');return d&&!!d.querySelector('.invqr svg')&&d.querySelector('h2').textContent`, 6000);
+    check(/^Uitnodiging voor /.test(qr || ''), 'invite QR: a dialog with the code and the band', qr);
+    if (process.env.E2E_SHOTS) for (const dark of [false, true]) for (const [w, h] of [[390, 844], [1440, 900]]) {
+      await A.size(w, h); await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(400);
+      await A.shot(`${process.env.E2E_SHOTS}/w95-invite-qr-${w}-${dark ? 'dark' : 'light'}.png`);
+    }
+    await A.send('Emulation.setEmulatedMedia', { features: [] });
+    await A.click('dialog.invqrdlg [data-close]');
+    check(await A.until(`return !document.querySelector('dialog.invqrdlg')`), 'invite QR: Klaar closes it');
+    if (process.env.E2E_SHOTS) for (const dark of [false, true]) for (const [w, h] of [[390, 844], [1440, 900]]) {
+      await A.size(w, h); await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(400);
+      await A.ev(`document.getElementById('bMsg')?.scrollIntoView({block:'center'})`);
+      await A.shot(`${process.env.E2E_SHOTS}/w95-invite-made-${w}-${dark ? 'dark' : 'light'}.png`);
+    }
+    await A.send('Emulation.setEmulatedMedia', { features: [] });
+    await A.size(1280, 860);
+  }
+  // A2 FT-9: an old invite link from the chat says what happened and who to ask; signed out it offers Inloggen.
+  {
+    const E = await page();
+    await E.go('/i/oude-link-uit-de-groepsapp-12');
+    const gone = await E.until(`const t=document.getElementById('inbGone')?.textContent;return t&&[t,document.getElementById('inbGoneGo')?.textContent,document.getElementById('inbGoneAccount')?.textContent]`, 8000);
+    check(!!gone && /werkt niet meer/.test(gone[0]) && /Vraag wie je de link stuurde/.test(gone[0]) && gone[1] === 'Log in' && /Log dan in/.test(gone[2] || ''), 'old invite link: what happened, who to ask, Inloggen', gone);
+    if (process.env.E2E_SHOTS) for (const dark of [false, true]) for (const [w, h] of [[390, 844], [1440, 900]]) {
+      await E.size(w, h); await E.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(400);
+      await E.shot(`${process.env.E2E_SHOTS}/w95-invite-gone-${w}-${dark ? 'dark' : 'light'}.png`);
+    }
+    await E.click('#inbGoneGo');
+    check(await E.until(`return !!document.querySelector('#loginCard[open]')`, 6000), 'old invite link: Inloggen opens the sign-in');
+    await E.close?.();
+    await G.go('/i/oude-link-uit-de-groepsapp-12');
+    const signedIn = await G.until(`return document.getElementById('inbGone')&&document.getElementById('inbGoneGo')?.textContent`, 8000);
+    check(signedIn === 'Naar je band', 'old invite link, signed in: the way to your band', signedIn);
+  }
   check(await G.ev(`return !document.querySelector('#jdAgreement')`),'no band rules on a supporter welcome');
 
   // ---- the aanhang view ----

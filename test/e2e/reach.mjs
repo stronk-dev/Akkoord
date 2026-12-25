@@ -517,6 +517,8 @@ async function holdResponse(p, path) {
 }
 
 async function arrive(p, j, vp, from, tag, all) {
+  // A start that is used up by the journey (an invite link: A2 FT-5) is minted fresh for each arrival.
+  if (typeof from === 'function') from = await from();
   let pending = tag.startsWith('start') && j.holdResponse;
   const out = { from:from.startsWith('/geheim/')?'/geheim/…':from, steps: [], taps: 0, momentTaps: 0, ok: false };
   try {
@@ -1082,6 +1084,22 @@ async function fixture() {
     check(bo, 'fixture: Bo asked to join and waits', { req: !!req, path: await B.ev('return location.pathname') });
   }
   await park('Bo');
+  // A2 FT-5: the invite journeys start at the link as pasted, before the join. Each arrival (two widths,
+  // a retry) uses up a personal link, so Jules makes a pool now; one group link takes every request.
+  const invitePool = { personal: [], group: '' };
+  try {
+    for (let i = 1; i <= 8; i++) invitePool.personal.push((await must(people.Jules, 'POST', '/api/invites', { tier: 'lid', for: `Pien${i}` })).path);
+    invitePool.group = (await must(people.Jules, 'POST', '/api/invites', { tier: 'lid' })).path;
+  } catch (e) { console.log('note: no invite pool', e.message) }
+  const freshPersonal = () => invitePool.personal.shift() || '/';
+  // After a pre-join journey the visitor is signed out again and nothing it did stays in the band:
+  // a waiting request is withdrawn, a newcomer from the pool leaves with the lids' notice about them.
+  const unjoin = async p => {
+    try { await p.ev(`const t=JSON.parse(localStorage.getItem('akkoord.pending')||'null')?.ticket;if(t)await fetch('/api/claim',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({ticket:t,cancel:true})});localStorage.clear();sessionStorage.clear()`) } catch { /* another origin */ }
+    await browserSend('Storage.clearCookies', { browserContextId: p.ctx });
+    const ids = sql(`SELECT group_concat(id) FROM members WHERE display_name LIKE 'Pien_' AND removed_at IS NULL`);
+    if (ids) sql(`DELETE FROM notices WHERE kind='aanvraag' AND what IN (${ids.split(',').map(i => `'m${i}'`).join(',')}); UPDATE members SET removed_at=unixepoch() WHERE id IN (${ids})`);
+  };
   // A personal invite from Jules for Vera's friend Lotte (DESIGN §6.1, E16): single use, in at once.
   // The journey stops at Meedoen, so the link stays unused for both widths.
   let personalInvite = '';
@@ -1317,7 +1335,7 @@ async function fixture() {
     }
     if(public_url)await must(p,'PUT','/api/me/muzikantkaart/public',{on:false});
   };
-  return { askedYesterday, prepareRelease, draftRelease, clearRelease, restoreTitle, cleanupDemo, prepareReminder, removeReminder, repeatAanhang, pinnedSet, koperAsk:koperAsk.id, ownerStatus, dmNotice, stageNotice, roomCode, spaceChat, sharedPost, julesID:id('Jules'), sanneID:id('Sanne'), demo, slug, secretID, secretPath, mailFollowOn, mailFollowOff, mailNoticesOn, olafMediates, olafMediatesOff, costYear, listeningCard, premiere, premiereVideo, premiereFilm, premiereVideoCard:card.id, songTopic:songTopic.id, missedTopic, newTake, listeningRelease, listeningSave, listenFollow, engineerBrief, playerGig: playerGig.id, playerBrief, playerUnsure, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, looseJam, sheetShown, penSeen, foldedStaff, stageFresh, tourFresh, waitingPhone, personalInvite, crewLink, coachBand, backSong: back.id, backFromWeek, ytStub, podiumDrums, podiumZang, remarkNotice, longTake, dropTakeDrafts };
+  return { askedYesterday, prepareRelease, draftRelease, clearRelease, restoreTitle, cleanupDemo, prepareReminder, removeReminder, repeatAanhang, pinnedSet, koperAsk:koperAsk.id, ownerStatus, dmNotice, stageNotice, roomCode, spaceChat, sharedPost, julesID:id('Jules'), sanneID:id('Sanne'), demo, slug, secretID, secretPath, mailFollowOn, mailFollowOff, mailNoticesOn, olafMediates, olafMediatesOff, costYear, listeningCard, premiere, premiereVideo, premiereFilm, premiereVideoCard:card.id, songTopic:songTopic.id, missedTopic, newTake, listeningRelease, listeningSave, listenFollow, engineerBrief, playerGig: playerGig.id, playerBrief, playerUnsure, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, looseJam, sheetShown, penSeen, foldedStaff, stageFresh, tourFresh, waitingPhone, personalInvite, freshPersonal, groupInvite: () => invitePool.group || '/', unjoin, crewLink, coachBand, backSong: back.id, backFromWeek, ytStub, podiumDrums, podiumZang, remarkNotice, longTake, dropTakeDrafts };
 }
 
 // ---------------------------------------------------------------------------

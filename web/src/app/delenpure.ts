@@ -62,6 +62,13 @@ export function voteLine(p: { kind: string; title: string; artist?: string }) {
   return p.artist ? t('delen.voteAddBy', { title: p.title, artist: p.artist }) : t('delen.voteAdd', { title: p.title });
 }
 
+/** The invite for the group chat or a direct message (A2 FT-3): the band and
+ *  what to do; a personal link greets the one it was made for. Never the
+ *  inviter (the sharer sends it) or the tier (the page says it). */
+export function inviteLine(band: string, name = '') {
+  return name ? t('delen.invitePersonal', { name, band }) : t('delen.invite', { band });
+}
+
 /** What the share sheet or the clipboard receives: the line, an arrow and the link. */
 export const shareText = (line: string, url: string) => `${line} → ${url}`;
 
