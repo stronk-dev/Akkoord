@@ -121,10 +121,10 @@ try {
     await N.until(`return /\\/band\\/leden/.test(location.pathname)&&document.body.dataset.ready==='1'`, 15000);
     await sleep(2500);
     check(await N.ev(`return !document.getElementById('secondWay')?.open`), 'Band beginnen: no second-way sheet before the first answer');
-    const nslug = (await call(N, 'GET', '/api/me')).j.workspace.slug;
+    // Alone in Noorderlicht nobody asks her (a band of one is covered), so her first answer is in De Vonk.
     const nd = new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10);
-    await call(N, 'POST', `/api/b/${nslug}/planner/events`, { day: nd, part: 'avond', kind: 'repetitie', state: 'bevestigd', start: '20:00', place: 'Oefenruimte Noord' });
-    await N.go(`/b/${nslug}/vandaag`);
+    await call(A, 'POST', '/api/planner/events', { day: nd, part: 'avond', kind: 'repetitie', state: 'bevestigd', start: '20:00', place: 'Oefenruimte Noord' });
+    await N.go(`/b/${slug}/vandaag`);
     await N.until(`return !!document.querySelector('#tKom')`, 12000);
     await N.click('#tKom');
     await N.until(`return !!document.querySelector('#inspB .plkom [data-ans=kan]')`, 9000);

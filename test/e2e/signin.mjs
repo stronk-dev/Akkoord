@@ -540,13 +540,13 @@ try {
     await V.click('#inbLogin');
     await V.until(`return document.getElementById('loginCard')?.open&&!document.getElementById('loginPasskey')?.hidden`, 9000);
     const order = await V.ev(`const ys=[...document.querySelectorAll('#loginCard .ways>button,#loginPw,#loginCodes,#loginHelp')].map(e=>e.id+':'+Math.round(e.getBoundingClientRect().top));
-      return {ys,codesShut:!document.getElementById('loginCodes').open&&document.getElementById('loginCode').offsetParent===null,invite:!!document.getElementById('loginInvite')}`);
+      return {ys,codesShut:!document.getElementById('loginCodes').open&&!document.getElementById('loginCode').checkVisibility(),invite:!!document.getElementById('loginInvite')}`);
     const ids = order.ys.map(s => s.split(':')[0]), tops = order.ys.map(s => +s.split(':')[1]);
     check(ids.join(',') === 'loginPasskey,loginPair,loginPw,loginCodes,loginHelp' && tops.every((t, i) => !i || t > tops[i - 1]) && order.codesShut && order.invite,
       'sign-in 1440: passkey, Koppel dit apparaat, password, then "Ik heb een code" folded; the invitation waits', order);
     await dk(V, 'm47-login-1440');
     await V.click('#loginCodes summary');
-    check(await V.until(`return document.getElementById('loginCodes').open&&document.querySelectorAll('#loginCodes .codeWays li').length===3&&document.getElementById('loginCode').offsetParent!==null&&!!document.querySelector('#loginCodes [data-l=restore]')`),
+    check(await V.until(`return document.getElementById('loginCodes').open&&document.querySelectorAll('#loginCodes .codeWays li').length===3&&document.getElementById('loginCode').checkVisibility()&&!!document.querySelector('#loginCodes [data-l=restore]')`),
       'Ik heb een code: one sentence per way (invite, the other device, reclaim or return), the field and the twelve words');
     await V.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
     await V.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });

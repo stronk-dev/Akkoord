@@ -953,7 +953,7 @@ onmessage = e => { const { c, b } = e.data; postMessage({ nonce: search(c, b, 0,
 #loginHelp summary{cursor:pointer;min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:6px}
 #loginHelp[open] summary .ic{transform:rotate(180deg)}
 #loginCard .ways .way{display:flex;gap:12px;align-items:center;text-align:left;width:100%;white-space:normal;min-height:56px;padding:8px 14px}
-#loginCard .ways .way>span{display:grid;gap:1px;min-width:0}#loginCard .ways .way .small{font-weight:400;opacity:.85}
+#loginCard .ways .way>span{display:grid;gap:1px;min-width:0}#loginCard .ways .way .small{font-weight:400;color:var(--mut)}#loginCard .ways .way.pri .small{color:inherit;opacity:.9}
 #loginCard .ways .way .ic{flex:none;width:22px;height:22px}
 #loginCodes summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;gap:8px;align-items:center;justify-content:space-between}
 #loginCodes summary::-webkit-details-marker{display:none}#loginCodes[open] summary .ic{transform:rotate(180deg)}
