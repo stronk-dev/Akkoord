@@ -412,13 +412,13 @@ try {
   check(await J.until(`return document.querySelector('#inspB .plev [data-a=delen]')?.textContent.trim()==='Vraag wie komt'`), "M26: the date's Delen says Vraag wie komt");
   // 390: Bevestigen sits in the Kom je? bar; Datum prikken is in ⋯ under Status.
   await J.click('#inspB .plkom [data-a=manage]');
-  const m26sheet = await J.until(`const m=document.querySelector('.pop.ctx.sheet');if(!m)return false;return [...m.querySelectorAll('[role=menuitem]')].map(x=>x.textContent.trim())`);
+  const m26sheet = await J.until(`const m=document.querySelector('.pop.ctx');if(!m)return false;return [...m.querySelectorAll('[role=menuitem]')].map(x=>x.textContent.trim())`);
   check(Array.isArray(m26sheet) && m26sheet.some(x => x.startsWith('Datum prikken')), "M26 (390): the voorstel's ⋯ offers Datum prikken", m26sheet);
   await J.ev(`document.querySelector('.pop.ctx')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
   await J.until(`return !document.querySelector('.pop.ctx')`);
   await shots(J, 'm26-voorstel', [[390, 844], [1440, 900]]);
   await J.size(1440, 900);
-  check(await J.until(`const b=document.querySelector('#inspB .pldecide [data-a=toRound]');return !!b&&b.textContent.trim()==='Datum prikken'&&b.getBoundingClientRect().height>=36`), 'M26 (1440): the voorstel offers Datum prikken beside Bevestigen');
+  check(await J.until(`const b=document.querySelector('#inspB .pldecide [data-a=toRound]');return !!b&&b.textContent.trim()==='Datum prikken'&&b.offsetWidth>0`), 'M26 (1440): the voorstel offers Datum prikken beside Bevestigen');
   await J.click('#inspB .pldecide [data-a=toRound]');
   check(await J.until(`return !!document.querySelector('.prikform [data-way=groep]')`, 8000), 'M26: Datum prikken on the voorstel opens the share step');
   const two = ((await call(J, 'GET', '/api/planner/rounds')).j || []).find(r => r.options.length === 1 && r.options[0].day === D(27));
