@@ -2520,7 +2520,7 @@ function drawMatrix() {
   const sugg = syms.filter(s => resolve(s, null, sheet.chords, song).source === 'library').length;
   const help = $('gm').querySelector<HTMLDetailsElement>('.gmHelp')?.open ?? matchMedia(DESK).matches;
   $('gm').innerHTML = `<details class="gmHelp"${help ? ' open' : ''}><summary>${uiText('firstday.help')}</summary><p>${uiText('uiLiedjes.linksStaatDeGreepVoor')} <b>${uiText('uiLiedjes.heleLiedje2')}</b>${uiText('uiLiedjes.tikOp')} <b>=</b> ${uiText('uiLiedjes.omInEenSectieEen')} <b>Shift</b> ${uiText('uiLiedjes.omMeerdereCellenTeKiezen')} <b>Alt</b> ${uiText('uiLiedjes.omEenGreepNaarEen')}</p></details><div id="gmSel" hidden></div>` +
-    (sugg ? `<p><button id="gmFix" data-tip="${uiAttribute('uiLiedjes.zetAlleVoorstellenVastAls')}">${sugg} voorstel${sugg > 1 ? 'len' : ''} vastzetten</button></p>` : '') +
+    (sugg ? `<p><button id="gmFix" data-tip="${uiAttribute('uiLiedjes.zetAlleVoorstellenVastAls')}">${esc(tn('guess.pin', sugg))}</button></p>` : '') +
     `<table><thead><tr><th class="sym">${uiText('uiLiedjes.akkoord')}</th><th data-tip="${uiAttribute('uiLiedjes.greepDieOveralGeldtTenzij')}">${uiText('uiLiedjes.heleLiedje')}</th>` +
     secs.map(x => `<th class="${view.focus === x.name ? 'focus' : ''}" data-col="${esc(x.name)}" data-tip="${uiAttribute('uiLiedjes.grepenDieIn')} ${esc(x.name)} ${uiAttribute('uiLiedjes.andersZijn')}">${esc(x.name)}</th>`).join('') + `</tr></thead><tbody>` +
     syms.map((sym, ri) => `<tr><td class="sym">${esc(showChord(sym, n))}</td><td data-r="${ri}" data-c="0">${cell(sym, null)}</td>` + secs.map((x, ci) => {
