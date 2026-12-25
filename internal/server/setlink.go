@@ -160,7 +160,7 @@ h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 0 6px}h3{font:70
 .sec{margin:8px 0}.sec h4{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#6b645c;margin:0 0 3px}
 .bars{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 4px}.bar{min-width:64px;flex:0 1 auto;border-left:2px solid #141210;padding:4px 10px 4px 8px;background:#f6f3ef;border-radius:0 6px 6px 0;font-weight:650;white-space:nowrap}
 .bar+.bar{border-left-color:#d8d2ca}.rep{align-self:center;font-size:12px;font-weight:700;color:#6b645c;padding:0 4px}.cue{margin:4px 0 2px;font-size:13px;font-style:italic;color:#6b645c}.ln{font:13px/1.35 ui-monospace,Menlo,Consolas,monospace;white-space:pre;overflow-x:auto;margin:2px 0;color:#6b645c}
-.member{border:1px solid #d8d2ca;border-radius:10px;padding:10px 14px;margin:14px 0}.member a{display:inline-flex;align-items:center;min-height:44px;font-weight:700}
+.member{border:1px solid #d8d2ca;border-radius:10px;padding:10px 14px;margin:14px 0}.member a{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;background:#141210;color:#fff;text-decoration:none;font-weight:700}
 ` + langCSS + `</style></head><body>`)
 	sb.WriteString(`<h1>` + e(sl.Name) + `</h1><p class="sub">` + e(t.T("pub.set.sub", "band", band)) + `</p>`)
 	var when []string
