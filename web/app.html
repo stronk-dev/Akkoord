@@ -2760,6 +2760,14 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
   html body :is(.nightwalkadd :is(button,select,input[name=wname]),.nightcell button,.nightpick button){min-height:48px}
   html body .choices button{min-height:46px}
 }
+/* A finger above 700 px (a tablet, a phone held sideways): the desktop layout's own component rules
+   (an id toolbar's 36 px buttons, a filter chip's 28 px) outweigh the O22 line above, which on a phone
+   has the phone layout's rules to win against. Here the minimum wins outright; the exemptions are the
+   O22 ones (a control laid inside a target of its own). A mouse never matches. */
+@media (pointer:coarse) and (min-width:701px){
+  html body :is(button,a.btn,[role=button],[role=tab],summary,select,input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file],[type=hidden])):not(.ak-showparts,.plgrid .pday .pp){min-height:44px!important}
+  html body :is(button,a.btn,[role=button],[role=tab],summary):not(.ak-showparts,.plgrid .pday .pp,.plgrid .pday .dn){min-width:44px!important}
+}
 /* The narrowest phones (320 px): with 44 px targets the Gids's and Prikbord's opening lines would push
    the first result under the phone bar (O22); the result itself says how names are shared. */
 @media (max-width:340px){.mkintro>p.small,.pkintro>p.small{display:none}}
