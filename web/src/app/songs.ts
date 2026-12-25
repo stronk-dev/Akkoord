@@ -31,6 +31,8 @@ import { renderPages, headInfo, notesSection, PAGE_CSS, type RenderOpts, type Cu
 import { myVoices, playsKeys, renameCueName } from '../song/cues.ts';
 import { ownSounds, ownSoundScope, setOwnSound, onOwnSounds } from './ownsounds.ts';
 import { nextOwn } from './nextown.ts';
+import { midiSends, midiSound, midiFresh, midiNow } from './midi.ts';
+import { soundAt } from './midimap.ts';
 import { paperFrame, holes, setSheets, pageRule, bindingGutter } from '../song/paper.ts';
 import { strokeFloor } from '../song/staff.ts';
 import { transposeSource, NEW_SONG, STATUSES, statusLabel, statusFromText } from '../song/edit.ts';
@@ -4739,7 +4741,7 @@ function stageRender() {
   if (scrolling) st.scrollTop = top;
   stagePages = f.pages;
   if (!scrolling) showStagePage();
-  else { $('stageP').textContent = tr('set.scroll'); drawDots() }
+  else { $('stageP').textContent = tr('set.scroll'); drawDots(); midiHere() }
   fitStageHead(st);
   stageQueueInfo(); stageSource();
   if (!remoteTurn) stageReflow();
@@ -4965,6 +4967,19 @@ function showLabel() {
   $('stagePlay').hidden = away;
   drawDots();
   nextShow();
+  midiHere();
+}
+/**
+ * MIDI out (M61): my own sound (W80) in effect at the section I read, as a
+ * program change on my keyboard. Called after every turn and render, mine or
+ * the Samen leader's; costs nothing unless this device sends MIDI.
+ */
+function midiHere(seq?: number) {
+  const st = $('stage');
+  if (!midiSends() || st.hidden || curEntry()?.kind === 'break') return;
+  const items = [...st.querySelectorAll<HTMLElement>('[data-seq],.ak-cue[data-cue="keys"]')].map(el => el.classList.contains('ak-cue')
+    ? { patch: el.querySelector('.ak-patch:not(.ak-patchadd)')?.textContent ?? '' } : { seq: Number(el.dataset.seq) });
+  midiSound(qi + ':' + songKey(), soundAt(items, seq ?? stagePosition().section));
 }
 /** Page indicator: one dot per page, the current one filled; tap a dot to go there. */
 function drawDots() {
@@ -5135,7 +5150,7 @@ function markNow(seq: number | null) {
   const st = $('stage'), was = st.querySelector<HTMLElement>('.ak-now');
   if (was && seq !== null && was.dataset.seq === String(seq)) return;
   st.querySelectorAll('.ak-now').forEach(el => el.classList.remove('ak-now'));
-  if (seq !== null) st.querySelectorAll(`[data-seq="${seq}"]`).forEach(el => el.classList.add('ak-now'));
+  if (seq !== null) { st.querySelectorAll(`[data-seq="${seq}"]`).forEach(el => el.classList.add('ak-now')); midiHere(seq) }
 }
 /** Bring the section at song time t into view: its page, the band's chunk, or the scroll position. */
 function autoShow(t: number, dt: number) {
@@ -5261,7 +5276,7 @@ function sectionStep(d: number) {
     const to = Math.max(0, seq) + d;
     if (to > last || to < 0) { stageGo(d); return }
     if (!$('stage').querySelector(`[data-seq="${to}"]`)) { stageGo(d); return }
-    stageFollow(to); stageMoved();
+    stageFollow(to); stageMoved(); midiHere(to);
     return;
   }
   const now = nowS();
@@ -5337,7 +5352,7 @@ async function stageOpen(source?:{id:number;rev:number}, remote=false) {
   const replacing=!$('stage').hidden;
   if(replacing){autoStop();inkStop();viewSemis=0}
   $('stage').scrollTop=0;
-  stagePage = 0; autoP = 0; drawAuto(); $('stage').hidden = false; $('stageNav').hidden = false; stageRender();
+  stagePage = 0; autoP = 0; drawAuto(); midiFresh(); $('stage').hidden = false; $('stageNav').hidden = false; stageRender();
   // Another device of mine may have changed a reading view (M29): read the list again, redraw if it moved.
   { const id = stageSongId(), was = pdfFor(id)?.file + ':' + pdfFor(id)?.rev;
     void loadReadings(true).then(() => { if (!$('stage').hidden && id === stageSongId() && pdfFor(id)?.file + ':' + pdfFor(id)?.rev !== was) stageRender() }) }
@@ -6239,7 +6254,10 @@ function bind() {
     // A tap turns at the outer thirds: on the click for a mouse, on the release for a finger or pen
     // (a touch tap's click can be late or missing), never twice.
     const tapTurn = (x: number) => { const f = x / innerWidth; if (f > 2/3) stageGo(1); else if (f < 1/3) stageGo(-1); else toggleStageBar() };
-    const busy = (t: EventTarget | null) => stageLocked() || !!(t as HTMLElement)?.closest?.('button,a,input,select,.stbar,#inkBar') || document.body.classList.contains('inking');
+    // With MIDI out, my own sound on the page is a key: a tap sends it now (M61), and never turns.
+    const ownPatch = (t: EventTarget | null) => midiSends() ? (t as HTMLElement)?.closest?.<HTMLElement>('#stage .ak-patch:not(.ak-patchadd)') ?? null : null;
+    const busy = (t: EventTarget | null) => stageLocked() || !!(t as HTMLElement)?.closest?.('button,a,input,select,.stbar,#inkBar') || !!ownPatch(t) || document.body.classList.contains('inking');
+    st.addEventListener('click', e => { const b = ownPatch(e.target); if (b && !stageLocked() && midiNow(b.textContent ?? '')) stageToast(tr('midi.sent', { sound: b.textContent ?? '' }), 1800) });
     st.addEventListener('pointerdown', e => {
       if (scrolling || busy(e.target) || e.button > 0 || inkTook(e)) return;
       x0 = e.clientX; y0 = e.clientY; t0 = performance.now(); pid = e.pointerId; dragging = false; swiped = false;

@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-25-midi",
+    "date": "2026-12-25",
+    "title": "MIDI: bladeren met een pad, je klank naar je keyboard",
+    "items": [
+      "Bij Pedaal (Ik, Instellingen, en op het podium) kun je nu MIDI aanzetten, in Chrome of Edge op een computer of Android. Een drumpad, MIDI-voetschakelaar of toets van je keyboard wijs je dan toe zoals een pedaaltoets. Leid je Samen, dan bladert je pad voor iedereen.",
+      "Speel je toetsen, kies dan bij Klank sturen naar je keyboard. Op het podium gaat het getal uit jouw klank (A12 Hammond wordt programma 12) als programmawissel naar je keyboard, bij elk liedje en bij de sectie met een toetsenklank. Tik op je klank om hem meteen te sturen.",
+      "Safari heeft geen MIDI; daar staat dat er nu bij. Een pedaal dat toetsen stuurt werkt overal. Alles blijft op je eigen apparaat."
+    ]
+  },
+  {
     "id": "2026-12-25-een-manier-van-kiezen",
     "date": "2026-12-25",
     "title": "Wat aan staat, zie je overal hetzelfde",
