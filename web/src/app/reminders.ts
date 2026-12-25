@@ -1,5 +1,5 @@
 import { t as uiText, uiAttribute } from './i18n.ts';
-import { t } from './i18n.ts';
+import { t, tn } from './i18n.ts';
 import { api, app, band, esc, full, tier, toast, type MyBand, may } from './core.ts';
 import { row } from './settingsui.ts';
 import { icon } from './icons.ts';
@@ -31,7 +31,7 @@ export async function sendReminder(button: HTMLElement, question: Question, slug
   // Herinner says honestly whom it cannot reach (M38, A2 BC-5): who has no notices on sees it only in the app.
   const reached = r.j.reached ?? [], unreached = names ? names.filter(n => !reached.includes(n)) : r.j.app ?? [];
   toast(r.j.already ? uiText('uiAgenda.erIsVandaagAlEen') : unreached.length && 'event' in question
-    ? t('firstday.remindUnreached', { names: unreached.join(', ') })
+    ? tn('firstday.remindUnreached', unreached.length, { names: unreached.join(', ') })
     : `${uiText('uiOpnames.alleen')} ${who} ${uiText('uiAgenda.krijgtEenMeldingWeSlaan')}`, unreached.length ? 9000 : 5000);
 }
 
