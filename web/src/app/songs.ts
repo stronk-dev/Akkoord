@@ -1991,7 +1991,8 @@ function drawList() {
     // Niet meer is a status filter like the others (K38: the old archive of Overleg), shown once a song has it.
     // Alle leaves those songs out unless you search for one ("speelden we dat vroeger niet?").
     const retired = band.filter(b => b.status === 'nietmeer').length;
-    $('sFilter').innerHTML = [['', tr('songs.all')], ...STATUSES.filter(([k]) => k !== 'nietmeer' || retired || view.filter === k).map(([k]) => [k, statusName(k)])].map(([k, l]) => `<button class="sm${view.filter === k ? ' on' : ''}" data-f="${k}">${k ? `${icon(STATUS_IC[k], '')}` : ''}${l}${k ? ` <span class="small">${band.filter(b => b.status === k).length}</span>` : ''}</button>`).join('') + staleChip(view.filter) + bareChip(view.filter) + filterButton();
+    // The status choice is the segmented filter (Pick a view); the Filters opener closes its frame, outside the group.
+    $('sFilter').innerHTML = `<span class="seg sfstatus"><span class="sfgroup" role="group" aria-label="${esc(tr('songs.status'))}">` + [['', tr('songs.all')], ...STATUSES.filter(([k]) => k !== 'nietmeer' || retired || view.filter === k).map(([k]) => [k, statusName(k)])].map(([k, l]) => `<button class="sm${view.filter === k ? ' on' : ''}" data-f="${k}" aria-pressed="${view.filter === k}">${k ? `${icon(STATUS_IC[k], '')}` : ''}${l}${k ? ` <span class="small">${band.filter(b => b.status === k).length}</span>` : ''}</button>`).join('') + staleChip(view.filter) + bareChip(view.filter) + '</span>' + filterButton() + '</span>';
     // E87: the panel's filters narrow every list below (status, Lang niet gespeeld, Zonder bronnen, search).
     const inPlayAll = band.filter(inPlay), playing = inPlayAll.filter(passes);
     const stale = staleList(view.filter, playing.filter(s => match(s.title + ' ' + s.artist)), drawList);

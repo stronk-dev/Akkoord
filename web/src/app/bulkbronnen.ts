@@ -267,7 +267,7 @@ export async function openBulkSources(o: { title: string; ids: number[]; onSaved
 // ---------- the repertoire filter "Zonder bronnen" ----------
 export const BARE_FILTER = 'bronnen';
 export const bareChip = (filter: string) =>
-  `<button class="sm${filter === BARE_FILTER ? ' on' : ''}" data-f="${BARE_FILTER}" data-tip="${uiAttribute('uiLiedjes.liedjesZonderYouTubeSpotifyDeezer')}">${uiText('uiLiedjes.zonderBronnen')}</button>`;
+  `<button class="sm${filter === BARE_FILTER ? ' on' : ''}" data-f="${BARE_FILTER}" aria-pressed="${filter === BARE_FILTER}" data-tip="${uiAttribute('uiLiedjes.liedjesZonderYouTubeSpotifyDeezer')}">${uiText('uiLiedjes.zonderBronnen')}</button>`;
 const bare = new Map<string, boolean>();
 let loading = false;
 /**

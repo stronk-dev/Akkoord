@@ -319,8 +319,8 @@ export function initPractice() {
   document.head.append(st);
   const v = $('vPrac');
   v.innerHTML = `<div class="prwrap"><div class="prhead"><h2 data-i18n="rail.oefenen">${msg('rail.oefenen')}</h2><div class="seg" role="tablist" aria-label="${esc(msg('rail.oefenen'))}" data-i18n-label="rail.oefenen">
-    <button data-tab="lijst" data-tour="practise" data-i18n="learn.list" data-i18n-tip="learn.listHint" data-tip="${esc(msg('learn.listHint'))}">${msg('learn.list')}</button>
-    <button data-tab="wissels" data-i18n="learn.trainer" data-i18n-tip="learn.trainerHint" data-tip="${esc(msg('learn.trainerHint'))}">${msg('learn.trainer')}</button></div>
+    <button role="tab" data-tab="lijst" data-tour="practise" data-i18n="learn.list" data-i18n-tip="learn.listHint" data-tip="${esc(msg('learn.listHint'))}">${msg('learn.list')}</button>
+    <button role="tab" data-tab="wissels" data-i18n="learn.trainer" data-i18n-tip="learn.trainerHint" data-tip="${esc(msg('learn.trainerHint'))}">${msg('learn.trainer')}</button></div>
     <span class="prtools"><a class="btn sm" id="prGrips" data-i18n="rail.grepen" data-i18n-tip="learn.findShape" href="/grepen" data-tip="${esc(msg('learn.findShape'))}">${icon('chords')} ${msg('rail.grepen')}</a>
     <button class="sm" id="prTune" data-i18n="set.tune" data-i18n-tip="learn.tuneHint" data-tip="${esc(msg('learn.tuneHint'))}">${icon('note')} ${msg('set.tune')}</button></span></div>
     <section id="prLijst"></section><section id="prWissel" hidden></section></div>`;
@@ -959,9 +959,9 @@ async function drawWissel() {
     <span class="sp"></span><button class="sm" id="prAddColl" hidden>${icon('list')} ${msg('learn.add')}</button><button class="sm" id="prFind" hidden data-tip="${esc(msg('learn.whereHint'))}">${msg('learn.where')}</button><button class="sm" id="prSnap" hidden data-tip="${esc(msg('learn.saveHint'))}">${icon('plus')} ${msg('learn.save')}</button></div>
     <p class="small" id="prBronNote">${msg('learn.lookup')}</p>
     <div class="seg prmodes" role="tablist" aria-label="${esc(msg('learn.type'))}">
-      <button data-mode="wissels" data-tip="${esc(msg('learn.changesHint'))}">${msg('learn.changes')}</button>
-      <button data-mode="reeks" data-tip="${esc(msg('learn.sequenceHelp'))}">${msg('learn.series')}</button>
-      <button data-mode="mix" data-tip="${esc(msg('learn.shuffleHint'))}">${msg('learn.shuffle')}</button></div>
+      <button role="tab" data-mode="wissels" data-tip="${esc(msg('learn.changesHint'))}">${msg('learn.changes')}</button>
+      <button role="tab" data-mode="reeks" data-tip="${esc(msg('learn.sequenceHelp'))}">${msg('learn.series')}</button>
+      <button role="tab" data-mode="mix" data-tip="${esc(msg('learn.shuffleHint'))}">${msg('learn.shuffle')}</button></div>
     <div id="prDrillBox"></div><div id="prList"></div>`;
   if (!bronSel) { $('prBronNote').textContent = msg('learn.noSources'); return }
   const want = bronSel + '|' + bronSec;

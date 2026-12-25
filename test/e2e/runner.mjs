@@ -275,6 +275,8 @@ const JOBS = {
   // A home without a band: Niet meer volgen, oud-lid home, Aanhang worden (PERSONAS R8, R10, M2).
   // The phone bar per tier and the chat landing (U50); the db sets the tiers.
   sectiontabs:    { est: 22,  setup: c => [c.newBand('Wolven'), c.newBand('Koperkapel'), c.bin, c.db] },
+  // Pick a view (COH-5): the chosen tab or segment in ink, one keyboard behaviour.
+  viewpick:       { est: 40,  setup: c => [c.newBand('Wolven')] },
   phonebar:       { est: 40,  setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.direct(1), c.db] },
   widths:         { est: 25,  setup: c => [c.newBand('Wolven'), c.bin, c.db] },
   contrast:       { est: 90,  server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
