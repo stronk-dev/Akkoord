@@ -29,7 +29,7 @@ import { withoutSolo } from '../song/solo.ts';
 import { renderPages, headInfo, notesSection, PAGE_CSS, type RenderOpts, type CueView } from '../song/render.ts';
 import { myVoices, playsKeys } from '../song/cues.ts';
 import { ownSounds, setOwnSound, onOwnSounds } from './ownsounds.ts';
-import { midiSends, midiSound, midiFresh } from './midi.ts';
+import { midiSends, midiSound, midiFresh, midiNow } from './midi.ts';
 import { soundAt } from './midimap.ts';
 import { paperFrame, holes, setSheets, pageRule, bindingGutter } from '../song/paper.ts';
 import { strokeFloor } from '../song/staff.ts';
@@ -6055,7 +6055,10 @@ function bind() {
     // A tap turns at the outer thirds: on the click for a mouse, on the release for a finger or pen
     // (a touch tap's click can be late or missing), never twice.
     const tapTurn = (x: number) => { const f = x / innerWidth; if (f > 2/3) stageGo(1); else if (f < 1/3) stageGo(-1); else toggleStageBar() };
-    const busy = (t: EventTarget | null) => stageLocked() || !!(t as HTMLElement)?.closest?.('button,a,input,select,.stbar,#inkBar') || document.body.classList.contains('inking');
+    // With MIDI out, my own sound on the page is a key: a tap sends it now (M61), and never turns.
+    const ownPatch = (t: EventTarget | null) => midiSends() ? (t as HTMLElement)?.closest?.<HTMLElement>('#stage .ak-patch:not(.ak-patchadd)') ?? null : null;
+    const busy = (t: EventTarget | null) => stageLocked() || !!(t as HTMLElement)?.closest?.('button,a,input,select,.stbar,#inkBar') || !!ownPatch(t) || document.body.classList.contains('inking');
+    st.addEventListener('click', e => { const b = ownPatch(e.target); if (b && !stageLocked() && midiNow(b.textContent ?? '')) stageToast(tr('midi.sent', { sound: b.textContent ?? '' }), 1800) });
     st.addEventListener('pointerdown', e => {
       if (scrolling || busy(e.target) || e.button > 0 || inkTook(e)) return;
       x0 = e.clientX; y0 = e.clientY; t0 = performance.now(); pid = e.pointerId; dragging = false; swiped = false;

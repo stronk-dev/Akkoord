@@ -4483,7 +4483,7 @@ For bands that play out. The set, clock and page controls work locally. Live fol
   goes out as a program change when a song opens and at the section that
   holds the cue (the last cue before carries on), after the reader's own turn
   or the Samen leader's; the same program is not repeated within a song, and
-  a sound without a number sends nothing. Without Web MIDI (Safari, on iPhone,
+  a sound without a number sends nothing. A phone screen can hold several sections, so a tap on the own sound on Podium sends it at once (a toast says so) and never turns the page. Without Web MIDI (Safari, on iPhone,
   iPad and Mac) one line says so and that a key pedal works. Everything stays
   on the device. On a single sheet a song pedal offers
   to play the next set in this band. An appointment supplies its date, with

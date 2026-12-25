@@ -41,6 +41,7 @@ const openPedal = async p => {
   await p.click('[data-ik=pedal]');
   return p.until(`return document.getElementById('pedalDlg')?.open && !!document.getElementById('pdMidi')`);
 };
+const toMidi = p => p.ev(`document.getElementById('pdMidi')?.scrollIntoView({block:'end'})`);
 const midiState = p => p.ev(`return document.getElementById('pdMidi')?.dataset.midi`);
 const localOnly = p => p.ev(`return performance.getEntriesByType('resource').map(e=>e.name).filter(u=>!u.startsWith(location.origin))`);
 
@@ -78,7 +79,7 @@ try {
     check(await openPedal(A), `${w}: the Pedaal page has a MIDI part`);
     check(await midiState(A) === 'off' && await A.ev('return window.__midiAsked') === 0, `${w}: MIDI is off and the browser was not asked`, [await midiState(A), await A.ev('return window.__midiAsked')]);
     check(await A.ev(`return document.querySelector('#pdMidi [data-p=midi]')?.textContent==='MIDI gebruiken'&&/De browser vraagt eerst toestemming/.test(pdMidi.textContent)`), `${w}: "MIDI gebruiken", and the line says the browser asks first`);
-    await shots(A, `uit-${w}`);
+    await toMidi(A); await shots(A, `uit-${w}`);
     await A.ev(`document.getElementById('pedalDlg').close()`);
   }
   await A.size(390, 844);
@@ -96,9 +97,9 @@ try {
   await A.ev(`__midiIn(0x99,36,100)`);
   check(await A.until(`return JSON.parse(localStorage.getItem('akkoord.pedal')||'{}')['midi:10:n36']==='page+'`), 'the pad note is mapped to Volgende pagina (this device)');
   check(await A.ev(`return document.querySelector('#pedalDlg tr[data-act="page+"] .pd-key')?.textContent.includes('C2 · kanaal 10')`), 'the mapping table names the pad');
-  await shots(A, 'aan-390');
+  await toMidi(A); await shots(A, 'aan-390');
   await A.size(1440, 900); await sleep(300);
-  await shots(A, 'aan-1440');
+  await toMidi(A); await shots(A, 'aan-1440');
   await A.ev(`document.getElementById('pedalDlg').close()`);
 
   // A reload: MIDI comes back on (the member left it on) and the pad works without the page.
@@ -116,7 +117,7 @@ try {
   const prefs = await N.ev(`return JSON.parse(localStorage.getItem('akkoord.midi'))`);
   check(prefs.out === 'out1' && prefs.ch === 2 && prefs.from1 === true, 'output, channel 2, counting from 1 (this device)', prefs);
   check(await N.until(`return document.getElementById('pdMidiCh')?.value==='2'`), 'the choice stays shown');
-  await shots(N, 'uit-sturen-390');
+  await toMidi(N); await shots(N, 'uit-sturen-390');
   await N.ev(`document.getElementById('pedalDlg').close()`);
 
   // ---------- Samen: Anna's pad turns, Noor's keyboard follows the sound ----------
@@ -144,13 +145,15 @@ try {
   const s1 = await sent();
   check(s1.some(m => m[0] === 0xC1 && m[1] === 11), 'at the chorus: 12 Hammond goes out as program 12 (11 from 0)', { hits, s1 });
   check(s1.every((m, i) => i === 0 || m[1] !== s1[i - 1][1]), 'the same program is never sent twice in a row', s1);
-  for (let i = 0; i < 10 && !(await N.ev(`return window.__midiSent.filter(m=>m[1]===2).length>=2`)); i++) {
-    const cur = await N.ev(`return document.getElementById('stage').dataset.cur`);
-    await A.ev(`__midiIn(0x99,36,100)`);
-    await N.until(`return document.getElementById('stage').dataset.cur!==${JSON.stringify(cur)}`, 8000);
-    await sleep(300);
-  }
-  check((await sent()).filter(m => m[1] === 2).length >= 2, 'the second verse brings A3 Grand back', await sent());
+  // On a phone one screen holds the chorus, the second verse (piano) and the next chorus: a tap on her own sound sends it now.
+  const cur = await N.ev(`return document.getElementById('stage').dataset.cur`);
+  const grand = `[...document.querySelectorAll('#stage .ak-page:not([hidden]) .ak-patch')].find(b=>b.textContent==='A3 Grand')`;
+  check(await N.until(`return !!${grand}`), 'the second verse\'s A3 Grand is on Noor\'s screen', await N.ev(`return [...document.querySelectorAll('#stage .ak-page:not([hidden]) .ak-patch')].map(b=>b.textContent)`));
+  const n0 = (await sent()).length;
+  await N.ev(`${grand}.click()`);
+  check(await N.until(`return window.__midiSent.length===${n0 + 1}&&window.__midiSent.at(-1)[1]===2`), 'a tap on A3 Grand sends program 3 at once', await sent());
+  check(await N.until(`return /A3 Grand naar je keyboard gestuurd/.test(document.getElementById('toast').textContent)`, 3000), 'and says so', await N.text('#toast'));
+  check(await N.ev(`return document.getElementById('stage').dataset.cur`) === cur, 'the tap does not turn the page');
   if (shotDir) { await shots(A, 'podium-leider-390'); await shots(N, 'podium-volger-390') }
   for (const [n, p] of [['Anna', A], ['Noor', N]]) check((await localOnly(p)).length === 0, `${n}: no request left this server`, await localOnly(p));
   await action(A, 'Stoppen');
@@ -173,7 +176,7 @@ try {
     check(await openPedal(S), `${w}: Safari: the Pedaal page opens`);
     check(await midiState(S) === 'none', `${w}: Safari: the MIDI part says the browser has none`, await midiState(S));
     check(await S.ev(`return /Deze browser kan geen MIDI/.test(pdMidi.textContent)&&/pedaal dat toetsen stuurt werkt hier wel/.test(pdMidi.textContent)&&!pdMidi.querySelector('button')`), `${w}: Safari: one line with what works, no dead button`, await S.text('#pdMidi'));
-    await shots(S, `safari-${w}`);
+    await toMidi(S); await shots(S, `safari-${w}`);
     await S.ev(`document.getElementById('pedalDlg').close()`);
   }
 } catch (e) { check(false, 'midi: ' + e.message) }

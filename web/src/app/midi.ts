@@ -100,5 +100,12 @@ export function midiSound(where: string, patch: string | null) {
     last = key;
   }, 80);
 }
+/** A tap on my own sound: send it at once, even when it was the last one sent. False without a number. */
+export function midiNow(patch: string): boolean {
+  const program = programOf(patch, prefs.from1), out = access?.outputs.get(prefs.out);
+  if (program === null || !out?.send) return false;
+  try { out.send(pcMessage(prefs.ch, program)) } catch { return false }
+  return true;
+}
 /** Podium opened again: the first sound is sent even when it did not change. */
 export const midiFresh = () => { last = '' };
