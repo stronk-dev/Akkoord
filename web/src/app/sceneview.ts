@@ -50,7 +50,7 @@ type Route = { kind: 'luisteren' } | { kind: 'voorjou' } | { kind: 'scene' } | {
 
 const TABS: [Tab, string, string, string][] = [
   ['voorjou', '/scene', 'user', 'firstguide.forYou'],
-  ['luisteren', '/scene/luisteren', 'play', 'firstchannel.listen'],
+  ['luisteren', '/scene/luisteren', 'play', 'scene.tabReleased'], // M54: Uitgebracht, so Luisteren stays the song mode
   ['pleinen', '/scene/pleinen', 'globe', 'talk.pleinen'],
   ['prikbord', '/scene/prikbord', 'flag', 'landing.ss2H'],
   ['agenda', '/scene/spelen', 'calendar', 'landing.ss1H'],

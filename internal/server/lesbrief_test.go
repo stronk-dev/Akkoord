@@ -562,7 +562,7 @@ func TestLessonPractice(t *testing.T) {
 	yesterday := time.Now().AddDate(0, 0, -1).Format("2006-01-02")
 	st.DB.Exec(`UPDATE lesson_brief_links SET practice_for = ? WHERE ref = ?`, yesterday, link.Ref)
 	page = get("", 200)
-	if strings.Contains(page, "Oefenen voor") || !strings.Contains(page, "<h2>Oefenlijst van de les van "+textFor("nl").When(yesterday)+"</h2>") || !strings.Contains(page, "Die les is geweest") {
+	if strings.Contains(page, "Oefenen voor") || !strings.Contains(page, "<h2>Werklijst van de les van "+textFor("nl").When(yesterday)+"</h2>") || !strings.Contains(page, "Die les is geweest") {
 		t.Fatalf("past list:\n%s", page)
 	}
 

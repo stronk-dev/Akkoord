@@ -63,6 +63,7 @@ try {
   await A.go(`/opnames/${rec}`);
   const bar = '#rCf > form.rcbar textarea';
   check(await A.until(`return !!document.querySelector(${JSON.stringify(bar)})`, 15000), 'take: the composer under the lane');
+  check(await A.ev(`const ta=document.querySelector(${JSON.stringify(bar)}),p=document.getElementById(ta.getAttribute('aria-describedby')||'-');return !!p&&p.textContent.includes('Wie deze opname mag horen, leest dit.')`), 'M54: the take composer says who reads it, described by the field');
   await A.ev(`document.querySelector(${JSON.stringify(bar)}).focus()`);
   await insert(A, LONG);
   await sleep(300);
@@ -121,6 +122,7 @@ try {
   const field = `${note} textarea, ${note} input[name=t]`;
   check(await A.until(`return !!document.querySelector(${JSON.stringify(field)})`, 15000), 'note: the note field on the agenda point');
   check(await A.ev(`return !!document.querySelector(${JSON.stringify(note + ' .mfw textarea')})`), 'note: the note field is the shared composer field');
+  check(await A.ev(`const ta=document.querySelector(${JSON.stringify(note + ' textarea')}),p=document.getElementById(ta.getAttribute('aria-describedby')||'-');return !!p&&p.textContent.includes('De band leest dit')`), 'M54: the rehearsal note says the band reads it, described by the field');
   await A.ev(`document.querySelector(${JSON.stringify(field)}).focus()`);
   await insert(A, 'Neem de capo mee ');
   await insert(A, '@');

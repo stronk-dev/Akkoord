@@ -56,6 +56,7 @@ const CSS = `
 #rmPop .rp-who{display:flex;align-items:center;gap:6px;font-weight:600;padding-right:36px;flex-wrap:wrap}
 #rmPop .rp-role{font:600 11px/18px Inter,system-ui,sans-serif;padding:0 8px;border-radius:999px;color:#fff;background:var(--rmc)}
 #rmPop .rp-anc{font-size:12.5px;color:var(--mut);margin-top:2px;overflow-wrap:anywhere}
+#rmPop .rp-who{font-size:12px;color:var(--mut);margin:2px 0 0}
 #rmPop .rp-body{margin:6px 0 0;overflow-wrap:anywhere;white-space:pre-wrap}
 #rmPop .rp-reps{list-style:none;margin:6px 0 0;padding:0}
 #rmPop .rp-reps li{border-top:1px solid var(--line);padding:6px 0 0;margin-top:6px;font-size:13.5px;overflow-wrap:anywhere}
@@ -207,7 +208,8 @@ async function open(root: HTMLElement, song: number, id: number | 'draft', opts:
     const names = rolesOf(song)?.names ?? [];
     draftRole = d.anchor.kind === 'text' || d.anchor.kind === 'bars' ? laneRoleAt(src, d.anchor.row, names) : '';
     pop.innerHTML = `${x}${who(app.me?.name ?? '')}<div class="rp-anc">${esc(anchorWords(d.anchor, d.place, src))}</div>
-      <form data-rp-form="new"><input name="t" maxlength="4000" autocomplete="off" placeholder="${uiAttribute('remark.placeholder')}" aria-label="${uiAttribute('remark.label')}">${roleChipHtml(names, draftRole, 'data-rp-role')}<button class="pri" type="submit">${uiText('remark.post')}</button></form>`;
+      <p class="small rp-who" id="rpWho">${uiText('whoSees.band')}</p>
+      <form data-rp-form="new"><input name="t" maxlength="4000" autocomplete="off" placeholder="${uiAttribute('remark.placeholder')}" aria-label="${uiAttribute('remark.label')}" aria-describedby="rpWho">${roleChipHtml(names, draftRole, 'data-rp-role')}<button class="pri" type="submit">${uiText('remark.post')}</button></form>`;
     pop.setAttribute('aria-label', uiText('remark.label'));
     pop.hidden = false; place(opts.scroll ?? true);
     pop.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true });

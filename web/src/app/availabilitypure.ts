@@ -29,7 +29,9 @@ export function rangePreview(days: string[], part: RangePart, answer: Answer, me
   const mine = new Map(rows.filter(r => r.member === member).map(r => [r.day + r.part, r]));
   return days.flatMap(day => (part === 'dag' ? PARTS : [part]).map(part => {
     const row = mine.get(day + part);
-    const skip = row?.auto || row?.override || row?.busy?.length ? 'busy' :
+    // A personal afwezig (M27) is named as such; other automatic answers come from a band.
+    const skip = (row?.busy as { state?: string }[] | undefined)?.some(b => b.state === 'afwezig') ? 'away' :
+      row?.auto || row?.override || row?.busy?.length ? 'busy' :
       row?.answer === answer ? 'same' : row && !replace ? 'keep' : '';
     const base = { day, part, answer: row?.answer || '', updated_at: row?.updated_at || 0,
       confirmed_at: row?.confirmed_at || 0, weekly: !!row?.weekly };

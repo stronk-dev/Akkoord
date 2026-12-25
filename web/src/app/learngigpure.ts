@@ -33,3 +33,12 @@ export function learnAction(c: Candidate | undefined, event: number): 'make' | '
   if (!c?.list) return 'make';
   return c.list.event === event ? 'update' : 'replace';
 }
+
+/** The song verb "Op de werklijst van…" (M54, A2 COH-3): the players to choose from,
+ *  "mij" first (one's own werklijst), then the others in the order the band lists them. */
+export function songListRows(members: (LearnMember & { roles?: string[] })[], me: number, meLabel: string): { id: number; name: string; detail?: string }[] {
+  const players = members.filter(m => !m.tier || m.tier === 'lid' || m.tier === 'invaller');
+  const self = players.find(m => m.id === me);
+  return [...(self ? [{ id: self.id, name: meLabel, detail: self.roles?.join(' · ') }] : []),
+    ...players.filter(m => m.id !== me).map(m => ({ id: m.id, name: m.name, detail: m.roles?.join(' · ') }))];
+}

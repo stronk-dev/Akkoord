@@ -109,7 +109,7 @@ export function editTiming(h:Host){
       <select aria-label="${uiAttribute('uiLiedjes.bronOmTeKopieren')}">${list.map((x,i)=>`<option value="${i}">${esc(x.name)}</option>`).join('')}</select>
       <label>${uiText('uiLiedjes.verschuif')} <input type="number" step=".1" value="0" aria-label="${uiAttribute('uiLiedjes.verschuivingInSeconden')}"></label>${btn('copy',uiText('songKey.use'))}</div></details>`:''}
     ${h.recording&&h.automaticReason&&!h.current.proposal?`<p class="small">${uiText('uiLiedjes.automatischeTimingStaatUit')} ${h.automaticReason==='plan'?uiText('uiLiedjes.voorDezeBand'):uiText('uiLiedjes.opDezeServer')}${uiText('uiLiedjes.jeKuntZelfDeTijden')}</p>`:''}
-    ${h.current.proposal?.blocks.length?`<p class="te-row">${btn('proposal',uiText('uiLiedjes.voorstelBekijken'))}<span class="small">${h.current.proposal.vocal?uiText('family.vocals'):'Mix'} ${uiText('uiLiedjes.nogNalopen')}</span></p>`:''}
+    ${h.current.proposal?.blocks.length?`<p class="te-row">${btn('proposal',uiText('guess.view'))}<span class="small">${h.current.proposal.vocal?uiText('family.vocals'):'Mix'} ${uiText('uiLiedjes.nogNalopen')}</span></p>`:''}
     ${h.current.rev>1?`<details class="te-history"><summary>${uiText('uiAgenda.eerdereVersies')}</summary><div class="te-row"></div></details>`:''}
     <p class="small">${uiText('uiLiedjes.tikOpBegintNuOf')}</p></div>
     <div class="te-list"></div></main>

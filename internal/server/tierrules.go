@@ -80,7 +80,7 @@ var tierRules = []tierRule{
 	{Key: ruleGeld, Invaller: true, Dutch: "De pot van de band: je eigen regels, Betaald en gages",
 		Routes: []string{"GET /api/pot", "POST /api/pot/settlements/{id}/paid", "GET /api/pot/gage"}},
 	{Key: ruleBezetting, Invaller: true, Dutch: "Wie wat speelt: je vaste rollen, de bezetting van een liedje en van een datum",
-		Routes: []string{"PUT /api/planner/roles", "PUT /api/songroles/{id}", "PUT /api/planner/events/{id}/lineup", "POST /api/planner/events/{id}/lineup/take"}},
+		Routes: []string{"PUT /api/planner/roles", "PUT /api/songroles/{id}", "PUT /api/planner/events/{id}/lineup", "POST /api/planner/events/{id}/lineup/take", "POST /api/planner/events/{id}/lineup/ask"}},
 	{Key: ruleOefenruimte, Invaller: true, Dutch: "Een slot in de gedeelde oefenruimte boeken",
 		Routes: []string{"GET /api/rooms", "GET /api/rooms/{id}", "POST /api/rooms/{id}/bookings", "DELETE /api/rooms/{id}/bookings/{booking}"}},
 	// Lesbrief links (lesbrief.go): a teacher shares a setlist with pupils and

@@ -1422,7 +1422,7 @@ func (s *Store) UpdateLine(ctx context.Context, id, lineID, baseRev int64, e Lin
 	if err == nil && gig.ID != 0 {
 		// The mediator is outside the band. Tell everyone without
 		// attributing the change to whoever answered the original ask.
-		notified = s.NotifyEventChange(ctx, Member{Workspace: Workspace{ID: ws}}, gig, "changed")
+		notified = s.NotifyEventChange(ctx, Member{Workspace: Workspace{ID: ws}}, gig, "changed", nil)
 	}
 	return c, notified, err
 }

@@ -127,7 +127,7 @@ func TestGuideScreenPaths(t *testing.T) {
 		}
 	}
 	for root, labels := range map[string][]string{
-		"Ik":   {"Mijn agenda", "Eigen aantekeningen", "Instellingen", "Invalwerk", "Mijn opnames", "Muzikantkaart", "Uitnodigen", "Wie betaalde wat"},
+		"Ik":   {"Mijn agenda", "Mijn notities", "Instellingen", "Invalwerk", "Mijn opnames", "Muzikantkaart", "Uitnodigen", "Wie betaalde wat"},
 		"Band": {"Bandpagina", "Instellingen", "Leden", "Pot"},
 	} {
 		base := "/" + strings.ToLower(root)
@@ -142,7 +142,7 @@ func TestGuideScreenPaths(t *testing.T) {
 			switch label {
 			case "Wie betaalde wat":
 				id = "wiebetaaldwat"
-			case "Eigen aantekeningen":
+			case "Mijn notities":
 				id = "aantekeningen"
 			}
 			if strings.Contains("|"+sub+"|", "|"+id+"|") {
@@ -154,7 +154,7 @@ func TestGuideScreenPaths(t *testing.T) {
 	order, _, _ = strings.Cut(order, "]")
 	for id, label := range map[string]string{
 		"account": "Account", "apparaten": "Apparaten", "dit-apparaat": "App en offline", "gegevens": "Je gegevens en hulp", "ingrijpend": "Ingrijpend",
-		"luisteren": "Luisteren en diensten", "meldingen": "Meldingen", "privacy": "Contact en blokkeren", "weergave": "Weergave", "muziek": "Grepen en akkoorden",
+		"luisteren": "Spelers en diensten", "meldingen": "Meldingen", "privacy": "Contact en blokkeren", "weergave": "Weergave", "muziek": "Grepen en akkoorden",
 	} {
 		if strings.Contains(order, "'"+id+"'") {
 			paths["Ik → Instellingen → "+label] = paths["Ik → Instellingen"] + "#" + id
@@ -182,7 +182,7 @@ func TestGuideScreenPaths(t *testing.T) {
 	}
 	for path, label := range map[string]string{
 		"/scene": "Scene → Voor jou", "/scene/muzikanten": "Scene → Gids", "/scene/bands": "Scene → Gids → Bands",
-		"/scene/luisteren": "Scene → Luisteren", "/scene/prikbord": "Scene → Prikbord", "/scene/spelen": "Uitagenda",
+		"/scene/luisteren": "Scene → Uitgebracht", "/scene/prikbord": "Scene → Prikbord", "/scene/spelen": "Uitagenda",
 	} {
 		if strings.Contains(scene, "'"+path+"'") {
 			paths[label] = path

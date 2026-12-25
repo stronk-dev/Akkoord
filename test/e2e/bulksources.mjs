@@ -87,7 +87,7 @@ try {
   check(await A.ev(`const i=s=>document.querySelector('#bulkSources .bs-row[data-song="'+s+'"] [data-col=deezer] input');return ${cell(s1, 'deezer')}==='zeker'&&${cell(s1, 'musicbrainz')}==='zeker'&&${cell(s1, 'spotify')}==='linked'&&${cell(s1, 'youtube')}==='off'&&i(${s1}).checked
     &&${cell(s2, 'deezer')}==='waarschijnlijk'&&${cell(s2, 'musicbrainz')}==='waarschijnlijk'&&${cell(s2, 'spotify')}==='none'&&!i(${s2}).checked`),
     'the matrix: zeker ticked, waarschijnlijk not, a non-exact title not offered, YouTube per song', await A.ev(`return document.getElementById('bulkSources').innerText`));
-  check(await A.ev(`return document.querySelector('#bulkSources [data-take-all]').textContent==='Alle zekere voorstellen overnemen (2)'`), 'one button takes the zeker suggestions');
+  check(await A.ev(`return document.querySelector('#bulkSources [data-take-all]').textContent==='Alle zekere inschattingen overnemen (2)'`), 'one button takes the zeker suggestions');
   await shots('bulksources-review');
   // Take all zeker: one revision for Fietspad, nothing for the others.
   await A.click('#bulkSources [data-take-all]');

@@ -25,6 +25,7 @@ const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringi
 const pleinen = async p => (await call(p, 'GET', '/api/pleinen')).j?.pleinen ?? [];
 async function post(p, text) {
   await p.until(`return !!document.querySelector('#tConv .cvf textarea')`);
+  check(await p.ev(`return document.querySelector('#tConv .cvaud')?.textContent.includes('Iedereen op Akkoord die muzikant is, leest dit')`), 'M54: a plein\'s composer says every musician reads it');
   await p.type('#tConv .cvf textarea', text);
   await p.ev(`document.querySelector('#tConv .cvf').requestSubmit()`);
   return p.until(`return [...document.querySelectorAll('#tConv .cvm')].some(m=>m.textContent.includes(${JSON.stringify(text)}))`);
@@ -98,7 +99,7 @@ try {
   await S.send('Page.bringToFront');
   await S.go('/scene');
   await S.until(`return document.getElementById('vScene').classList.contains('active')&&!!document.getElementById('scForYou')`);
-  check(JSON.stringify(await S.ev(`return [...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.textContent.trim())`)) === JSON.stringify(['Voor jou', 'Luisteren', 'Pleinen', 'Prikbord', 'Uitagenda', 'Gids']), 'Scene: tabs Voor jou, Luisteren, Pleinen, Prikbord, Uitagenda, Gids', await S.ev(`return document.getElementById('scTabs')?.textContent`));
+  check(JSON.stringify(await S.ev(`return [...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.textContent.trim())`)) === JSON.stringify(['Voor jou', 'Uitgebracht', 'Pleinen', 'Prikbord', 'Uitagenda', 'Gids']), 'Scene: tabs Voor jou, Luisteren, Pleinen, Prikbord, Uitagenda, Gids', await S.ev(`return document.getElementById('scTabs')?.textContent`));
   for (const [w, h] of [[390, 844], [1440, 900]]) {
     await S.size(w, h);
     await S.go('/scene');
@@ -289,6 +290,7 @@ try {
       return a?.textContent.includes('Nieuwe reactie')&&a.textContent.includes('Welke snaren')&&b?.textContent.includes('Café')&&
         b.textContent.includes('Nieuw onderwerp')&&!!a.querySelector('.tkixn.dot')&&!!b.querySelector('.tkixn.dot')`),
       `Inbox: a followed reply and a new Café topic have dots (${w})`);
+    check(await S.ev(`return document.querySelector('#talkIndex [data-group=Pleinen]')?.textContent.trim()`) === 'Uit pleinen', `M54: Overleg's chip says Uit pleinen; Pleinen is the Scene's tab (${w})`);
     await S.click('#talkIndex [data-group=Pleinen]');
     check(await S.until(`return !!document.querySelector('${ask}')&&!!document.querySelector('${start}')&&
       !document.querySelector('#talkIndex a[href$="/scene/onderwerp/${other.j.id}"]')&&document.documentElement.scrollWidth<=innerWidth+1`),

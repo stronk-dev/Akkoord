@@ -207,7 +207,7 @@ try {
   check((await call(L,'GET',eventBoard)).status===404,'release: the old task is no longer available');
   await front(Kp);
   await move(L, 'voorstel');
-  check(await L.until(`return document.querySelector('.pday[data-day="${DAY}"] .pp[data-part=avond]')?.classList.contains('st-voorstel')`), 'release: "Vrijgeven" makes it a voorstel again');
+  check(await L.until(`return document.querySelector('.pday[data-day="${DAY}"] .pp[data-part=avond]')?.classList.contains('st-voorstel')`), 'release: "Optie loslaten" makes it a voorstel again');
   check(await Kp.until(`const dl=document.querySelector('#inspB .plpart[data-part=avond] .plwho');return dl&&dl.querySelector('dt.a-geen').nextElementSibling.textContent.includes('Sanne')&&!document.querySelector('#inspB .plpart[data-part=avond] .plauto')`, 8000), 'release: De Kraaien no longer sees Sanne as busy', await who(Kp, 'geen'));
 
   // ---------- a rehearsal elsewhere → misschien ----------

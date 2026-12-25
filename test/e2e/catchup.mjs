@@ -138,5 +138,35 @@ try{
   while (await b.ev(`return document.querySelector('#jdCatchup [data-catchup]')?.dataset.catchup==='more'`)) await b.click('#jdCatchup [data-catchup=more]');
   await b.click('#jdCatchup [data-catchup=read]');
   check(await b.until(`return !document.querySelector('${songRow}')&&!document.querySelector('#jdCatchup [data-since=remark]')&&!!document.querySelector('#jdCatchup [data-since=date]')`),'W31: read: song and remark gone, the date still waits');
+  // M40 · Gemist shows the planning (A2 BC-24): Anna cancels a rehearsal ahead, and Pim missed yesterday's
+  // rehearsal where Anna typed two band notes in the kladblok. One quiet line each, pull only, no notice.
+  const ahead=(await call(a,'POST','/api/planner/events',{day:date(4),part:'avond',kind:'repetitie',state:'bevestigd',start:'19:30'}));
+  await call(a,'PUT',`/api/planner/events/${ahead.id}/state`,{state:'geschrapt',rev:ahead.rev});
+  const missed=(await call(a,'POST','/api/planner/events',{day:date(-1),part:'avond',kind:'repetitie',state:'bevestigd',start:'20:00'}));
+  sql(`INSERT INTO availability(workspace_id,member_id,day,part,answer,updated_at,confirmed_at,set_ms) VALUES((SELECT workspace_id FROM members WHERE id=${me.id}),${me.id},'${date(-1)}','avond','niet',1,1,1)`);
+  const nightKey=`n${date(-1)}_avond_${missed.id}`;
+  for (const [i,body] of ['intro twee keer','brug langzamer'].entries()) await call(a,'POST',`/api/pad/night/${nightKey}`,{scope:'band',body,client:'m40-'+i});
+  await call(a,'POST',`/api/pad/night/${nightKey}`,{scope:'me',body:'alleen voor Anna',client:'m40-me'});
+  const noticesBefore=sql(`SELECT count(*) FROM notices WHERE member_id=${me.id}`);
+  for (const [w,h] of [[1440,900],[390,844]]) {
+    await b.size(w,h);
+    await b.go('/vandaag');
+    check(await shown(b,`#jdCatchup a[data-news=date][href*="event=${ahead.id}"]`),'M40: the cancelled rehearsal is one quiet line, at '+w);
+    check(await b.ev(`const t=document.querySelector('#jdCatchup a[data-news=date][href*="event=${ahead.id}"]').textContent;return t.includes('Repetitie')&&t.includes('Geschrapt')&&t.includes('Anna')`),'M40: what happened to which date and by whom, at '+w,await b.ev(`return document.querySelector('#jdCatchup a[data-news=date]')?.textContent`));
+    check(await shown(b,`#jdCatchup a[data-news=notes][href="/afspraak/${missed.id}#kladblok"]`),'M40: the missed evening\'s band notes, linked to its kladblok, at '+w);
+    check(await b.ev(`const t=document.querySelector('#jdCatchup a[data-news=notes]').textContent;return t.includes('2 bandnotities')&&!t.includes('intro')&&!t.includes('Anna')`),'M40: counted, never the text, at '+w);
+    check(await b.ev(`return [...document.querySelectorAll('#jdCatchup .jdsub')].some(x=>x.textContent==='In de agenda')`),'M40: under their own heading, at '+w);
+  }
+  check(sql(`SELECT count(*) FROM notices WHERE member_id=${me.id}`)===noticesBefore,'M40: band notes make no notice');
+  if (process.env.CATCHUP_SHOTS) for (const dark of [false,true]) for (const [w,h] of [[1440,900],[390,844]]) {
+    await b.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:dark?'dark':'light'}]});
+    await b.size(w,h); await b.go('/vandaag'); await shown(b,'#jdCatchup a[data-news=notes]');
+    await b.ev(`document.querySelector('#jdCatchup a[data-news=notes]').scrollIntoView({block:'center'})`); await sleep(300);
+    await b.shot(`${process.env.CATCHUP_SHOTS}/m40-since-${w}-${dark?'dark':'light'}.png`);
+  }
+  await b.send('Emulation.setEmulatedMedia',{features:[]});
+  await b.size(1440,900); await b.go('/vandaag');
+  await b.click(`#jdCatchup a[data-news=notes]`);
+  check(await b.until(`return location.pathname.endsWith('/afspraak/${missed.id}')&&document.querySelector('#kladblok')?.textContent.includes('brug langzamer')`, 9000),'M40: the line opens the evening\'s kladblok with the notes');
 }catch(e){finish(e)}
 finish();

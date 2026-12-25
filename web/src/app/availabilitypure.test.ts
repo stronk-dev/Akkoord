@@ -24,3 +24,10 @@ test('A range preserves other bands, existing answers and weekly defaults unless
   assert.deepEqual(preview(true)[0].base, { day: days[0], part: 'middag', answer: 'niet', updated_at: 4, confirmed_at: 9, weekly: true });
   assert.equal(rangePreview(days, 'avond', 'niet', 1, rows, false).length, 3);
 });
+
+test('A range leaves a personal afwezig day alone and names it as afwezig (M27)', () => {
+  const day = '2027-03-01';
+  const away: DateAnswer = { day, part: 'avond', answer: 'niet', member: 1, updated_at: 4, confirmed_at: 9, auto: true, busy: [{ state: 'afwezig' }] };
+  const elsewhere: DateAnswer = { ...away, part: 'middag', busy: [{ state: 'bevestigd' }] };
+  assert.deepEqual(rangePreview([day], 'dag', 'kan', 1, [away, elsewhere], true).map(x => x.skip), ['busy', 'away']);
+});

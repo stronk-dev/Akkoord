@@ -9,7 +9,7 @@ import { locale, localizeLabel, t as uiText, tn } from './i18n.ts';
 //                       reached from Overzicht, also in no band at all)
 //   /ik/invalwerk       Invalwerk (invalwerk.ts: your jobs as an invaller, fee and
 //                       paid, yours alone; reached from Overzicht and Wie betaalde wat)
-//   /ik/aantekeningen   Eigen aantekeningen (iknotes.ts, E93: own notes a former
+//   /ik/aantekeningen   Mijn notities (iknotes.ts, E93: own notes a former
 //                       membership handed over; from Overzicht and Afscheid)
 //   /ik/instellingen    Instellingen   (here; UX §4ad, P0-30, S97 §4): four tabs by
 //                       where a setting acts (Overal, Per band, Dit apparaat,
@@ -23,7 +23,7 @@ import { locale, localizeLabel, t as uiText, tn } from './i18n.ts';
 //                       (Jij in {band}, Privacy, Account); /ik#prRoles and
 //                       /ik#prBrings, the old profile anchors, go to /ik/profiel.
 // Your picture in the header is the menu of Ik: every Ik tab (Mijn opnames,
-// Invalwerk and Eigen aantekeningen once you have any), Beheer and Bemiddeling
+// Invalwerk and Mijn notities once you have any), Beheer and Bemiddeling
 // for who holds that role, the four settings tabs under Instellingen, and a few
 // quick things (whoItems).
 // Settings follow the account (prefs.ts); screen-dependent ones can be set
@@ -86,8 +86,8 @@ let tab: Pane = 'overzicht';
 /** The Ik tabs as the avatar menu names them (the same words and icons as #ikTabs). */
 const TAB_LABEL: Partial<Record<Pane, () => string>> = { agenda: () => t('agenda.mine'), wiebetaaldwat: () => t('ik.tabMoney'), muzikantkaart: () => t('ik.tabCard'), uitnodigen: () => t('ik.tabInvite'), opnames: () => t('ov.own'), invalwerk: () => t('dep.title'), aantekeningen: () => t('keptNotes.title') };
 const TAB_ICON: Partial<Record<Pane, string>> = { agenda: 'calendar', wiebetaaldwat: 'euro', muzikantkaart: 'note', uitnodigen: 'users', opnames: 'mic', invalwerk: 'card', aantekeningen: 'pencil' };
-/** The own jobs (W27, S97 §1 row 11; iksections.ts): Mijn opnames, Invalwerk and Eigen aantekeningen are
- *  sections, on the phone and the laptop alike (M69), once the overview names them (overzicht.go: own, deps, notes_kept). */
+/** The own jobs (W27, S97 §1 row 11; iksections.ts): Mijn opnames, Invalwerk and Mijn notities are
+ *  sections, on the phone and the laptop alike (M69), once the overview names them (overzicht.go: own, deps, notes_kept, notes_here). */
 let doors: { who: number; have: Set<Own>; at: number } | null = null;
 /** The doors this device saw last (at 0: not asked yet on this page), so the first paint already has the
  *  tabs the answer will bring and the bar does not reflow or wrap under the reader when it arrives. */
@@ -193,7 +193,7 @@ function allowed(p: Pane): boolean {
   return sectionAllowed(who(), p);
 }
 
-/** The Mijn opnames, Invalwerk and Eigen aantekeningen panes: made once, next to the others (no tab of their own). */
+/** The Mijn opnames, Invalwerk and Mijn notities panes: made once, next to the others (no tab of their own). */
 function ownPane() {
   for (const id of ['ikDeps', 'ikOpnames', 'ikNotes']) {
     if (document.getElementById(id)) continue;
@@ -208,7 +208,7 @@ const active = () => $('vIk').classList.contains('active');
 // Up to 700 px the tab strip gives way: Overzicht lists Ik's sections (iksections.ts, the
 // desk tabs' set and order, M69) under the Kop, each with a summary; a section opens with
 // "‹ Ik" (#ikBack in app.html). Mijn opnames is also the entry point for a first upload;
-// Invalwerk (E92) is for whoever is or was an invaller; Eigen aantekeningen (E93) only with any.
+// Invalwerk (E92) is for whoever is or was an invaller; Mijn notities (E93, M54) only with any.
 let agendaSum: { who: number; text: string; at: number } | null = null;
 function ikList(o?: Overzicht): string {
   const me = app.me;
@@ -221,7 +221,7 @@ function ikList(o?: Overzicht): string {
     uitnodigen: () => ({ tab: 'uitnodigen', href: '/ik/uitnodigen', icon: 'users', name: t('ik.tabInvite'), sum: '' }),
     opnames: () => ({ tab: 'opnames', href: '/ik/opnames', icon: 'mic', name: t('ov.own'), sum: s?.opnames ?? '' }),
     invalwerk: () => ({ tab: 'invalwerk', href: '/ik/invalwerk', icon: 'card', name: t('dep.title'), sum: s?.invalwerk ?? '' }),
-    aantekeningen: () => ({ tab: 'aantekeningen', href: '/ik/aantekeningen', icon: 'pencil', name: t('keptNotes.title'), sum: o?.notes_kept ? tn('keptNotes.count', o.notes_kept) : '' }),
+    aantekeningen: () => ({ tab: 'aantekeningen', href: '/ik/aantekeningen', icon: 'pencil', name: t('keptNotes.title'), sum: o?.notes_kept || o?.notes_here ? tn('keptNotes.count', (o.notes_kept ?? 0) + (o.notes_here ?? 0)) : '' }),
     instellingen: () => ({ tab: 'instellingen', href: tuning?.missing ? tuning.href : '/ik/instellingen', icon: 'sliders', name: t('menu.settings'), sum: s?.instellingen ?? '' }),
   };
   return secListHtml('ikSecs', t('ik.secsLabel'), sections().map(x => row[x]()));
@@ -325,7 +325,7 @@ function settingsList(): [string, Field[]][] {
       ['penDraw', t('set.penDraw'), YN, t('set.penDrawHint')],
       ['penTaps', t('set.penTaps'), YN, t('set.penTapsHint')],
     ]],
-    [t('set.listen'), [
+    [t('set.players'), [
       ['lowVideo', t('set.lowVideo'), YN, t('set.lowVideoHint')],
       ['embeds', t('set.embeds'), YN, t('set.embedsHint')],
       ['ytHost', t('set.ytHost'), [['nocookie', 'youtube-nocookie.com'], ['youtube', 'youtube.com']], t('set.ytHostHint')],

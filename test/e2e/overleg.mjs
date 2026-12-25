@@ -198,11 +198,22 @@ try {
   check(await B.until(`const r=document.querySelector('#bTalk .tkrow');return !!r&&r.textContent.includes('Wie zingt')&&r.classList.contains('unread')&&!!r.querySelector('.udot')`), 'live: B sees the new thread, unread');
   await B.click('#bTalk .tkrow');
   await B.until(`return document.querySelector('#inspB .cvl')?.textContent.includes('proberen')`);
+  // M54 (A2 COH-2): the composer says who reads it, and the field is described by that line.
+  check(await B.ev(`const ta=document.querySelector('#inspB .cvf textarea'),p=document.getElementById(ta?.getAttribute('aria-describedby')||'-');return !!p&&p.classList.contains('cvaud')&&p.textContent.includes('De band leest dit')`), 'M54: a band thread\'s composer says De band leest dit');
   await B.type('#inspB .cvf textarea', 'Goed plan');
   await B.ev(`document.querySelector('#inspB .cvf').requestSubmit()`);
   check(await B.until(`return document.querySelector('#inspB .cvl')?.textContent.includes('Goed plan')&&!document.querySelector('#bTalk .tkrow.unread')`), 'band thread: B reads and replies');
   await A.send('Page.bringToFront');
   check(await A.until(`return document.querySelector('#inspB .cvl')?.textContent.includes('Goed plan')`), 'live: the reply reaches A');
+  if (SHOTS) { // M54 visual review: the composer's who-reads line
+    const [w0, h0] = await A.ev('return [innerWidth, innerHeight]');
+    for (const [w, h] of [[1440, 900], [390, 844]]) for (const dark of [false, true]) {
+      await A.size(w, h); await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(500);
+      await A.ev(`document.querySelector('.cvaud')?.scrollIntoView({block:'center'})`); await sleep(150);
+      await A.shot(`${SHOTS}/m54-composer-${w}-${dark ? 'dark' : 'light'}.png`);
+    }
+    await A.send('Emulation.setEmulatedMedia', { features: [] }); await A.size(w0, h0); await sleep(300);
+  }
 
   // Kiezen (K38): one route. B proposes from Overleg with the same form as in
   // Liedjes; the proposal is a song on Suggestie at once, with its vote on the song.
@@ -310,9 +321,9 @@ try {
     await A.go('/overleg');
     const top = await A.until(`const rs=[...document.querySelectorAll('#talkIndex .jcard > a.tkix')],u=rs.map(x=>x.classList.contains('unread')),a=rs.findIndex(x=>x.getAttribute('href').endsWith('/overleg/${alg}'));return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/overleg/inbox'&&rs.length>1&&{first:u[0],prefix:u.indexOf(false)<0||u.lastIndexOf(true)<u.indexOf(false),alg:a>=0&&u[a]}`);
     check(await A.ev(`const root=document.querySelector('#talkIndex'), h=root.parentElement.querySelector(':scope>header h2');
-      return h?.checkVisibility() && h.textContent.trim()==='Inbox' && document.title.startsWith('Inbox') &&
-        root.querySelector('input[type=search]')?.getAttribute('aria-label')==='Zoeken in Inbox'`),
-      `${w}: Inbox title and search name match the destination`);
+      return h?.checkVisibility() && h.textContent.trim()==='Overleg' && document.title.startsWith('Overleg') &&
+        root.querySelector('input[type=search]')?.getAttribute('aria-label')==='Zoeken in Overleg'`),
+      `${w}: M54 the page title is the tab's name, Overleg, and so is the search name`);
     check(top && top.first && top.prefix && top.alg, `${w}: Overleg lands on the Inbox, unread rows (Algemeen) above the rest`, top);
   }
   await A.size(390, 844);

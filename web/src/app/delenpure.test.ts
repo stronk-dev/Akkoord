@@ -39,10 +39,10 @@ test('a set, a werklijst and a take: titles, days and counts, never song text', 
   useLanguage('nl', null);
   assert.equal(setLine({ name: 'Winterset', date: '2027-01-16', place: 'De Kroeg', songs: 12, minutes: 48 }, 'nl-NL'), 'Setlijst Winterset · za 16 jan · De Kroeg · 12 liedjes, 48 min');
   assert.equal(setLine({ name: 'Oefenset', songs: 1 }, 'nl-NL'), 'Setlijst Oefenset · 1 liedje');
-  assert.equal(listLine({ name: 'Lars', songs: 8, day: '2027-01-16', place: 'De Kroeg' }, 'nl-NL'), 'Leerlijst voor Lars · 8 liedjes · voor za 16 jan, De Kroeg');
-  assert.equal(listLine({ songs: 3 }, 'nl-NL'), 'Leerlijst · 3 liedjes');
+  assert.equal(listLine({ name: 'Lars', songs: 8, day: '2027-01-16', place: 'De Kroeg' }, 'nl-NL'), 'Werklijst voor Lars · 8 liedjes · voor za 16 jan, De Kroeg');
+  assert.equal(listLine({ songs: 3 }, 'nl-NL'), 'Werklijst · 3 liedjes');
   assert.equal(takeLine({ title: 'Kadelicht', day: '2027-01-14' }, 'nl-NL'), 'Take Kadelicht · do 14 jan · Luister even');
-  assert.equal(shareText('Leerlijst · 3 liedjes', 'https://akkoord.voorbeeld/b/band/oefenen'), 'Leerlijst · 3 liedjes → https://akkoord.voorbeeld/b/band/oefenen');
+  assert.equal(shareText('Werklijst · 3 liedjes', 'https://akkoord.voorbeeld/b/band/oefenen'), 'Werklijst · 3 liedjes → https://akkoord.voorbeeld/b/band/oefenen');
 });
 
 const ROUND = { title: 'Repetitie januari', deadline: '2026-12-27', options: [

@@ -1,5 +1,6 @@
-// The pure part of Ik → Eigen aantekeningen (iknotes.ts, E93): where a
-// note was, the notes by song, and the plain text of one band's notes.
+// The pure part of Ik → Mijn notities (iknotes.ts; E93 kept notes, M54 this
+// band's own words): where a note was, the notes by song, the own kladblok
+// lines by evening, and the plain text of one band's kept notes.
 import { dateFormatter, t, tn } from './i18n.ts';
 
 export interface KeptNote { song: number; title: string; section?: string; nth?: number; whole: boolean; text: string; updated_at: number }
@@ -39,3 +40,28 @@ export function asText(k: Kept): string {
   return out.join('\n');
 }
 
+
+/** This band's own words (GET /api/me/notities, M54): own sheet notes and own kladblok lines, newest first. */
+export interface OwnSongNote { id: number; song: number; title: string; text: string; at: number }
+export interface OwnPadLine { id: number; night: string; day: string; part: string; kind?: string; body: string; at: number }
+export interface OwnWords { songs: OwnSongNote[]; pad: OwnPadLine[] }
+
+/** Own sheet notes by song: the song with the newest note first, its notes newest first. */
+export function ownBySong(o: OwnWords): { song: number; title: string; notes: OwnSongNote[] }[] {
+  const out = new Map<number, { song: number; title: string; notes: OwnSongNote[] }>();
+  for (const n of o.songs) {
+    if (!out.has(n.song)) out.set(n.song, { song: n.song, title: n.title, notes: [] });
+    out.get(n.song)!.notes.push(n);
+  }
+  return [...out.values()];
+}
+
+/** Own kladblok lines by evening: the newest evening first, its lines in the order they were typed. */
+export function ownByNight(o: OwnWords): { night: string; day: string; part: string; kind?: string; lines: OwnPadLine[] }[] {
+  const out = new Map<string, { night: string; day: string; part: string; kind?: string; lines: OwnPadLine[] }>();
+  for (const l of o.pad) {
+    if (!out.has(l.night)) out.set(l.night, { night: l.night, day: l.day, part: l.part, kind: l.kind, lines: [] });
+    out.get(l.night)!.lines.unshift(l);
+  }
+  return [...out.values()];
+}

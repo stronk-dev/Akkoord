@@ -63,7 +63,8 @@ type EvState = 'voorstel' | 'optie' | 'bevestigd' | 'geschrapt';
 interface Ev { weekly_series?: number; id: number; day: string; part: Part; kind: 'repetitie' | 'optreden' | 'studio'; start: string; place: string; note: string; setlist?: number; setlist_name?: string; created_by: string; creator?: number; rev: number; state: EvState; state_by?: string; details?: Details; mediated?: number; agreement?: string; programme?: string; bill?: { id: number; role: string; with: string; state: string; other?: string }; lineup?: Slot[]; lineup_own?: boolean; subs?: string[]; sub_names?: string[]; asked?: number[] }
 /** Another band of the member's that has them booked (only band and state cross). */
 // No band and no name: only "bezet" (the musician did not let this band see where, store withAuto).
-interface Busy { band?: number; name?: string; state: 'optie' | 'bevestigd'; badges?: Badge[] }
+// afwezig: the member's own period away (M27, Ik → Mijn agenda); it carries no band, period or reason.
+interface Busy { band?: number; name?: string; state: 'optie' | 'bevestigd' | 'afwezig'; badges?: Badge[] }
 interface Avail { exception?: boolean; weekly?: boolean; member: number; day: string; part: Part; answer: Answer; updated_at: number; confirmed_at: number; auto?: boolean; override?: boolean; hand?: Answer; busy?: Busy[]; by?: number; by_name?: string }
 /** by: a bandmate recorded this answer for member (E12, via {naam}). */
 interface Change { member: number; name: string; day: string; part: Part; what: string; event_kind?: Ev['kind']; at: number; by?: number; by_name?: string }
@@ -146,13 +147,16 @@ const movesForState = (): Record<EvState, [EvState, string, string][]> => ({
 // Another band sees only "Bezet" unless the musician lets it see the band's
 // name (Ik → Instellingen → Privacy, per band; band leader, 20 Dec 2026).
 const named = (bs: Busy[]) => bs.filter(b => b.band && b.name), unnamed = (bs: Busy[]) => bs.find(b => !b.band || !b.name);
+const away = (bs: Busy[]) => bs.some(b => b.state === 'afwezig');
 const busyHtml = (bs: Busy[]) => {
+  // Afwezig says only that: the bands behind it do not show (M27, "bands zien alleen dát je er niet bent").
+  if (away(bs)) return `<span data-busy-away data-tip="${esc(tr('firstday.awayHint'))}">${tr('firstday.away')}</span>`;
   const n = named(bs), u = unnamed(bs);
   const anon = (word: string) => `<span data-busy-anon data-tip="${esc(tr('firstday.anon'))}">${word}${u?.state === 'optie' ? ` (${tr('agenda.option')})` : ''}</span>`;
   if (!n.length) return anon(tr('firstday.busy'));
   return tr('firstday.busyWith') + ' ' + n.map(b => `<a href="/scene/bands/${b.band}" data-tip="${esc(tr('firstday.profile', { name:b.name ?? '' }))}">${esc(b.name)}</a>${badgePills(b.badges)}${b.state === 'optie' ? ` (${tr('agenda.option')})` : ''}`).join(` ${tr('firstday.and')} `) + (u ? ` ${tr('firstday.and')} ` + anon(tr('firstday.other')) : '');
 };
-const busyText = (bs: Busy[]) => { const n = named(bs), u = unnamed(bs); return (n.length ? tr('firstday.busyWith').toLowerCase() + ' ' + n.map(b => b.name + (b.state === 'optie' ? ` (${tr('agenda.option')})` : '')).join(` ${tr('firstday.and')} `) + (u ? ` ${tr('firstday.and')} ${tr('firstday.other')}` : '') : tr('firstday.busyLow') + (u?.state === 'optie' ? ` (${tr('agenda.option')})` : '')) };
+const busyText = (bs: Busy[]) => { if (away(bs)) return tr('firstday.away'); const n = named(bs), u = unnamed(bs); return (n.length ? tr('firstday.busyWith').toLowerCase() + ' ' + n.map(b => b.name + (b.state === 'optie' ? ` (${tr('agenda.option')})` : '')).join(` ${tr('firstday.and')} `) + (u ? ` ${tr('firstday.and')} ${tr('firstday.other')}` : '') : tr('firstday.busyLow') + (u?.state === 'optie' ? ` (${tr('agenda.option')})` : '')) };
 const key = (m: number, day: string, part: Part) => `${m} ${day} ${part}`;
 const me = () => app.me?.id ?? 0;
 const myRoles = () => plan.members.find(m => m.id === me())?.roles ?? [];
@@ -1114,6 +1118,7 @@ function slotStrip(day: string, part: Part, ev?: Ev) {
       <span class="plsa ${SLOT_CLASS[x.state].split(' ')[0]}">${icon(SLOT_IC[x.state])} ${esc(word)}</span>
       ${(gaps.length || brief) && ev && day >= today() ? `<span class="plsacts">
         ${gaps.filter(g=>takeable(g,c.slots)).map(g=>`<button class="sm pri" data-a="takeover" data-id="${ev.id}" data-role="${esc(g.role)}">${icon('check')} ${gaps.length>1 ? esc(tr('firstday.cover', { role:g.role })) : tr('firstday.takeOver')}</button>`).join('')}
+        ${edit ? gaps.flatMap(g=>ownSubs(g,c.slots,day,part).map(o=>`<button class="sm pri" data-a="asksub" data-id="${ev.id}" data-role="${esc(g.role)}" data-member="${o.id}" data-name="${esc(o.name)}" data-tip="${esc(tr('firstday.askOwnTip', { name:o.name }))}">${icon('users')} ${esc(tr('firstday.askOwn', { name:o.name }))}</button>`)).join('') : ''}
         ${gaps.length && ask ? `<button class="sm" data-a="findsub" data-id="${ev.id}" data-roles="${esc(JSON.stringify(gaps.map(g=>g.role)))}">${icon('users')} ${tr('firstday.find')}</button>` : ''}
         ${gaps.length && may('beheer') ? `<button class="sm" data-a="invitedate" data-id="${ev.id}" data-role="${esc(x.role)}">${icon('link')} ${tr('firstday.invite')}</button>` : ''}
         ${brief ? briefButton(ev.id, who && !subName ? member : 0, x.role, subName || who?.name || '', ev.kind) : ''}</span>` : ''}
@@ -1136,6 +1141,21 @@ function takeable(x: SlotState, slots: SlotState[]): boolean {
   if (!mine || !may('bezetting') || x.member === me()) return false; // a coach takes no part (DESIGN §10.2 "Coach")
   if (!vocal(x.role) && slots.some(s => !vocal(s.role) && s.role && (s.by ?? s.member) === me())) return false;
   return (mine.all_roles ?? mine.roles).some(r => meets(x.role, r));
+}
+/** The band's own invallers for an open part (M37, A2 BC-4), asked before the scene:
+ *  they play the role, are not on this date yet and did not say kan niet for it. */
+function ownSubs(x: SlotState, slots: SlotState[], day: string, part: Part): PMember[] {
+  const on = new Set(slots.map(s => s.by ?? s.member).filter(Boolean));
+  return plan.members.filter(m => m.tier === 'invaller' && !on.has(m.id) && answerOf(day, part)(m.id) !== 'niet'
+    && (m.all_roles ?? m.roles).some(r => meets(x.role, r))).slice(0, 2);
+}
+/** Vraag {eigen invaller}: this date's line-up puts them on the part; the server asks them once. */
+async function askOwnSub(e: Ev, role: string, member: number, name: string) {
+  const r = await api<{ lineup: Slot[]; lineup_own: boolean }>('POST', `/api/planner/events/${e.id}/lineup/ask`, { role, member });
+  if (!r.ok) { toast(r.status === 409 ? tr('firstday.taken') : tr('firstday.failed'), 4000, 'shake'); return }
+  e.lineup = r.j.lineup; e.lineup_own = r.j.lineup_own;
+  toast(tr('firstday.askOwnDone', { name, role }), 4000, 'nod');
+  drawAll(); if (openDay) drawDay(); drawKom();
 }
 /** Ik neem over (K47 step 3): this date's line-up puts me on the part, and my answer becomes Kan. */
 async function takeOver(e: Ev, role: string) {
@@ -1262,6 +1282,8 @@ function decideHtml(d: string) {
 function myAutoHtml(day: string, part: Part) {
   const a = autos.get(key(me(), day, part));
   if (!a?.busy?.length) return '';
+  // My own afwezig here: where it comes from, and Telt hier niet for this band (M27).
+  if (a.auto && away(a.busy)) return `<p class="plautome" data-away-mine>${icon('auto')} <span>${tr('firstday.awayMine')} ${tr('firstday.overrideHint')} <button class="sm" data-away-off data-tip="${esc(tr('firstday.awayNotHereTip'))}">${tr('firstday.awayNotHere')}</button></span></p>`;
   return a.auto
     ? `<p class="plautome">${icon('auto')} <span>${tr('firstday.autoSet')} ${busyHtml(a.busy)}. ${tr(a.busy.some(b => b.state === 'optie') ? 'firstday.privacyOpt' : 'firstday.privacy')} (<a href="/ik/privacy#pvBusy">${tr('firstday.myPrivacy')}</a>). ${tr('firstday.overrideHint')}</span></p>`
     : `<p class="plautome ov">${icon('pencil')} <span>${tr('firstday.manualSet')} (${busyHtml(a.busy).replace(tr('firstday.busy'), tr('firstday.busyLow'))}). <button class="sm" data-ans="" data-tip="${esc(tr('firstday.manualClear'))}">${tr('firstday.backAuto')}</button></span></p>`;
@@ -1541,6 +1563,13 @@ function showPart(p: Part) {
   if (!kom) sec?.scrollIntoView({ block: 'nearest' });
   const first = kom?.querySelector<HTMLElement>('[data-ans]') ?? sec?.querySelector<HTMLElement>('.plmine [data-ans]');
   first?.focus({ preventScroll: true });
+}
+/** Telt hier niet: my afwezig stops counting in this band (M27); the other bands and invalwerk keep it. */
+async function awayOffHere() {
+  const r = await api('PUT', '/api/me/afwezig/band', { member: me(), counts: false });
+  if (!r.ok) return;
+  toast(tr('firstday.awayNotHereDone'), 3500, 'nod');
+  await load(); drawAll();
 }
 async function loadSetlists() {
   const r = await api<SetInfo[]>('GET', '/api/setlists');
@@ -1889,6 +1918,7 @@ function dayClick(e: MouseEvent) {
   }
   const forB = t.closest<HTMLElement>('[data-for]');
   if (forB) { answerForMenu(forB, d, forB.closest<HTMLElement>('[data-part]')!.dataset.part as Part, +forB.dataset.for!); return }
+  if (t.closest('[data-away-off]')) { void awayOffHere(); return }
   const viaOk = t.closest<HTMLElement>('[data-viaok]');
   if (viaOk) { void setAnswer(d, viaOk.dataset.viaok as Part, viaOk.dataset.ansOf as Answer); return }
   // Every own answer in the sheet offers Ongedaan maken (G23).
@@ -1919,6 +1949,7 @@ function dayClick(e: MouseEvent) {
     case 'findsub': openInval(+b.dataset.id!, JSON.parse(b.dataset.roles!)); break;
     case 'lineup': { const x = plan.events.find(x => x.id === +b.dataset.id!); if (x) void openEventLineup(x) } break;
     case 'takeover': { const x = plan.events.find(x => x.id === +b.dataset.id!); if (x) void takeOver(x, b.dataset.role!) } break;
+    case 'asksub': { const x = plan.events.find(x => x.id === +b.dataset.id!); if (x) void askOwnSub(x, b.dataset.role!, +b.dataset.member!, b.dataset.name!) } break;
     case 'invitedate': { const x = plan.events.find(x => x.id === +b.dataset.id!); if (x) inviteForDate(b, x, b.dataset.role!) } break;
     case 'brief': { const x = plan.events.find(x => x.id === +b.dataset.id!); if (x) openPersonBrief(b, x) } break;
     case 'nextask': void goNextAsk({ day: b.dataset.day!, event: +(b.dataset.ev ?? 0) || undefined }); break;
@@ -2088,6 +2119,7 @@ function komClick(ev: MouseEvent) {
     case 'findsub': openInval(e.id, JSON.parse(b.dataset.roles!)); drawKom(); break;
     case 'lineup': void openEventLineup(e); break;
     case 'takeover': void takeOver(e, b.dataset.role!); break;
+    case 'asksub': void askOwnSub(e, b.dataset.role!, +b.dataset.member!, b.dataset.name!); break;
     case 'invitedate': inviteForDate(b, e, b.dataset.role!); break;
     case 'brief': openPersonBrief(b, e); break;
     // The day sheet's Volgende (another day that asks) opens that day's own page.

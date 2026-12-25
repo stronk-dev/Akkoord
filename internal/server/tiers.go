@@ -95,6 +95,8 @@ var personalRoutes = []string{
 	"GET /api/me/uitnodigingen", "POST /api/me/uitnodigingen", "DELETE /api/me/uitnodigingen/{ref}",
 	// The personal agenda feed (agendafeed.go): the account's own link; each band filters by its tier.
 	"GET /api/me/agenda/feed", "POST /api/me/agenda/feed", "DELETE /api/me/agenda/feed",
+	// Afwezig (away.go, M27): the person's own periods away and per-band switch.
+	"GET /api/me/afwezig", "POST /api/me/afwezig", "DELETE /api/me/afwezig/{id}", "PUT /api/me/afwezig/band",
 	"GET /api/account", "DELETE /api/devices/{ref}", "POST /api/devices", "POST /api/account/preview", "POST /api/account/activate",
 	"POST /api/account/link-code", "POST /api/account/link", "POST /api/pair/approve", "POST /api/logout",
 	"GET /api/bands", "POST /api/bands", "GET /api/live", "POST /api/live", "GET /api/band", "GET /api/band/logo",
@@ -163,6 +165,7 @@ var homeRoutes = []string{
 	"GET /api/me/videos", "GET /api/me/videos/{id}/play", "POST /api/me/videos", "PUT /api/me/videos/{id}/chunk", "POST /api/me/videos/{id}/complete",
 	"PUT /api/me/videos/{id}/poster", "PUT /api/me/videos/{id}/show",
 	"GET /api/me/agenda", "GET /api/me/agenda/feed", "POST /api/me/agenda/feed", "DELETE /api/me/agenda/feed",
+	"GET /api/me/afwezig", "POST /api/me/afwezig", "DELETE /api/me/afwezig/{id}", "PUT /api/me/afwezig/band",
 	// An evening can be hosted without a band. The organizer acts only as the account.
 	"GET /api/scene/live", "GET /api/scene/agenda", "GET /api/scene/events/{id}", "PUT /api/scene/events/{id}/rsvp", "DELETE /api/scene/events/{id}/rsvp",
 	"PUT /api/scene/events/{id}/series-follow", "POST /api/scene/events/{id}/rsvps/{rid}", "POST /api/reports",

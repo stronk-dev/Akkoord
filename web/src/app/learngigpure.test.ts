@@ -34,3 +34,11 @@ test('the gig shows only the lists made for it', () => {
   const l = [{ member: 3, name: 'Vera', event: 9, share: false, total: 40 }, { member: 6, name: 'Mila', event: 7, share: true, total: 3 }, { member: 2, name: 'Jules', share: true, total: 2 }];
   assert.deepEqual(gigLists(l, 9).map(x => x.name), ['Vera']);
 });
+
+import { songListRows } from './learngigpure.ts';
+test('Op de werklijst van… (M54): mij first, then the other players in band order; aanhang never', () => {
+  const rows = songListRows([{ id: 1, name: 'Anna', tier: 'lid' }, { id: 2, name: 'Bas', tier: 'lid', roles: ['Bas'] }, { id: 3, name: 'Fan', tier: 'aanhang' }, { id: 4, name: 'Vera', tier: 'invaller' }], 2, 'Mij');
+  assert.deepEqual(rows.map(r => [r.id, r.name]), [[2, 'Mij'], [1, 'Anna'], [4, 'Vera']]);
+  assert.equal(rows[0].detail, 'Bas');
+  assert.deepEqual(songListRows([{ id: 1, name: 'Anna' }], 9, 'Mij').map(r => r.name), ['Anna']);
+});

@@ -1,5 +1,9 @@
-// Ik → Eigen aantekeningen (/ik/aantekeningen, E93, leader 22 Dec, C21):
-// the own kanttekeningen and private pen a former membership handed to the
+// Ik → Mijn notities (/ik/aantekeningen; M54, A2 COH-2: one word and one list
+// for the own note). First this band's own words, only ever the member's own
+// (GET /api/me/notities): the own notes on the sheets, by song, and the own
+// lines of an evening's kladblok, by evening (the kladblok stays the
+// evening's place to type; its own lines also show here). Then, from E93
+// (leader 22 Dec, C21), the own kanttekeningen and private pen a former membership handed to the
 // person (DESIGN §4d "When a membership ends"). By band, newest first; per
 // song its title, the section and which time it comes, and the note; the pen
 // as a count (strokes without the chart mean nothing; the export has them
@@ -10,10 +14,12 @@
 // to the band. Reached from Ik → Overzicht and from the Afscheid page; no
 // tab of its own (like Mijn opnames).
 import { api, app, arm, esc, toast } from './core.ts';
-import { t, tn } from './i18n.ts';
+import { t, tn, dateFormatter } from './i18n.ts';
+import { eventName } from './firstday.ts';
+import { nightHref } from './mediapure.ts';
 import { icon } from './icons.ts';
 
-import { bySong, whereOf, asText, leftDay, type Kept } from './iknotespure.ts';
+import { bySong, whereOf, asText, leftDay, ownBySong, ownByNight, type Kept, type OwnWords } from './iknotespure.ts';
 
 const CSS = `
 #ikNotes{display:grid;gap:14px;max-width:760px}
@@ -27,16 +33,21 @@ const CSS = `
 #ikNotes .knsong li:first-child{border-top:0}
 #ikNotes .knwhere{color:var(--muted);font-size:13px;display:block}
 #ikNotes .knsong li button{flex:none;min-height:40px}
+#ikNotes .knsong h4 a{color:inherit}
+#ikNotes h3.knhead{font-size:16px;margin:6px 0 0}
 `;
 let styled = false, turn = 0;
 
 /** Draw the pane into root. */
 export async function showKeptNotes(root: HTMLElement) {
   if (!styled) { styled = true; const s = document.createElement('style'); s.textContent = CSS; document.head.append(s) }
-  const mine = ++turn, head = `<h2>${esc(t('keptNotes.title'))}</h2><p class="small">${esc(t('keptNotes.intro'))}</p>`;
-  if (!root.firstChild) root.innerHTML = head + `<p class="small" role="status">${esc(t('common.loading'))}</p>`;
-  const r = await api<Kept[]>('GET', '/api/me/aantekeningen', undefined, true);
+  const mine = ++turn, top = `<h2>${esc(t('keptNotes.title'))}</h2><p class="small" id="knWho">${esc(t('myNotes.intro'))}</p>`;
+  if (!root.firstChild) root.innerHTML = top + `<p class="small" role="status">${esc(t('common.loading'))}</p>`;
+  const inBand = !!app.me && app.me.tier !== 'geen';
+  const [r, w] = await Promise.all([api<Kept[]>('GET', '/api/me/aantekeningen', undefined, true), inBand ? api<OwnWords>('GET', '/api/me/notities', undefined, true) : Promise.resolve(null)]);
   if (mine !== turn || root.hidden) return;
+  const here = w?.ok ? ownHtml(w.j) : '';
+  const head = top + here + (r.ok && r.j.length ? `<h3 class="knhead">${esc(t('myNotes.left'))}</h3><p class="small">${esc(t('keptNotes.intro'))}</p>` : '');
   if (!r.ok) {
     root.innerHTML = head + `<p class="small" role="alert">${esc(t('keptNotes.unavailable'))}</p><button type="button" class="sm" data-kn-retry>${esc(t('keptNotes.retry'))}</button>`;
     root.querySelector<HTMLButtonElement>('[data-kn-retry]')!.onclick = () => void showKeptNotes(root);
@@ -56,11 +67,11 @@ export async function showKeptNotes(root: HTMLElement) {
       ${k.back ? `<button type="button" class="sm pri" data-kn-back>${icon('undo')} ${esc(t('keptNotes.back'))}</button>` : ''}
       <button type="button" class="sm" data-kn-text>${icon('download')} ${esc(t('keptNotes.text'))}</button>
       <button type="button" class="sm danger" data-kn-all>${esc(t('keptNotes.dropAll', { band: k.band }))}</button>
-    </div></section>`).join('') : `<p class="small" id="knEmpty">${esc(t('keptNotes.empty'))}</p>${app.me && app.me.tier !== 'geen' ? `<p><a class="btn sm" href="/liedjes" id="knSongs">${icon('note')} ${esc(t('keptNotes.toSongs'))}</a></p>` : ''}`);
+    </div></section>`).join('') : here ? '' : `<p class="small" id="knEmpty">${esc(t('keptNotes.empty'))}</p>${app.me && app.me.tier !== 'geen' ? `<p><a class="btn sm" href="/liedjes" id="knSongs">${icon('note')} ${esc(t('keptNotes.toSongs'))}</a></p>` : ''}`);
 
   const again = () => void showKeptNotes(root);
   const failed = (status: number) => { toast(status === 409 ? t('keptNotes.changed') : t('keptNotes.failed'), 4000, 'shake'); again() };
-  root.querySelectorAll<HTMLElement>('.kn').forEach(sec => {
+  root.querySelectorAll<HTMLElement>('.kn[data-kept]').forEach(sec => {
     const k = all.find(x => String(x.id) === sec.dataset.kept)!;
     sec.querySelectorAll<HTMLButtonElement>('[data-kn-drop]').forEach(b => b.onclick = () => arm(b, t('keptNotes.dropSure'), async () => {
       const li = b.closest<HTMLElement>('[data-kn-item]')!;
@@ -92,4 +103,15 @@ export async function showKeptNotes(root: HTMLElement) {
       again();
     };
   });
+}
+
+const nightDay = dateFormatter({ weekday: 'short', day: 'numeric', month: 'short' });
+
+/** This band's own words: own sheet notes by song, own kladblok lines by evening (M54). */
+function ownHtml(o: OwnWords): string {
+  const songs = ownBySong(o), nights = ownByNight(o);
+  return (songs.length ? `<section class="kn" id="knSongsHere"><h3>${esc(t('myNotes.songs'))}</h3>${songs.map(s => `<div class="knsong"><h4><a href="/liedjes/${s.song}">${esc(s.title)}</a></h4><ul>
+      ${s.notes.map(n => `<li><span>${esc(n.text)}</span></li>`).join('')}</ul></div>`).join('')}</section>` : '')
+    + (nights.length ? `<section class="kn" id="knPadHere"><h3>${esc(t('myNotes.pad'))}</h3>${nights.map(n => `<div class="knsong"><h4><a href="${esc(nightHref(n.night))}">${esc([n.kind ? eventName(n.kind) : '', nightDay.format(new Date(n.day + 'T12:00'))].filter(Boolean).join(' · '))}</a></h4><ul>
+      ${n.lines.map(l => `<li><span>${esc(l.body)}</span></li>`).join('')}</ul></div>`).join('')}</section>` : '');
 }

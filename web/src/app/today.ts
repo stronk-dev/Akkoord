@@ -31,7 +31,7 @@ import { euro } from './potmoney.ts';
 import { spoor, type Loop } from './spoor.ts';
 import { beginTile, bindBegin, answerKom, readOnly, type BeginList } from './beginhier.ts';
 import { coversLine } from './coverline.ts';
-import { regelAction, regelRows, regelStanding, type Regel } from './regelpure.ts';
+import { regelActions, regelRows, regelStanding, type Regel } from './regelpure.ts';
 import { sendReminder } from './reminders.ts';
 
 type Shape = 'full' | 'aanhang' | 'home' | 'mixed' | 'wacht';
@@ -169,17 +169,23 @@ export function regelLine(r: Regel, w55 = false): string {
   // The date leads (the regelaar scans the week by day); on a phone the kind and names give way first.
   // Old standing answers (M22) are named like the silent ones: the regelaar asks them again.
   const reask = r.n > 0 ? [] : r.reask ?? [];
-  const head = `${when} · ${r.n > 0 ? tn('firstday.noAnswerYet', r.n) : reask.length ? tn('firstday.reaskHead', reask.length) : st.all ? tr('firstday.allCan') : tn('firstday.canOf', st.kan, { total: st.total })}${r.not_in ? ' · ' + tn('agenda.notIn', r.not_in) : ''}`;
+  const acts = regelActions(r), complete = acts.includes('confirm') && r.n > 0;
+  // Compleet while someone is silent (M38, I21: silence never counts): the line says so and names who is silent.
+  const head = `${when} · ${complete ? tr('firstday.lineupComplete') : r.n > 0 ? tn('firstday.noAnswerYet', r.n) : reask.length ? tn('firstday.reaskHead', reask.length) : st.all ? tr('firstday.allCan') : tn('firstday.canOf', st.kan, { total: st.total })}${r.not_in ? ' · ' + tn('agenda.notIn', r.not_in) : ''}`;
   // Another band's date names its band (R6 runs dates in two bands).
   const other = r.slug !== band() ? r.band ?? '' : '';
-  const rest = r.n > 0 ? [kind, other, names] : reask.length ? [kind, other, reask.slice(0, 3).join(', ')] : [kind, other];
-  const act = regelAction(r), aria = head;
-  const btn = act === 'remind' ? `<button type="button" class="sm" data-regel-remind="${r.event}" data-slug="${esc(r.slug)}" data-day="${esc(r.day)}" data-part="${esc(r.part)}" aria-label="${esc(tr('firstday.remind') + ': ' + aria)}">${icon('bell')} ${esc(tr('firstday.remind'))}</button>`
+  const rest = complete ? [kind, other, tr('firstday.silentList', { names })] : r.n > 0 ? [kind, other, names] : reask.length ? [kind, other, reask.slice(0, 3).join(', ')] : [kind, other];
+  const aria = head, data = `data-slug="${esc(r.slug)}" data-day="${esc(r.day)}" data-part="${esc(r.part)}"`;
+  const date = `data-kind="${esc(r.kind)}" data-start="${esc(r.start ?? '')}" data-state="${esc(r.state)}"`;
+  const button = (act: string) => act === 'remind' ? `<button type="button" class="sm" data-regel-remind="${r.event}" ${data} data-names="${esc(JSON.stringify(r.names ?? []))}" aria-label="${esc(tr('firstday.remind') + ': ' + aria)}">${icon('bell')} ${esc(tr('firstday.remind'))}</button>`
     : act === 'reminded' ? `<span class="small tregeldone" data-tip="${esc(tr('firstday.remindedToday'))}">${icon('check')} ${esc(tr('firstday.remindedShort'))}</span>`
-    : act === 'reask' ? `<button type="button" class="sm" data-regel-reask="${r.event}" data-slug="${esc(r.slug)}" data-day="${esc(r.day)}" data-part="${esc(r.part)}" data-kind="${esc(r.kind)}" data-start="${esc(r.start ?? '')}" data-state="${esc(r.state)}" aria-label="${esc(tr('firstday.reask') + ': ' + aria)}" data-tip="${esc(tr('firstday.reaskTip'))}">${icon('share')} ${esc(tr('firstday.reask'))}</button>`
+    : act === 'reask' ? `<button type="button" class="sm" data-regel-reask="${r.event}" ${data} ${date} aria-label="${esc(tr('firstday.reask') + ': ' + aria)}" data-tip="${esc(tr('firstday.reaskTip'))}">${icon('share')} ${esc(tr('firstday.reask'))}</button>`
+    // Delen beside Herinner (M38): the date's group link reaches who ignores the app's notices.
+    : act === 'share' ? `<button type="button" class="sm" data-regel-share="${r.event}" ${data} ${date} aria-label="${esc(tr('delen.askWho') + ': ' + aria)}" data-tip="${esc(tr('firstday.shareTip'))}">${icon('share')} ${esc(tr('delen.label'))}</button>`
     : act === 'confirm' ? `<button type="button" class="sm pri" data-regel-confirm="${r.event}" data-slug="${esc(r.slug)}" data-rev="${r.rev}" aria-label="${esc(tr('agenda.confirmAria', { what: `${kind} ${when}` }))}">${icon('check')} ${esc(tr('agenda.confirm'))}</button>` : '';
+  const btn = acts.map(button).join('');
   const hook = w55 ? `id="tWaiting" data-wait="${r.event}"` : `data-regel-open="${r.event}"`;
-  return `<div class="tkomrow tregel" data-regel="${r.event}"><a class="tline${w55 ? ' twait' : ''}" ${hook} href="/b/${esc(r.slug)}${afspraakPath(r.event)}?kom=1" data-band-link data-day="${esc(r.day)}" data-slug="${esc(r.slug)}">
+  return `<div class="tkomrow tregel${acts.length > 1 ? ' acts' : ''}" data-regel="${r.event}"><a class="tline${w55 ? ' twait' : ''}" ${hook} href="/b/${esc(r.slug)}${afspraakPath(r.event)}?kom=1" data-band-link data-day="${esc(r.day)}" data-slug="${esc(r.slug)}">
     <b>${esc(head)}</b> <span>${esc(rest.filter(Boolean).join(' · '))}</span>${btn ? '' : icon('right')}</a>${btn ? `<span class="tkans">${btn}</span>` : ''}</div>`;
 }
 /** S96 B5: the line under Kom je?'s Kan / Kan niet that names the dates of the dagdeel it covers. */
@@ -777,7 +783,12 @@ function bind(root: HTMLElement, s: Start, active: () => boolean) {
     void import('./planner.ts').then(m => m.openKomSheet(+a.dataset.regelOpen!, a.dataset.day!));
   }));
   root.querySelectorAll<HTMLButtonElement>('#tStraks [data-regel-remind]').forEach(b => b.onclick = () =>
-    void sendReminder(b, { event: +b.dataset.regelRemind!, day: b.dataset.day!, part: b.dataset.part! }, b.dataset.slug));
+    void sendReminder(b, { event: +b.dataset.regelRemind!, day: b.dataset.day!, part: b.dataset.part! }, b.dataset.slug, JSON.parse(b.dataset.names || '[]')));
+  // Delen beside Herinner (M38): the date's group link into the band's chat.
+  root.querySelectorAll<HTMLButtonElement>('#tStraks [data-regel-share]').forEach(b => b.onclick = () => {
+    const d = b.dataset;
+    void import('./groepslink.ts').then(m => m.shareDate({ id: +d.regelShare!, kind: d.kind!, day: d.day!, part: d.part, start: d.start || undefined, state: d.state }, isoLocal(new Date()), tr('delen.askWho'), d.slug));
+  });
   // Old standing answers (M22): the date's group link into the band's chat, never a push or mail.
   root.querySelectorAll<HTMLButtonElement>('#tStraks [data-regel-reask]').forEach(b => b.onclick = () => {
     const d = b.dataset;
@@ -827,10 +838,15 @@ async function rsvp(event: number, slug?: string, no = false): Promise<boolean> 
   return r.ok;
 }
 
+/** The planner's words for a date's change (planner.ts changeLabels), for Gemist's date lines (M40). */
+const DATE_WORDS = (): Record<string, string> => ({ gepland: tr('firstday.scheduleDone'), gewijzigd: tr('firstday.changed'), geschrapt: tr('agenda.cancelled'),
+  voorgesteld: tr('firstday.proposed'), optie: tr('firstday.held'), bevestigd: tr('agenda.confirmed'), vrijgegeven: tr('firstday.freed'), teruggehaald: tr('firstday.restored') });
 interface BandChange {
-  kind: 'role' | 'add' | 'drop' | 'reference' | 'recording' | 'topic' | 'song' | 'remark' | 'setsplit';
+  kind: 'role' | 'add' | 'drop' | 'reference' | 'recording' | 'topic' | 'song' | 'remark' | 'setsplit' | 'date' | 'notes';
   /** setsplit: how many dates got their own copy of a set they shared (one set per gig, M18). */
   count?: number;
+  /** notes (M40): how many band lines a missed evening's kladblok got. */
+  n?: number;
   at: number; title: string; label?: string; mine?: boolean;
   thread?: number; song_title?: string; recording?: number; take?: boolean; start?: number;
   song: number; version?: number; set?: number; event?: number; day?: string;
@@ -908,6 +924,14 @@ async function catchup(box: HTMLElement, active: () => boolean, state?: Start['b
       return `<a class="jdrow" data-since="remark" href="${esc(href)}"><span><b>${esc(name)}</b><small>${esc([it.song_title, it.label, it.by, ago(Date.now() - it.at)].filter(Boolean).join(' · '))}</small></span>${icon('right')}</a>`;
     }
     if (it.kind === 'setsplit') return `<a class="jdrow" data-news="setsplit" href="/setlijsten"><span><b>${esc(tr('since.setSplit'))}</b><small>${esc(tn('since.setSplitHint', it.count ?? 1))}</small></span>${icon('right')}</a>`;
+    // M40: a changed date (its latest change, who made it) and a missed evening's band notes (counted, never the text).
+    if (it.kind === 'date' || it.kind === 'notes') {
+      const day = it.day ? date().format(new Date(it.day + 'T12:00')) : '';
+      const what = [eventName(it.label ?? '') || tr('firstday.event'), day].filter(Boolean).join(' · ');
+      const hint = it.kind === 'date' ? [cap(DATE_WORDS()[it.title] ?? it.title), it.by, ago(Date.now() - it.at)] : [tn('since.notes', it.n ?? 0), ago(Date.now() - it.at)];
+      const href = it.kind === 'notes' && it.event ? `/afspraak/${it.event}#kladblok` : eventPath(it.day, it.event || undefined);
+      return `<a class="jdrow" data-news="${it.kind}" href="${esc(href)}"><span><b>${esc(what)}</b><small>${esc(hint.filter(Boolean).join(' · '))}</small></span>${icon('right')}</a>`;
+    }
     const hint = describe(it);
     if (it.kind === 'role') return `<button type="button" class="jdrow" data-change="${i}"><span><b>${esc(name)}</b><small>${esc(hint)}</small></span>${icon('right')}</button>`;
     // Open the evening strip at the take or recording for that date.
@@ -917,12 +941,14 @@ async function catchup(box: HTMLElement, active: () => boolean, state?: Start['b
       : `/opnames/${it.recording}?t=${it.start || 0}`;
     return `<a class="jdrow" data-news="${it.kind}" href="${esc(href)}"><span><b>${esc(name)}</b><small>${esc(hint)}</small></span>${icon('right')}</a>`;
   };
-  // The news in three groups, each its first three until Nog n tonen. Do not mark unseen rows below a
+  // The news in four groups, each its first three until Nog n tonen. Do not mark unseen rows below a
   // collapsed disclosure as read.
   const groups: [string, (it: BandChange) => boolean][] = [
     [tr('since.songs'), it => it.kind === 'song'],
     [tr('since.remarks'), it => it.kind === 'remark'],
-    [tr('since.news'), it => it.kind !== 'song' && it.kind !== 'remark'],
+    // M40: the planning in its own group, so the band's news keeps its first three.
+    [tr('since.planning'), it => it.kind === 'date' || it.kind === 'notes'],
+    [tr('since.news'), it => it.kind !== 'song' && it.kind !== 'remark' && it.kind !== 'date' && it.kind !== 'notes'],
   ];
   const CAP = 3;
   const drawList = (all: boolean) => {

@@ -108,7 +108,7 @@ try {
     SELECT workspace_id,id,'align','hidden-chapter','{"clock":"hidden-clock"}','failed',1,1,'timeout','hidden-diagnostic'
     FROM recordings WHERE id=${rec.id}`);
   await A.go(`/opnames/${rec.id}`);
-  check(await A.until(`const li=document.querySelector('#rJobs li[data-kind=align]');return li?.textContent.includes('Timingvoorstel')&&li.textContent.includes('Mislukt: duurde te lang')&&!li.querySelector('button')&&document.querySelector('#rJobs li[data-kind=peaks]')?.dataset.state==='done'`), 'after reopening: the failed timing proposal and completed waveform, no unsupported retry');
+  check(await A.until(`const li=document.querySelector('#rJobs li[data-kind=align]');return li?.textContent.includes('Timing inschatten')&&li.textContent.includes('Mislukt: duurde te lang')&&!li.querySelector('button')&&document.querySelector('#rJobs li[data-kind=peaks]')?.dataset.state==='done'`), 'after reopening: the failed timing proposal and completed waveform, no unsupported retry');
   check(await A.ev(`return !(await (await fetch('${path}')).text()).includes('hidden-')`), 'no private chapter key, recipe or worker error in the response');
   await shots(A, 'timing');
 

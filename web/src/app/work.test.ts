@@ -42,8 +42,8 @@ test('the processing list uses the authorised Sporen status and distinct timing 
   assert.equal(partsStep({ ...hidden, state: 'failed' })?.retry, false);
   assert.equal(partsStep({ ...hidden, state: 'failed', available: true, retry: true })?.retry, true);
   assert.equal(stateNL(partsStep({ ...hidden, available: true, state: 'running', progress: .5 })!), 'Bezig 50 %');
-  assert.equal(stepOf('align').name, 'Timingvoorstel');
-  assert.equal(stepOf('align-vocal').name, 'Timingvoorstel met zang');
+  assert.equal(stepOf('align').name, 'Timing inschatten');
+  assert.equal(stepOf('align-vocal').name, 'Timing inschatten met zang');
 });
 
 test('one line groups matching timing results without masking failures or other passes', () => {

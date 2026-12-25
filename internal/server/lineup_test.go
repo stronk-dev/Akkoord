@@ -275,7 +275,7 @@ func TestLeerlijst(t *testing.T) {
 		return out
 	}
 	if ns := learnNotices(); len(ns) != 1 || ns[0].Count != 2 || ns[0].By != "Anna" || ns[0].Day != day || ns[0].Alert == nil || ns[0].Alert.Kind != "requests" ||
-		ns[0].Alert.Body != "Anna zette 2 liedjes op je leerlijst voor het optreden van "+nlDay(day) || !strings.HasSuffix(ns[0].Alert.Path, "/oefenen") ||
+		ns[0].Alert.Body != "Anna zette 2 liedjes op je werklijst voor het optreden van "+nlDay(day) || !strings.HasSuffix(ns[0].Alert.Path, "/oefenen") ||
 		strings.Contains(ns[0].Alert.Body, "Eerste") || strings.Contains(ns[0].Alert.Body, "Tweede") {
 		t.Fatalf("assignment notice = %+v", ns)
 	}
@@ -313,7 +313,7 @@ func TestLeerlijst(t *testing.T) {
 	want(t, nw.do("POST", "/api/notices/seen", map[string]any{}, nil), 204)
 	s4 := newSong(t, a, "Title: Vierde\n\n[Couplet]\nE\nla\n")
 	want(t, a.do("POST", "/api/leerlijsten", map[string]any{"member": nid, "song": s4}, nil), 204)
-	if ns := learnNotices(); len(ns) != 2 || ns[0].Count != 1 || ns[0].Read || !ns[1].Read || ns[0].Alert.Body != "Anna zette 1 liedje op je leerlijst voor het optreden van "+nlDay(day) {
+	if ns := learnNotices(); len(ns) != 2 || ns[0].Count != 1 || ns[0].Read || !ns[1].Read || ns[0].Alert.Body != "Anna zette 1 liedje op je werklijst voor het optreden van "+nlDay(day) {
 		t.Fatalf("a later assignment rings again = %+v", ns)
 	}
 	// Op leerlijst van…: lids see whose list a song is on; the invaller does not.

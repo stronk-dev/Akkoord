@@ -1,5 +1,5 @@
 import { t as uiText, uiAttribute } from './i18n.ts';
-import { t } from './i18n.ts';
+import { t, tn } from './i18n.ts';
 import { api, app, band, esc, full, tier, toast, type MyBand, may } from './core.ts';
 import { row } from './settingsui.ts';
 import { icon } from './icons.ts';
@@ -14,10 +14,11 @@ export function reminderButton(id: number, vote = false, allowed = may('beheer')
   return `<button type="button" class="sm" data-a="remind" data-remind="${id}" aria-label="${label}" data-tip="${label}${uiAttribute('uiAgenda.eenKeerPerDagIeder')}">${icon('bell')} ${uiText('firstday.remind')}</button>`;
 }
 
-/** slug: another band's question (Vandaag's regelaar lines, W23); left out for the tab's band. */
-export async function sendReminder(button: HTMLElement, question: Question, slug?: string) {
+/** slug: another band's question (Vandaag's regelaar lines, W23); left out for the tab's band. names: who the
+ *  date waits for, as the line shows them; whoever of them gets no push or mail is named (M38). */
+export async function sendReminder(button: HTMLElement, question: Question, slug?: string, names?: string[]) {
   button.setAttribute('disabled', '');
-  const r = await api<{ already: boolean }>('POST', slug ? `/api/b/${encodeURIComponent(slug)}/reminders` : '/api/reminders', question);
+  const r = await api<{ already: boolean; reached?: string[]; app?: string[] }>('POST', slug ? `/api/b/${encodeURIComponent(slug)}/reminders` : '/api/reminders', question);
   if (!r.ok) {
     button.removeAttribute('disabled');
     toast(r.status === 404 ? uiText('uiAgenda.dezeVraagStaatNietMeer') : uiText('uiAgenda.herinnerenLukteNietProbeerHet'));
@@ -27,7 +28,11 @@ export async function sendReminder(button: HTMLElement, question: Question, slug
   button.removeAttribute('aria-label');
   button.removeAttribute('data-tip');
   const who = 'conv' in question ? uiText('uiAgenda.wieNogNietHeeftGestemd') : uiText('uiAgenda.wieNogNietHeeftGeantwoord');
-  toast(r.j.already ? uiText('uiAgenda.erIsVandaagAlEen') : `${uiText('uiOpnames.alleen')} ${who} ${uiText('uiAgenda.krijgtEenMeldingWeSlaan')}`);
+  // Herinner says honestly whom it cannot reach (M38, A2 BC-5): who has no notices on sees it only in the app.
+  const reached = r.j.reached ?? [], unreached = names ? names.filter(n => !reached.includes(n)) : r.j.app ?? [];
+  toast(r.j.already ? uiText('uiAgenda.erIsVandaagAlEen') : unreached.length && 'event' in question
+    ? tn('firstday.remindUnreached', unreached.length, { names: unreached.join(', ') })
+    : `${uiText('uiOpnames.alleen')} ${who} ${uiText('uiAgenda.krijgtEenMeldingWeSlaan')}`, unreached.length ? 9000 : 5000);
 }
 
 // Ik → Instellingen → Meldingen → Herinneringen van bandleden: one switch per

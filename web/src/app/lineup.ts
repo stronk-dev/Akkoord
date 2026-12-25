@@ -233,20 +233,14 @@ export function memoriamDialog(m: { id: number; name: string }) {
 
 // ---------- Leerlijst ----------
 
-/** Leden #leerlijst: my list (if any), the band's lists, and for a lid the maker.
- *  The section stays out of sight (data-empty) with nothing to show or make. */
-export async function leerlijstPane(box: HTMLElement, members: { id: number; name: string; tier?: string }[], pick = 0) {
+/** Leden #leerlijst: my list (if any) and the werklijsten given in the band. One Werklijst (M54, A2
+ *  COH-3): a list is given from the gig or the set it is for (learngig.ts, the song's
+ *  "Op de werklijst van…"), not made here. The section stays out of sight (data-empty) with nothing to show. */
+export async function leerlijstPane(box: HTMLElement, members: { id: number; name: string; tier?: string }[], _pick = 0) {
   const [mr, lr] = await Promise.all([api<LearnList | null>('GET', '/api/leerlijst', undefined, true), api<LearnList[]>('GET', '/api/leerlijsten', undefined, true)]);
   const mine = mr.ok ? mr.j : null, lists = lr.ok ? lr.j : [];
-  const players = members.filter(m => m.tier === 'lid' || m.tier === 'invaller' || !m.tier);
-  const formers = members.filter(m => m.tier === 'oud-lid');
-  // Leerlijst maken starts on whoever needs one: an invaller without a list, else anyone without one.
-  if (!pick) {
-    const without = players.filter(m => m.id !== app.me?.id && !lists.some(l => l.member === m.id));
-    pick = (without.find(m => m.tier === 'invaller') ?? without[0])?.id ?? 0;
-  }
   const done = mine?.items?.filter(i => i.done).length ?? 0;
-  box.closest('section')?.toggleAttribute('data-empty', !mine && !lists.length && !may('beheer'));
+  box.closest('section')?.toggleAttribute('data-empty', !mine && !lists.length);
   // My own list is ticked off in one place, Oefenen (UX §4ap): here only its count and the way there.
   box.innerHTML = (mine ? `<h4>${uiText('firstday.learn')}</h4>
       <p class="small">${mine.event_day ? `${uiText('copy.for')} ${esc(mine.event_place || uiText('uiAgenda.hetOptreden'))} ${uiText('uiLiedjes.op')} ${esc(longDay(mine.event_day))}` : uiText('uiAgenda.voorDeSetlijst')}${mine.made_by ? `${uiText('uiAgenda.gemaaktDoor')} ` + esc(mine.made_by) : ''}.</p>
@@ -255,23 +249,11 @@ export async function leerlijstPane(box: HTMLElement, members: { id: number; nam
     + `<h4>${uiText('uiAgenda.leerlijstenInDeBand')}</h4>${lists.length ? `<ul class="lnlist" id="learnOverview">${lists.map(l => `<li><span><b>${esc(l.name)}</b>
       <span class="small">${l.done !== undefined && (l.share || l.member === app.me?.id) ? t('firstday.done',{done:l.done,total:l.total}) : `${l.total} ${uiText('uiAgenda.liedjesDeeltDeVoortgangNiet')}`}</span></span>
       ${shareButton(`data-learn-share="${l.member}"`, 'sm lidonly')}<button class="sm lidonly" data-learn-rm="${l.member}" aria-label="${uiAttribute('uiAgenda.leerlijstVan')} ${esc(l.name)} weghalen">×</button></li>`).join('')}</ul>` : `<p class="small">${uiText('uiAgenda.nogGeenLeerlijsten')}</p>`}
-    <form class="lidonly accountBox" id="learnMake"><b>${uiText('uiAgenda.leerlijstMaken')}</b>
-      <p class="small">${uiText('uiAgenda.voorEenNieuwLidOf')}</p>
-      <label class="small" for="learnWho">${uiText('copy.for')}</label><select id="learnWho">${players.filter(m => m.id !== app.me?.id || players.length === 1).map(m => `<option value="${m.id}"${m.id === pick ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select>
-      <label class="small" for="learnPred">${uiText('uiAgenda.partijenVan')}</label><select id="learnPred"><option value="0">${uiText('uiAgenda.wieErHetLaatstEen')}</option>${formers.map(m => `<option value="${m.id}">${esc(m.name)} (oud-lid)</option>`).join('')}</select>
-      <div class="row"><button class="pri">${uiText('uiAgenda.leerlijstMaken')}</button></div></form>`;
-  box.onsubmit = async e => {
-    e.preventDefault();
-    const who = +($('learnWho') as HTMLSelectElement).value, pred = +($('learnPred') as HTMLSelectElement).value;
-    const r = await api<LearnList>('POST', '/api/leerlijsten', { member: who, predecessor: pred });
-    if (!r.ok) { toast(r.j?.no_set ? uiText('uiAgenda.erIsNogGeenSetlijst') : uiText('uiAgenda.makenLukteNiet'), 6000, 'shake'); return }
-    toast(`${uiText('uiAgenda.leerlijstVoor')} ${r.j.name}: ${r.j.total} liedjes.`, 4000, 'nod');
-    leerlijstPane(box, members);
-  };
+`;
   box.onclick = e => {
     // Naar de groepsapp (E11): whose leerlijst, how many songs, for which gig; the link opens the reader's own werklijst, where the leerlijst is the first group.
     const sh = (e.target as HTMLElement).closest<HTMLElement>('[data-learn-share]'), l = sh && lists.find(x => x.member === +sh.dataset.learnShare!);
-    if (l) { void delen(listLine({ name: l.name, songs: l.total, day: l.event_day, place: l.event_place }), '/oefenen?lijst=1#prLearnG', `${t('bandset.learn')} · Akkoord`); return }
+    if (l) { void delen(listLine({ name: l.name, songs: l.total, day: l.event_day, place: l.event_place }), '/oefenen?lijst=1#prLearnG', `${t('learn.list')} · Akkoord`); return }
     const rm = (e.target as HTMLElement).closest<HTMLElement>('[data-learn-rm]');
     if (rm) arm(rm, 'Weg?', async () => { const r = await api('DELETE', `/api/leerlijsten/${rm.dataset.learnRm}`); if (r.ok || r.status === 404) leerlijstPane(box, members) }); // 404: already gone
   };
@@ -476,7 +458,6 @@ export function memberLineupItems(m: { id: number; name: string; tier?: string; 
   const out = [];
   if (bandReadonly()) return out; // read-only band (S47): departures and memoriam are refused
   if (playing && (mine || lid)) out.push({ label: (mine ? t('terms.leaveSelf') : t('terms.leaveMember', {name:m.name})) + '…', icon: 'leave', hint: t('terms.leaveHint'), run: () => startDeparture(m.id, m.name) });
-  if (playing && lid) out.push({ label: uiText('uiAgenda.leerlijstMaken2'), icon: 'list', hint: uiText('uiAgenda.deLiedjesVanHetVolgende'), run: () => nav(`/band/leden?voor=${m.id}#leerlijst`) });
   if (lid && !mine && m.tier !== 'wacht' && !m.memoriam) out.push({ label: uiText('uiAgenda.inMemoriam'), icon: 'heart', hint: uiText('uiAgenda.alsIemandIsOverledenTwee'), run: () => memoriamDialog(m) });
   return out;
 }

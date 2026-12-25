@@ -8,6 +8,7 @@ import { listenShots, uploadRound } from './listenshots.mjs';
 // former lids, one of them the oud-lid, wake it.
 // usage: node test/e2e/lineup.mjs <baseURL> <invite> <direct1> <direct2> <direct3>   (see run.sh)
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
+const M54SHOTS = process.env.E2E_SHOTS || process.env.SHOTS;
 const [BASE, INV, D1, D2, D3] = process.argv.slice(2);
 const page = () => newPage(BASE);
 const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
@@ -30,7 +31,7 @@ try {
   const songs = [];
   for (const t of ['Havenlicht', 'Nachtbus', 'Zomerstorm']) songs.push((await call(A, 'POST', '/api/songs', { body: `Title: ${t}\nKey: C\n\n[Couplet]\nC        G\nla la la la\n` })).j.id);
   const sl = (await call(A, 'POST', '/api/setlists', { name: 'Zaterdag', items: songs.map(song => ({ song })) })).j;
-  await call(A, 'POST', '/api/planner/events', { day: day(7), part: 'avond', kind: 'optreden', place: 'Paradiso', setlist: sl.id });
+  const gig = (await call(A, 'POST', '/api/planner/events', { day: day(7), part: 'avond', kind: 'optreden', place: 'Paradiso', setlist: sl.id })).j;
   for (const [i, song] of songs.slice(0, 2).entries()) await call(S, 'PUT', `/api/ink/${song}/${sid}`, { base: 0, strokes: [stroke('s' + i)] });
   // Her own notes (E85): a private stroke and an own kanttekening on Zomerstorm, seen by her alone.
   const zrev = (await call(S, 'GET', `/api/songs/${songs[2]}`)).j.rev;
@@ -163,12 +164,28 @@ try {
   await A.go(`/band/leden`);
   check(await A.until(`return document.querySelector('#bLeden [data-mid="${sid}"] .tierpill')?.textContent==='Oud-lid'`), 'leave: Leden shows her as oud-lid');
 
-  // ---- a newcomer's Leerlijst ----
-  await A.go(`/band/leden?voor=${nid}#leerlijst`);
-  await A.until(`return !!document.getElementById('learnMake')`);
-  await A.ev(`document.getElementById('learnWho').value='${nid}';document.getElementById('learnPred').value='${sid}'`);
-  await A.ev(`document.querySelector('#learnMake .pri').click()`);
-  check(await A.until(`return document.querySelector('#bLearn .lnlist')?.textContent.includes('Nina')`), 'leerlijst: made for Nina');
+  // ---- a newcomer's werklijst (M54: given from the gig, with the former member's parts; Leden only lists) ----
+  await A.go(`/band/leden#leerlijst`);
+  await A.until(`return !!document.getElementById('bLeden')`);
+  check(await A.ev(`return !document.getElementById('learnMake')`), 'M54: Band → Leden has no werklijst maker');
+  await A.go(`/afspraak/${gig.id}`);
+  check(await A.until(`return !!document.querySelector('#afLearn:not([hidden]) #afLearnPred')`, 9000), 'M54: the gig\'s set block offers the former member\'s parts');
+  if (M54SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) for (const dark of [false, true]) {
+    await A.size(w, h); await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(400);
+    await A.ev(`document.getElementById('afLearn')?.scrollIntoView({block:'center'})`); await sleep(150);
+    await A.shot(`${M54SHOTS}/m54-werklijstgig-${w}-${dark ? 'dark' : 'light'}.png`);
+  }
+  if (M54SHOTS) { await A.send('Emulation.setEmulatedMedia', { features: [] }); await A.size(1280, 860); await sleep(300) }
+  await A.ev(`const w=document.getElementById('afLearnWho');w.value='${nid}';w.dispatchEvent(new Event('change'));document.getElementById('afLearnPred').value='${sid}'`);
+  await A.click('#afLearnGo');
+  await A.go(`/band/leden#leerlijst`);
+  check(await A.until(`return document.querySelector('#bLearn .lnlist')?.textContent.includes('Nina')`), 'werklijst: given to Nina, listed under Gegeven werklijsten');
+  if (M54SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) for (const dark of [false, true]) {
+    await A.size(w, h); await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(400);
+    await A.ev(`document.getElementById('bLearn')?.scrollIntoView({block:'start'})`); await sleep(150);
+    await A.shot(`${M54SHOTS}/m54-werklijsten-${w}-${dark ? 'dark' : 'light'}.png`);
+  }
+  if (M54SHOTS) { await A.send('Emulation.setEmulatedMedia', { features: [] }); await A.size(1280, 860); await sleep(300) }
   await N.size(1280, 860);
   await N.go('/band/leden#leerlijst');
   // Leden only counts and points to her one list (UX §4ap); the songs and their tick live on Oefenen.

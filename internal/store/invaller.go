@@ -194,6 +194,10 @@ func (s localCells) freeOn(ctx context.Context, acct int64, day, part string) bo
 	if busy {
 		return false
 	}
+	// A personal afwezig (M27) always counts for invalwerk.
+	if s.awayOn(ctx, acct, day) {
+		return false
+	}
 	var other bool
 	s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM members m JOIN availability v ON v.member_id = m.id
 			WHERE m.account_id = ?1 AND m.removed_at IS NULL AND v.day = ?2 AND v.part = ?3 AND v.answer = 'niet')
@@ -658,6 +662,7 @@ func (s *Store) sweepInval(ctx context.Context) {
 	s.DB.ExecContext(ctx, `DELETE FROM invaller_asks WHERE request_id IN (SELECT id FROM invaller_requests WHERE day < ?)`, today)
 	s.DB.ExecContext(ctx, `DELETE FROM invaller_requests WHERE created_at < ?`, now.Add(-invalKeepDays*24*time.Hour).UnixMilli())
 	s.sweepFree(ctx)
+	s.sweepAway(ctx)
 }
 
 // ---------- the person's side ----------

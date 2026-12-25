@@ -1,7 +1,7 @@
 // Browser test of the Bronnen card (P21 S6, S8). Provider answers are local
 // stubs in the page; nothing reaches a music service.
 // Existing song: one Spotify link. Opening the card asks for suggestions by
-// id only; Deezer and MusicBrainz appear as Voorstel · zeker, YouTube as
+// id only; Deezer and MusicBrainz appear as Inschatting · zeker, YouTube as
 // waarschijnlijk. Overnemen writes one source-only revision with a label.
 // YouTube is searched only on its own button, which names the budget; a
 // replaced link keeps its place; a stale base never overwrites; "Bronnen:
@@ -91,7 +91,7 @@ try {
   check(await A.ev(`return !!document.querySelector('#inspB [data-act=ids]')?.textContent.includes('Andere diensten zoeken op code')`), 'a button asks the other services by code');
   await A.click('#inspB [data-act=ids]');
   check(await A.until(`return ${slot('deezer')}==='suggested' && ${slot('musicbrainz')}==='suggested'`), 'the tap suggests Deezer and MusicBrainz from the Spotify link');
-  check(await A.ev(`return ${slot('spotify')}==='linked' && ${slot('deezer', 'text')}.includes('Voorstel · zeker · via je Spotify-link') && ${slot('youtube', 'text')}.includes('waarschijnlijk') && ${slot('cover')}==='suggested'`),
+  check(await A.ev(`return ${slot('spotify')}==='linked' && ${slot('deezer', 'text')}.includes('Inschatting · zeker · via je Spotify-link') && ${slot('youtube', 'text')}.includes('waarschijnlijk') && ${slot('cover')}==='suggested'`),
     'states: Spotify Gekoppeld, Deezer zeker, YouTube waarschijnlijk, Hoes from MusicBrainz', await A.ev(`return document.getElementById('inspB').innerText`));
   check(await A.ev(`return calls.length===1 && Object.keys(calls[0]).join()==='ids' && JSON.stringify(calls[0].ids)==='{"spotify":"0123456789012345678901"}'`), 'the tap sends only the song\'s ids: no title, no service search', await A.ev('return calls'));
   check(await A.ev(`return !!document.querySelector('#inspB [data-act=take-all]')?.textContent.includes('Alle 3 zekere')`), 'one button takes all zeker suggestions (waarschijnlijk stays out)');
@@ -424,7 +424,7 @@ try {
   const chordSlot = `document.querySelector('#inspB .bron[data-slot=chords]')`;
   check(await A.until(`const s=${chordSlot};return s.dataset.verdict==='past niet'&&s.textContent.includes('Gevonden bij Chordonomicon, maar past niet bij dit liedje (Bm; de akkoorden staan in C)')`),
     'fit: the own-track chart that fits under no shift says so instead of Voorstel', await A.ev(`return ${chordSlot}?.innerText`));
-  check(await A.ev(`const s=${chordSlot};return s.querySelector('.bron-st').textContent==='Past niet'&&!s.textContent.includes('Voorstel')&&s.querySelector('[data-act=take]').textContent==='Toch bekijken'&&s.querySelector('[data-act=dismiss]').textContent==='Niet deze'&&s.textContent.includes('door gebruikers gemaakt, niet officieel')`),
+  check(await A.ev(`const s=${chordSlot};return s.querySelector('.bron-st').textContent==='Past niet'&&!s.textContent.includes('Inschatting')&&s.querySelector('[data-act=take]').textContent==='Toch bekijken'&&s.querySelector('[data-act=dismiss]').textContent==='Niet deze'&&s.textContent.includes('door gebruikers gemaakt, niet officieel')`),
     'fit: collapsed with Toch bekijken and Niet deze, and says it is user-made');
   if (SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) { await A.size(w, h); await sleep(150); await A.shot(`${SHOTS}/sources-fit-card-${w}.png`) }
   await A.size(1440, 900);

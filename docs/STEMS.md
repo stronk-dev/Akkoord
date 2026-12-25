@@ -96,7 +96,7 @@ To open a screen, append its path to your Akkoord server address. For example, `
   duration up to ten minutes). The worker yields between segments, so it
   cannot preempt instantly. A yield keeps progress and does not consume a
   retry; a four-hour attempt limit also yields.
-- **Admin view.** Beheer → Machines (`/beheer?tab=machines`) shows machine status. Beheer → Bewaken → Taken (`/beheer?tab=bewaken&view=taken`) lists progress and waiting jobs. Status carries no recording names or machine logs.
+- **Admin view.** Beheer → Machines (`/beheer?tab=machines`) shows machine status. Beheer → Bewaken → Verwerking (`/beheer?tab=bewaken&view=taken`) lists progress and waiting jobs. Status carries no recording names or machine logs.
 
 ## 4. Data model and eligibility
 

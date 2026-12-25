@@ -517,7 +517,7 @@ function suggHtml(): string {
   const list = p ? T.suggestions(doc(), p, dur()).filter(x => !rejected.has(sugKey(x))) : [];
   const row = (k: keyof Sensitivity, label: string, min: number, max: number, step: number, fmt: (v: number) => string, tip: string) =>
     `<label class="small re-sens" data-tip="${tip}">${label} <input type="range" data-sens="${k}" min="${min}" max="${max}" step="${step}" value="${s[k]}"> <b data-sv="${k}">${fmt(s[k])}</b></label>`;
-  return `<details class="re-card" id="reSugg"${list.length || load('akkoord.re.sugg', false) ? ' open' : ''}><summary><h3>${icon('auto')} ${uiText('firstday.proposal')}</h3> ${list.length ? `<span class="rbadge new">${list.length}</span>` : ''}</summary>
+  return `<details class="re-card" id="reSugg"${list.length || load('akkoord.re.sugg', false) ? ' open' : ''}><summary><h3>${icon('auto')} ${uiText('guess.title')}</h3> ${list.length ? `<span class="rbadge new">${list.length}</span>` : ''}</summary>
     ${busy ? `<p class="small">${esc(busy)}</p>` : ''}
     ${list.length ? `<p class="small">${uiText('uiOpnames.akkoordHoortHetAndersDan')}</p>
       <ol class="re-sugs">${list.map((x, k) => `<li data-sg="${k}"><button class="sm re-sgo" data-sgo="${k}" data-tip="${uiAttribute('uiOpnames.laatZien')}">${x.kind === 'song' ? `<b>${uiText('uiLiedjes.liedje')}</b>${x.ch >= 0 ? ` (${esc(rec()!.chapters[x.ch]?.title ?? '')})` : ''}` : `<b>${uiText('uiLiedjes.pauze')}</b>${x.skip ? ', overslaan' : ''}`} <span class="rtime small">${clock(x.start)}–${clock(x.end)}</span></button>

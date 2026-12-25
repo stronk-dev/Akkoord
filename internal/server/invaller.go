@@ -44,6 +44,7 @@ func (s *server) invallerRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/invaller/verzoeken/{id}/close", s.auth(s.invalClose))
 	mux.Handle("POST /api/scene/events/{id}/oproep", s.auth(s.jamCall))
 	s.invalFreeRoutes(mux) // Vrij voor invalwerk (invallerfree.go)
+	s.awayRoutes(mux)      // Afwezig (away.go, M27)
 }
 
 // invalMay: may m ask (what "ask"), pick who said Kan (what "pick", both

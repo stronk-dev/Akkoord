@@ -16,6 +16,7 @@ const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringi
 const fetchText = async path => { const r = await fetch(BASE + path); return { status: r.status, type: r.headers.get('content-type') ?? '', t: await r.text() } };
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const DAY = iso(new Date(Date.now() + 5 * 864e5));
+const openDay = async (p, day) => { await p.click(`.pday[data-day="${day}"] .dn`); await p.until(`return !!document.querySelector('#inspB .plpart[data-part=avond]')`) };
 const plan = async (p, slug, kind, state, place, note = '') =>
   check((await call(p, 'POST', `/api/b/${slug}/planner/events`, { day: DAY, part: 'avond', kind, state, place, note, start: '20:00' })).status === 201, `setup: ${kind} ${state} at ${place}`);
 const openFeed = async A => {
@@ -135,5 +136,55 @@ try {
   check(sp.availability.find(x => x.member === anna && x.part === 'avond')?.answer === 'niet' && await A.ev(`return document.querySelector('${bar(second)} [data-ans=niet]')?.getAttribute('aria-pressed')==='true'`), 'M42: the queued tap is what was saved and what shows', sp.availability);
   await A.click(back);
   check(await A.until(`return !!document.querySelector('#agWeeks .agWeek') && !document.querySelector('#agOpen a')`), 'the week is still there after both answers');
+
+  // ---------- M27: one personal afwezig for every band and for invalwerk ----------
+  // Anna (lid of De Wolven, invaller in Koperkapel) enters her holiday once in Ik → Mijn agenda.
+  const AW = [20, 26].map(n => iso(new Date(Date.now() + n * 864e5))), MID = iso(new Date(Date.now() + 22 * 864e5));
+  check(await A.until(`return !!document.querySelector('#agAway #agAwayForm') && !!document.getElementById('agAwayEmpty')`), 'M27: Mijn agenda has Afwezig, empty');
+  await A.ev(`const f=document.getElementById('agAwayForm');f.from.value=${JSON.stringify(AW[0])};f.from.dispatchEvent(new Event('change'));f.to.value=${JSON.stringify(AW[1])}`);
+  await A.click('#agAwayAdd');
+  check(await A.until(`return document.querySelectorAll('#agAwayList li').length===1`), 'M27: the period is saved and listed');
+  check(await A.ev(`return [...document.querySelectorAll('#agAwayBands input')].map(c=>c.checked+':'+c.parentElement.textContent.trim()).join('|')==='true:De Wolven|true:Koperkapel'`), 'M27: Telt in lists both bands, on');
+  const slotOfAnna = async (P, slug) => { const j = (await call(P, 'GET', `/api/b/${slug}/planner?from=${MID}&to=${MID}`)).j; const id = j.members.find(m => m.name === 'Anna')?.id; return j.availability.find(x => x.member === id && x.part === 'avond') };
+  const ks = await slotOfAnna(K, 'koperkapel');
+  check(ks?.answer === 'niet' && ks.auto && ks.busy?.length === 1 && ks.busy[0].state === 'afwezig' && !ks.busy[0].band && !ks.busy[0].name, 'M27: Koperkapel sees kan niet, only afwezig', ks);
+  check((await slotOfAnna(K, 'de-wolven'))?.busy?.[0]?.state === 'afwezig', 'M27: De Wolven too');
+  // Karel's day sheet in Koperkapel says afwezig, nothing else about where.
+  await K.go(`/b/koperkapel/planner/${MID.slice(0, 7)}`);
+  await openDay(K, MID);
+  check(await K.until(`const t=document.querySelector('#inspB .plpart[data-part=avond]')?.textContent||'';return !!document.querySelector('#inspB [data-busy-away]') && !t.includes('De Wolven')`), 'M27: the regelaar reads afwezig, not where');
+  // Anna's own sheet in Koperkapel: where it comes from, and Telt hier niet.
+  await A.go(`/b/koperkapel/planner/${MID.slice(0, 7)}`);
+  await openDay(A, MID);
+  check(await A.until(`const p=document.querySelector('#inspB .plpart[data-part=avond] [data-away-mine]');return !!p && !!p.querySelector('a[href="/ik/agenda#agAway"]') && !!p.querySelector('[data-away-off]')`), 'M27: her own line links Mijn agenda and offers Telt hier niet');
+  if (SHOTS) for (const dark of [false, true]) {
+    await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] });
+    await K.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] });
+    for (const [w, h] of [[1440, 900], [390, 844]]) {
+      await A.size(w, h); await K.size(w, h); await sleep(250);
+      await A.ev(`document.querySelector('#inspB [data-away-mine]')?.scrollIntoView({block:'center'})`);
+      await K.ev(`document.querySelector('#inspB [data-busy-away]')?.scrollIntoView({block:'center'})`);
+      await A.shot(`${SHOTS}/m27-mine-${w}${dark ? '-dark' : ''}.png`); await K.shot(`${SHOTS}/m27-regelaar-${w}${dark ? '-dark' : ''}.png`);
+    }
+  }
+  await A.size(1440, 900);
+  await A.click('#inspB [data-away-off]');
+  check(await A.until(`return !document.querySelector('#inspB [data-away-mine]')`), 'M27: Telt hier niet takes it off this band');
+  check(!(await slotOfAnna(K, 'koperkapel'))?.busy?.some(b => b.state === 'afwezig') && (await slotOfAnna(K, 'de-wolven'))?.busy?.[0]?.state === 'afwezig', 'M27: off in Koperkapel only');
+  await A.go('/b/de-wolven/ik/agenda');
+  check(await A.until(`return [...document.querySelectorAll('#agAwayBands input')].map(c=>c.checked).join()==='true,false'`), 'M27: Ik shows Koperkapel off');
+  if (SHOTS) for (const dark of [false, true]) {
+    await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] });
+    for (const [w, h] of [[1440, 900], [390, 844]]) { await A.size(w, h); await sleep(250); await A.ev(`document.getElementById('agAway').scrollIntoView({block:'start'})`); await A.shot(`${SHOTS}/m27-ik-${w}${dark ? '-dark' : ''}.png`) }
+  }
+  await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+  await A.size(1440, 900);
+  // Back on: switching the box on again counts in Koperkapel.
+  await A.click('#agAwayBands input[data-name="Koperkapel"]');
+  check(await A.until(`return document.querySelector('#agAwayBands input[data-name="Koperkapel"]')?.checked===true`) && (await slotOfAnna(K, 'koperkapel'))?.busy?.[0]?.state === 'afwezig', 'M27: Telt in Koperkapel again');
+  // Weghalen lifts it at once.
+  await A.click('#agAwayList [data-away-del]');
+  check(await A.until(`return !!document.getElementById('agAwayEmpty')`), 'M27: Weghalen empties the list');
+  check(!(await slotOfAnna(K, 'koperkapel')), 'M27: Koperkapel no longer sees afwezig');
   finish();
 } catch (e) { finish(e) }

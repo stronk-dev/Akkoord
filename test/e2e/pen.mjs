@@ -14,7 +14,7 @@ import { songMenu } from './song-actions.mjs';
 // P58b: the live stroke is drawn on a canvas and goes into the SVG at the lift; every coalesced
 // point is saved and no predicted one; a pen circle at Podium's edge turns no page; a long press
 // on a chord or a line opens Akkoord/Regel aanpassen, which opens the editor at that line.
-// E93: a bandmate's private pen goes with him when he is made aanhang (Ik → Eigen aantekeningen).
+// E93: a bandmate's private pen goes with him when he is made aanhang (Ik → Mijn notities).
 import { page, check, finish, sleep } from './cdp.mjs';
 import { readFileSync } from 'node:fs';
 const [base, invite, second] = process.argv.slice(2);
@@ -951,7 +951,7 @@ try {
   }
 
   // E93: Bram's private pen goes with him when he stops reading the band (made aanhang):
-  // Ik → Eigen aantekeningen lists it by song title as a count; Noor never receives it.
+  // Ik → Mijn notities lists it by song title as a count; Noor never receives it.
   {
     const qcall = (method, path, body) => q.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
     const mine = (await qcall('GET', `/api/ink/${id}`)).j?.find(l => l.private);
@@ -966,7 +966,7 @@ try {
     for (let i = 0; i < 20 && !kept; i++) { try { kept = (await qcall('GET', '/api/me/aantekeningen')).j } catch { await sleep(300) } }
     check(kept?.length === 1 && kept[0].eigen_inkt.length === 1 && kept[0].eigen_inkt[0].strokes === 1 && !JSON.stringify(kept).includes('bram-adem'), 'E93: his pen is kept for him as a count, the strokes stay in his export', kept);
     for (let i = 0; i < 20; i++) { try { await q.go('/ik/aantekeningen'); break } catch { await sleep(300) } }
-    check(await q.until(`const t=document.getElementById('ikNotes')?.innerText||'';return t.includes('Privé-pen')&&t.includes('1 streek')`, 9000), 'E93: Ik → Eigen aantekeningen shows his pen at 390');
+    check(await q.until(`const t=document.getElementById('ikNotes')?.innerText||'';return t.includes('Privé-pen')&&t.includes('1 streek')`, 9000), 'E93: Ik → Mijn notities shows his pen at 390');
     check(!(await p.ev(`return (await (await fetch('/api/ink/${id}')).text()).includes('bram-adem')`)), 'E93: Noor never receives his strokes');
   }
 

@@ -86,6 +86,8 @@ const CSS = `
 .cvac button.on{background:var(--bg);color:var(--ink);border-color:var(--sup);outline:1px solid var(--sup)}
 .cvac .e{font-size:17px}
 .cvctx{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.cvaud{margin:0 0 4px;color:var(--muted);display:flex;gap:6px;align-items:center;font-size:12.5px}
+.cvaud svg{width:14px;height:14px;flex:none}
 .cvatt{display:grid;gap:6px;margin-top:4px;max-width:460px}
 .cvatt-g{display:grid;gap:4px;grid-template-columns:repeat(2,minmax(0,1fr))}
 .cvatt-g.n1{grid-template-columns:minmax(0,1fr);max-width:320px}

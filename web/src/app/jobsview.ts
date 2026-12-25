@@ -1,13 +1,13 @@
 import { locale, t as uiText, uiTable } from './i18n.ts';
-// Beheer → Machines → Taken in words: the views, a run's length and its
+// Beheer → Machines → Verwerking in words: the views, a run's length and its
 // attempts. Pure, so the sentences are tested.
 
 // Only the fixed error codes are exposed to operators.
 export const reasonLabels:Record<string,string> = uiTable(() => ({ decode:uiText('uiBeheer.bestandKonNietGelezenWorden'), input:uiText('uiBeheer.bestandKonNietGelezenWorden'), encode:uiText('uiBeheer.kopieMakenMislukte'), gpu:uiText('journeyAdmin.workerJobGpu'), disk:uiText('journeyAdmin.workerDisk'), timeout:uiText('journeyAdmin.workerTimeout'), cancelled:uiText('journeyAdmin.workerCancel') }));
 
 export type RunView = 'running'|'queued'|'failed'|'today';
-/** The Taken views, in the order the page shows them. */
-export const runViews:[RunView,string][] = uiTable(() => ([['running',uiText('uiBeheer.bezig2')],['queued',uiText('journeyAdmin.workerWaiting')],['failed',uiText('uiLiedjes.mislukt')],['today',uiText('uiBeheer.klaarVandaag')]]));
+/** The Verwerking views, in the order the page shows them. */
+export const runViews:[RunView,string][] = uiTable(() => ([['running',uiText('uiBeheer.bezig2')],['queued',uiText('journeyAdmin.workerWaiting')],['failed',uiText('beheer.jobsFailed')],['today',uiText('uiBeheer.klaarVandaag')]]));
 /** What kind of subject a job works on; never which one. */
 export const classLabels:Record<string,string> = uiTable(() => ({ recording:uiText('journeyAdmin.workerRecording'), photo:uiText('journeyAdmin.workerPhoto'), video:'video' }));
 

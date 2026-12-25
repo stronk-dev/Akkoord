@@ -47,7 +47,7 @@ try {
   const until = day(6);
   const longUntil = await N.ev(`return new Date('${until}T12:00').toLocaleDateString('nl-NL',{weekday:'long',day:'numeric',month:'long'})`);
   const dlg = await N.until(`const d=document.querySelector('#trialInvite');return d&&d.open&&d.textContent.replace(/\\s+/g,' ')`);
-  check(dlg && dlg.includes('Invaller voor deze datum') && dlg.includes('bas') && dlg.includes('leerlijst') && dlg.includes(longUntil) && dlg.includes('andere datums blijven'), 'the dialog says what it does: that part on that date, the set as leerlijst, access through the day after', dlg);
+  check(dlg && dlg.includes('Invaller voor deze datum') && dlg.includes('bas') && dlg.includes('werklijst') && dlg.includes(longUntil) && dlg.includes('andere datums blijven'), 'the dialog says what it does: that part on that date, the set as leerlijst, access through the day after', dlg);
   await shot(N, 'dialoog-390');
   await N.click('#trialInvite [data-create]');
   const link = await N.until(`return document.querySelector('#trialResult input')?.value`);
