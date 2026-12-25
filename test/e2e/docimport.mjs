@@ -72,14 +72,18 @@ try {
 
   // ---------- the song: the original's chip ----------
   await A.go('/liedjes/' + haven.id);
-  check(await A.until(`return document.querySelector('#sFiles [data-file] .pdf-mine')?.textContent==='Origineel'`), 'the chip says Origineel');
+  await A.click('#sRecBtn');
+  check(await A.until(`const c=document.querySelector('#sFiles [data-file]');return c?.offsetWidth>0 && c.querySelector('.pdf-mine')?.textContent==='Origineel'`), 'Bronnen shows the original\'s chip, marked Origineel');
   await A.click('#sFiles [data-file]');
   check(await A.until(`return document.querySelectorAll('.ctx [role=menuitem]').length>0`), 'the chip opens its menu');
   const items = await A.ev(`return [...document.querySelectorAll('.ctx [role=menuitem]')].map(b=>b.querySelector('.mi-l').firstChild.textContent)`);
   check(items.includes('Downloaden') && items.includes('Bijlage verwijderen') && !items.includes('Lezen op het Podium'), 'a Word original downloads or goes, never a reading view', items);
   if (SHOTS) {
     await A.shot(`${SHOTS}/docimport-chip-1440.png`);
-    await A.size(390, 844); await sleep(300); await A.shot(`${SHOTS}/docimport-chip-390.png`);
+    await A.ev("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
+    await A.size(390, 844); await sleep(300);
+    await A.click('#sFiles [data-file]'); await sleep(300);
+    await A.shot(`${SHOTS}/docimport-chip-390.png`);
     await dark(A, true); await sleep(200); await A.shot(`${SHOTS}/docimport-chip-390-dark.png`); await dark(A, false);
     await A.size(1440, 900);
   }
