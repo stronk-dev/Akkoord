@@ -42,7 +42,10 @@ import (
 // publicGlobal for the server), counting every request. Images a page pulls
 // in (logo, photos, covers, night photos and their thumbnails) count against
 // a budget of their own (publicImagesPerIP, publicImagesGlobal), so a
-// photo-rich page never uses up a visitor's page views (W89). Content-hashed
+// photo-rich page never uses up a visitor's page views (W89); so does the
+// audio it plays, every range request included (publicMediaPerIP,
+// publicMediaGlobal; W92). Over a budget the visitor gets a short page in
+// their language with Retry-After, an /api route JSON (busyPage). Content-hashed
 // bundles and fonts are static files outside these limiters.
 
 // WithPublicPages switches the public band pages on or off for the server.
@@ -52,7 +55,10 @@ const (
 	publicPerIP, publicGlobal = 60, 1200
 	// The images' own budget: ten pages' worth of photos a minute per client.
 	publicImagesPerIP, publicImagesGlobal = 600, 12000
-	takeURLLife                           = 6 * time.Hour
+	// The audio's own budget (W92): a player asks for ranges as it buffers
+	// and seeks, a few per play; a venue on one wifi plays many at once.
+	publicMediaPerIP, publicMediaGlobal = 1200, 24000
+	takeURLLife                         = 6 * time.Hour
 )
 
 func (s *server) publicRoutes(mux *http.ServeMux, proxy netip.Addr) {
@@ -63,7 +69,7 @@ func (s *server) publicRoutes(mux *http.ServeMux, proxy netip.Addr) {
 	mux.HandleFunc("GET /p/{slug}/photo", lim.image(s.publicPhoto))
 	mux.HandleFunc("GET /p/{slug}/og.jpg", lim.wrap(s.publicCard))   // the link preview card (bandcard.go)
 	mux.HandleFunc("POST /p/{slug}/vraag", lim.wrap(s.postQuestion)) // Vraag het de band (publicquestion.go)
-	mux.HandleFunc("GET /p/{slug}/take/{id}", lim.wrap(s.publicTake))
+	mux.HandleFunc("GET /p/{slug}/take/{id}", lim.media(s.publicTake))
 	mux.HandleFunc("GET /p/{slug}/member/{id}/photo", lim.image(s.publicMemberPhoto))
 	s.publicAgendaRoutes(mux, lim) // the public agenda (publicagenda.go)
 	s.fanRoutes(mux, lim)          // Aanhang worden (fanrequests.go)
@@ -83,6 +89,21 @@ type rateLimit struct {
 	total         int
 	byIP          map[netip.Addr]int
 	images        *rateLimit // the images' own budget (image), made on first use
+	audio         *rateLimit // the audio's own budget (media), made on first use
+}
+
+// media wraps a route that serves audio a public page plays (a public take,
+// a release's sound and download, a musician's track, a secret link's
+// audio): every range or seek request counts against the audio's own
+// budget, never against the page views (W92).
+func (l *rateLimit) media(next http.HandlerFunc) http.HandlerFunc {
+	l.mu.Lock()
+	if l.audio == nil {
+		l.audio = &rateLimit{proxy: l.proxy, perIP: publicMediaPerIP, global: publicMediaGlobal}
+	}
+	m := l.audio
+	l.mu.Unlock()
+	return m.wrap(next)
 }
 
 // image wraps a route that serves an image a public page embeds: it counts
@@ -112,8 +133,7 @@ func (l *rateLimit) wrap(next http.HandlerFunc) http.HandlerFunc {
 		}
 		l.mu.Unlock()
 		if over {
-			w.Header().Set("Retry-After", "60")
-			http.Error(w, textFor(requestLang(r)).T("pub.slowDown"), http.StatusTooManyRequests)
+			busyPage(w, r, secondsLeft(time.Now()))
 			return
 		}
 		next(w, r)

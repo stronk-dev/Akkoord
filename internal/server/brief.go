@@ -21,6 +21,7 @@ import (
 //	GET    /optreden/{token}                      public page, rate limited
 //	GET    /optreden/{token}/agenda.ics           the gig as one calendar entry
 //	GET    /optreden/{token}/referentie/{song}    a personal link's reference take of a song in the set
+//	POST   /optreden/{token}/tekst                Songtekst tonen on a ticked personal link (brieftext.go)
 //
 // A personal link (person: {member, name, role, fee}) is one person's gig
 // brief, made from the gig's line-up: an invaller found outside the band
@@ -178,11 +179,17 @@ func (s *server) publicBrief(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	t := s.publicText(w, r)
 	if show.Personal() {
+		// Met echte tekst: the text only for a person who opened it here (W91, brieftext.go).
+		gate := show.Lyrics && !s.briefTextOpen(r, r.PathValue("token"))
+		if gate {
+			show.Lyrics = false
+		}
 		v, err := s.personalBrief(r, t, ws, ev, show)
 		if err != nil {
 			serverErr(w, err)
 			return
 		}
+		v.Gate = gate
 		h.Set("Content-Type", "text/html; charset=utf-8")
 		io.WriteString(w, personalBriefPage(t, r, v, s.baseURL(r), "/optreden/"+url.PathEscape(r.PathValue("token"))))
 		return

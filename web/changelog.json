@@ -1,5 +1,16 @@
 [
   {
+    "id": "2026-12-25-tekst-niet-in-linkvoorbeeld",
+    "date": "2026-12-25",
+    "title": "De songtekst van een invaller blijft uit linkvoorbeelden, en drukte geeft een nette pagina",
+    "items": [
+      "Stuur je een briefing met Met echte tekst in Telegram, Slack, Discord, WhatsApp of iMessage, dan krijgt het voorbeeld van die app nooit de songtekst. De invaller tikt op de pagina eenmaal op Songtekst tonen; daarna blijft de tekst op dat apparaat zichtbaar tot de link stopt.",
+      "Kijken met een hele zaal op één wifi werkt: de pagina, de status en de chat tellen per kijker en per stream, niet per verbinding.",
+      "Luisteren en doorspoelen in een release of opname telt niet meer mee als paginabezoek.",
+      "Komen er te veel verzoeken tegelijk, dan zie je een korte pagina die zegt wanneer het weer kan, en die het daarna zelf opnieuw probeert."
+    ]
+  },
+  {
     "id": "2026-12-24-blad-per-partij",
     "date": "2026-12-24",
     "title": "Basgrepen uit, Zonder mij dempt alleen jezelf",

@@ -17,12 +17,13 @@ import (
 )
 
 func (s *server) publicWatchRoutes(mux *http.ServeMux, limits *attempts) {
-	mux.HandleFunc("GET /kijken/{key}", s.watchPage)
-	mux.HandleFunc("GET /kijken/agenda/{event}", s.watchPage)
-	mux.HandleFunc("GET /api/kijken/agenda/{event}/status", s.planStatus)
-	mux.HandleFunc("GET /api/kijken/{key}/status", s.watchLinkStatus)
-	mux.HandleFunc("GET /kijken/kaart/{key}", s.watchPreview) // cached per band logo
-	mux.HandleFunc("GET /kijken/ics/{key}", s.kijkICS)
+	wl := s.watchLim // per viewer and stream, not per address (W92, watchlimit.go)
+	mux.HandleFunc("GET /kijken/{key}", wl.page(s.watchPage))
+	mux.HandleFunc("GET /kijken/agenda/{event}", wl.page(s.watchPage))
+	mux.HandleFunc("GET /api/kijken/agenda/{event}/status", wl.poll(s.planStatus))
+	mux.HandleFunc("GET /api/kijken/{key}/status", wl.poll(s.watchLinkStatus))
+	mux.HandleFunc("GET /kijken/kaart/{key}", wl.page(s.watchPreview)) // cached per band logo
+	mux.HandleFunc("GET /kijken/ics/{key}", wl.page(s.kijkICS))
 	mux.HandleFunc("POST /kijken/{key}", s.publicLiveLimit(limits, s.watchPage))
 }
 

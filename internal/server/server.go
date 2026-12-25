@@ -113,6 +113,8 @@ type server struct {
 	// the public limiter and the password backoff
 	rp     *webauthn.RP
 	limits *attempts
+	// the public watch page's limits, per viewer and stream (watchlimit.go)
+	watchLim *watchLimit
 	// listenMemo: signed-out listens per address and release this hour, memory only (numbers.go)
 	listenMemo listenMemo
 	pwFails    backoff
@@ -303,6 +305,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	proxy, _ := netip.ParseAddr(os.Getenv("AKKOORD_TRUSTED_PROXY"))
 	limits := &attempts{proxy: proxy}
 	s.limits = limits
+	s.watchLim = newWatchLimit(proxy, sync.OnceValue(func() []byte { return s.st.RequestSecret(contextBG()) })) // the watch page's limits (watchlimit.go)
 	mux.HandleFunc("GET /api/invites/{token...}", limits.limit(s.getInvite))
 	mux.HandleFunc("POST /api/claim", limits.limit(s.claim))
 	mux.HandleFunc("POST /api/join", limits.limit(s.join))
@@ -314,6 +317,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.HandleFunc("GET /optreden/{token}/agenda.ics", limits.limit(s.gigLinkICS))
 	mux.HandleFunc("GET /optreden/{token}/referentie/{song}", limits.limit(s.publicBriefRef))
 	mux.HandleFunc("POST /optreden/{token}/antwoord", limits.limit(s.publicBriefAnswer))
+	mux.HandleFunc("POST /optreden/{token}/tekst", limits.limit(s.publicBriefText))
 	mux.HandleFunc("GET /lesbrief/{token}", limits.limit(s.publicLesson))
 	mux.HandleFunc("GET /lesbrief/{token}/opname/{n}", limits.limit(s.publicLessonTake))
 	s.lessonInboxRoutes(mux) // a pupil's take to the teacher (lessoninbox.go)

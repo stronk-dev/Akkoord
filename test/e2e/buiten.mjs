@@ -584,6 +584,13 @@ try {
     'the invaller\'s own brief has scat in place of every lyric line (rule 1)', leaks(oText, LYRIC));
   check(/href="[^"]*\/agenda\.ics"/.test(o.text), 'the invaller\'s own brief offers the gig as a calendar entry');
   await previews('the invaller\'s own brief', own?.path || '/optreden/none');
+  // W91: with Met echte tekst ticked, the page a crawler, a HEAD or an untapped browser gets still has no lyrics (rule 1).
+  const ticked = (await call(A, 'POST', `/api/planner/events/${gig.id}/briefs`, { setlist: true, person: { name: 'Mirte', role: 'zang', fee: 0, lyrics: true } })).j;
+  await previews('the ticked personal brief', ticked?.path || '/optreden/none');
+  const tb = await fetchAs(BASE, ticked?.path || '/optreden/none', 'Mozilla/5.0');
+  const th = await fetch(new URL(ticked?.path || '/optreden/none', BASE), { method: 'HEAD' });
+  check(tb.status === 200 && !leaks(tb.text, LYRIC).length && /Songtekst tonen/.test(visibleText(tb.text)) && th.status === 200 && tb.headers.get('cache-control') === 'no-store',
+    'the ticked personal brief opens with scat and Songtekst tonen; HEAD answers without a body to keep', { status: tb.status, head: th.status, leaks: leaks(tb.text, LYRIC) });
   // H21: the teacher's practice list for the next lesson, with his own take to play along.
   const panel = (await call(A, 'GET', `/api/setlists/${set.id}/lesbrief`)).j;
   const ownTake = panel?.takes?.find(t => !t.lesson);
