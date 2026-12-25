@@ -180,6 +180,8 @@ const JOBS = {
   followset:      { est: 16, setup: c => [c.newBand('Volgers'), c.direct(1)] },
   // W87: a leader in Alleen tekst and a follower in Vorm keep the band's chunk breaks in Samen.
   samenreading:   { est: 6,  setup: c => [c.newBand('Samenleesband'), c.direct(1)] },
+  // M33: stops this server (SERVER_PID) twice mid-song and starts its own on the same address and data.
+  samenherstart:  { est: 45, env: c => ({ SERVER_PID: String(c.serverPid) }), setup: c => [c.newBand('Herstartband'), c.direct(1), c.bin, c.db, c.addr] },
   recedit:        { est: 29, setup: c => [c.newBand('Montageband'), c.direct(1)] },
   reeks:          { est: 10,  setup: c => [c.newBand('Reeksband')] },
   search:         { est: 12,  setup: c => [c.newBand('Zoekband')] },

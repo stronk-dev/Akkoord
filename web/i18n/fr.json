@@ -17851,6 +17851,8 @@
   "bandPlan.autoAlign": "Alignement automatique",
   "bandPlan.goLive": "Diffuser en direct",
   "bandSession.takeOverHint": "Prendre le relais de {name} sur {what}",
+  "bandSession.restarted": "Le serveur a redémarré. Ensemble continue.",
+  "bandSession.restartGone": "{name} n'a pas repris après le redémarrage. Ensemble s'est arrêté.",
   "mediation.feePerPerson": "{low}–{high} par personne ✓",
   "mediation.ownPaUpTo": "sono personnelle jusqu’à {size}",
   "mediation.recurring": "récurrente",

@@ -272,6 +272,9 @@ type sessionView struct {
 	Target  *destination    `json:"target,omitempty"`
 	Return  *destination    `json:"return,omitempty"`
 	Review  int64           `json:"review,omitempty"`
+	// The sequence at which the leader carried this session over a server
+	// restart. Each device that was in it says so once.
+	Resumed int64 `json:"resumed,omitempty"`
 }
 type participant struct {
 	member int64
@@ -340,9 +343,34 @@ type presentation struct {
 }
 type bandSessions struct {
 	sync.Mutex
-	seq    int64
-	active map[int64]*presentation
+	seq int64
+	// The first identity this process could have handed out. Identities
+	// are microsecond clock readings, so an unknown one below it was made
+	// by an earlier process: the server restarted under that session.
+	since int64
+	// Earlier sessions already carried over once. They never come back
+	// after a stop, an expiry or a takeover in this process.
+	resumed map[int64]bool
+	active  map[int64]*presentation
 }
+
+// restarted reports a session this process never knew and that an earlier
+// process made. The caller holds the lock.
+func (l *bandSessions) restarted(now time.Time, id int64) bool {
+	if l.since == 0 {
+		l.since = now.UnixMicro()
+	}
+	return id > 0 && id < l.since && l.active[id] == nil && !l.resumed[id]
+}
+
+// carriedOver is restarted for the handler, which validates a return point
+// only when a beat may carry the session over.
+func (l *bandSessions) carriedOver(now time.Time, id int64) bool {
+	l.Lock()
+	defer l.Unlock()
+	return l.restarted(now, id)
+}
+
 type inkLook struct {
 	Session int64 `json:"session"`
 	Seq     int64 `json:"seq"`
@@ -382,17 +410,32 @@ type sessionCommand struct {
 	Base    int64          `json:"base"`
 	Target  *destination   `json:"target"`
 	Screen  *sessionScreen `json:"screen"`
+	// The leader's last return point into the set, kept by its device. Read
+	// only when a beat carries the session over a restart.
+	Return *destination `json:"return"`
+}
+
+func (l *bandSessions) update(now time.Time, ws, who int64, client string, a sessionCommand) ([]sessionView, bool, bool) {
+	list, changed, why := l.apply(now, ws, who, client, a)
+	return list, changed, why == ""
 }
 
 // One lease per leader per band. A takeover needs the observed sequence
 // and creates a new identity. Seeing somebody online never enrolls them.
-// The mutex covers only memory. Never perform DB work or publish under it.
-func (l *bandSessions) update(now time.Time, ws, who int64, client string, a sessionCommand) ([]sessionView, bool, bool) {
+// After a restart only a beat carries an earlier session over, once, with
+// the same identity and a fresh sequence; until then every other request
+// naming it hears "restarted". The mutex covers only memory. Never perform
+// DB work or publish under it.
+func (l *bandSessions) apply(now time.Time, ws, who int64, client string, a sessionCommand) ([]sessionView, bool, string) {
 	l.Lock()
 	defer l.Unlock()
 	if l.active == nil {
 		l.active = map[int64]*presentation{}
 	}
+	if l.resumed == nil {
+		l.resumed = map[int64]bool{}
+	}
+	restarted := l.restarted(now, a.Session)
 	changed, screenChanged := false, false
 	for id, p := range l.active {
 		if !now.Before(p.until) {
@@ -413,17 +456,20 @@ func (l *bandSessions) update(now time.Time, ws, who int64, client string, a ses
 	until := now.Add(time.Minute)
 	key := participant{who, client}
 	if a.Action != "" && client == "" {
-		return nil, false, false
+		return nil, false, "session"
+	}
+	if restarted && a.Action != "beat" && a.Action != "start" {
+		return nil, false, "restarted"
 	}
 	switch a.Action {
 	case "":
 	case "start", "take":
 		if a.Action == "take" && (p == nil || a.Base != p.Seq) {
-			return nil, false, false
+			return nil, false, "session"
 		}
 		for _, v := range l.active {
 			if v.band == ws && v.Leader == who && !(a.Action == "take" && v == p) {
-				return nil, false, false
+				return nil, false, "session"
 			}
 		}
 		if a.Action == "take" {
@@ -433,8 +479,25 @@ func (l *bandSessions) update(now time.Time, ws, who int64, client string, a ses
 		p = &presentation{sessionView: sessionView{Session: id, Seq: id, Leader: who, Target: a.Target}, band: ws, client: client, until: until, watching: map[participant]watcher{}}
 		l.active[id] = p
 	case "stop", "beat":
+		if restarted {
+			// The leader's device carries its session over: the same
+			// identity, so followers find it again, and the place it shows.
+			for _, v := range l.active {
+				if v.band == ws && v.Leader == who {
+					return nil, false, "session"
+				}
+			}
+			if a.Return != nil && a.Return.View != "slot" {
+				a.Return = nil
+			}
+			l.resumed[a.Session] = true
+			seq := next()
+			p = &presentation{sessionView: sessionView{Session: a.Session, Seq: seq, Leader: who, Target: a.Target, Return: a.Return, Resumed: seq}, band: ws, client: client, until: until, watching: map[participant]watcher{}}
+			l.active[a.Session] = p
+			break
+		}
 		if p == nil || p.client != client || p.Leader != who || p.Seq != a.Base {
-			return nil, false, false
+			return nil, false, "session"
 		}
 		if a.Action == "stop" {
 			delete(l.active, p.Session)
@@ -457,7 +520,7 @@ func (l *bandSessions) update(now time.Time, ws, who int64, client string, a ses
 		}
 	case "follow", "leave":
 		if p == nil {
-			return nil, false, false
+			return nil, false, "session"
 		}
 		old, exists := p.watching[key]
 		if a.Action == "leave" {
@@ -465,7 +528,7 @@ func (l *bandSessions) update(now time.Time, ws, who int64, client string, a ses
 			changed = exists
 		} else {
 			if !exists && len(p.watching) >= 512 {
-				return nil, false, false
+				return nil, false, "session"
 			}
 			var screen *sessionScreen
 			if a.Screen != nil && a.Screen.valid() {
@@ -483,7 +546,7 @@ func (l *bandSessions) update(now time.Time, ws, who int64, client string, a ses
 			screenChanged = exists && ((screen == nil) != (old.screen == nil) || (screen != nil && *screen != *old.screen))
 		}
 	default:
-		return nil, false, false
+		return nil, false, "session"
 	}
 	out := []sessionView{}
 	for _, v := range l.active {
@@ -514,7 +577,7 @@ func (l *bandSessions) update(now time.Time, ws, who int64, client string, a ses
 		out = append(out, item)
 	}
 	slices.SortFunc(out, func(a, b sessionView) int { return int(a.Session - b.Session) })
-	return out, changed, true
+	return out, changed, ""
 }
 
 func (s *server) bandSession(w http.ResponseWriter, r *http.Request) {
@@ -553,9 +616,13 @@ func (s *server) bandSession(w http.ResponseWriter, r *http.Request) {
 		}
 		defer s.admissions.Add(-1)
 	}
-	list, changed, ok := s.presenting.update(time.Now(), m.Workspace.ID, m.ID, clientID(r), a)
-	if !ok {
-		writeErr(w, 409, "session")
+	now := time.Now()
+	if a.Return != nil && (a.Action != "beat" || !s.presenting.carriedOver(now, a.Session) || a.Return.View != "slot" || !s.shareable(ctx, m, *a.Return)) {
+		a.Return = nil
+	}
+	list, changed, why := s.presenting.apply(now, m.Workspace.ID, m.ID, clientID(r), a)
+	if why != "" {
+		writeErr(w, 409, why)
 		return
 	}
 	if changed {

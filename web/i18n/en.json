@@ -17660,6 +17660,8 @@
   "bandPlan.autoAlign": "Automatic alignment",
   "bandPlan.goLive": "Live streaming",
   "bandSession.takeOverHint": "Take over from {name} at {what}",
+  "bandSession.restarted": "The server restarted. Together carries on.",
+  "bandSession.restartGone": "{name} did not come back after the restart. Together has stopped.",
   "mediation.feePerPerson": "{low}–{high} per person ✓",
   "mediation.ownPaUpTo": "own PA up to {size}",
   "mediation.recurring": "recurring",
