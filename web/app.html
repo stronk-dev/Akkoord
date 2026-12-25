@@ -1472,11 +1472,6 @@ body>:is(#recMini,#recNow,#inkBar,#sheetUndo,#toast){bottom:calc(var(--safe-end)
 body>main{margin-bottom:var(--reserved,0px)}
 /* Leave a scroll tail inside the page and each split pane. Nothing here
    changes the dimensions of main or the height of a fixed-height list. */
-/* iPad Safari (M72): a pane with overflow:auto that only overflows once its list
-   has loaded can stay a plain box, so a finger moves it a few pixels and stops
-   until a pinch forces a new layout. On a touch screen each list pane is a
-   scroller from its first paint; its bar is an overlay there. */
-@media (pointer:coarse){main :is(.slist,.setl,.rl-body,.recm,.tkside,.tkmain,.gm){overflow-y:scroll}}
 main.player-float :is(.view,.slist,.setl,.rl-body,.recm,.tkside,.tkmain,.gm){
   scroll-padding-bottom:var(--player-overlap)}
 main.player-float :is(.slist,.setl,.rl-body,.recm,.tkside,.tkmain,.gm)::after,
