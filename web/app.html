@@ -71,6 +71,8 @@ button:disabled{opacity:.5;cursor:default}
    selection takes the drag that follows. Text in messages, songs and fields stays selectable. */
 html{-webkit-tap-highlight-color:transparent}
 @media (pointer:coarse){:where(button,summary,a.btn,[role=button],[role=tab],[role=option],[role=menuitem],li>a[href],nav a[href],a.rs-ln,a.tch,a.jdrow,#agList a,.tap,[data-act]){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-user-drag:none}}
+/* iPadOS lifts a link or an image for drag and drop when a finger moves after a short rest, instead of scrolling the list it sits in (M72). */
+@media (pointer:coarse){:where(a[href],img){-webkit-user-drag:none}}
 /* A link inside a sentence also underlines (a heavier line when it already is). */
 :where(p,li,td,dd,span,.small)>a[href]:where(:not([class]):hover){text-decoration-line:underline;text-decoration-thickness:.14em}
 /* One marker for "this unfolds or opens a menu": a small chevron after the label that turns when open.
