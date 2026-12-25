@@ -82,7 +82,7 @@ audio{display:block;width:100%;height:44px;margin-top:4px}
 .plotsec .stage{margin-top:6px}
 .plotsec .note{margin-top:4px}
 .clip{margin-bottom:clamp(28px,4vw,44px);max-width:640px}.clip p{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}
-.clip p a,.clip p b{font-weight:700;font-size:18px}.clip p a{display:inline-flex;align-items:center;min-height:44px}
+.clip .watch{margin:6px 0 10px}.clip .watch a.btn{font-size:16px}.clip .btn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}.clip p a,.clip p b{font-weight:700;font-size:18px}.clip p a{display:inline-flex;align-items:center;min-height:44px}
 .empty{padding:20px;border:1px dashed var(--line);border-radius:14px}
 .printurl{display:none}
 .foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding-block:12px 34px;font-size:14px;border-top:1px solid var(--line);margin-top:28px}
@@ -132,7 +132,8 @@ svg.i{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 {{if .Empty}}<p class="empty muted" id="kitEmpty">{{t "pub.kit.empty"}}</p>{{end}}
 {{with .Clip}}<section class="clip" id="kitClip" aria-labelledby="kitClipH"><h2 id="kitClipH">{{t "pub.kit.clip"}}</h2>
 <p>{{if .Href}}<a href="{{.Href}}">{{.Title}}</a>{{else}}<b>{{.Title}}</b>{{end}}<span class="muted">{{.Span}}{{if .Date}} · {{.Date}}{{end}}</span></p>
-<audio controls preload="none" src="{{.Src}}" aria-label="{{t "pub.listenTo" "name" .Title}}"></audio></section>{{end}}
+{{if .Watch}}<p class="watch"><a class="btn" href="{{.Watch}}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4v16l13-8z"/></svg>{{t "pub.kit.clipWatch"}}</a></p>{{end}}
+{{if .Src}}<audio controls preload="none" src="{{.Src}}" aria-label="{{t "pub.listenTo" "name" .Title}}"></audio>{{end}}</section>{{end}}
 {{if or .Photo .Logo}}<p class="dl noprint" id="kitDownloads">{{if .Photo}}<a class="btn" href="{{.Photo}}" download>{{t "pub.kit.photoDownload"}}</a>{{end}}{{if .Logo}}<a class="btn" href="{{.Logo}}" download>{{t "pub.kit.logoDownload"}}</a>{{end}}</p>{{end}}
 {{if or .Releases .Replays}}<div class="grid">
 {{if .Releases}}<section id="kitTracks" aria-labelledby="kitTracksH"><h2 id="kitTracksH">{{t "pub.kit.tracks"}}</h2><ul class="rels">{{range .Releases}}<li class="rel">

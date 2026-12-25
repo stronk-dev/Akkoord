@@ -2664,6 +2664,12 @@ internal/db/migrations/0248_presskit.sql publicrelease signedout i18n buiten rea
 internal/server/presskit_test.go NONE
 internal/db/migrations/0273_presskit_clip.sql publicrelease signedout i18n buiten reach
 internal/server/presskitclip_test.go NONE
+# M63: the press-kit clip as-is (a public replay or a video release as video)
+internal/server/presskitclipasis_test.go NONE
+internal/db/migrations/0276_presskit_clip_asis.sql publicrelease livepublic signedout i18n buiten reach
+internal/server/presskit.go     livepublic
+internal/server/publicposter.go livepublic
+web/src/app/bandpage.ts livepublic
 web/src/app/profile.ts meenemen
 
 # ---- Datum prikken with one group link (G18) ----
@@ -2956,6 +2962,17 @@ testdata/cues/**                          partcues songs signedout
 
 # ---- real lyrics on a personal link (W85), the brief per song (W86) --------
 internal/server/brieflyrics_test.go       NONE
+
+# ---- M31: open scat views number the singers; a personal link names them --
+internal/server/scatnames_test.go         NONE
+
+# ---- M21: a set's group link (/setlijst/{token}) ---------------------------
+internal/server/setlink.go                groepslink buiten
+internal/server/setlink_test.go           NONE
+internal/store/setlink.go                 groepslink buiten
+internal/store/links.go                   groepslink
+web/src/app/links.ts                      groepslink
+web/src/app/setlists.ts                   groepslink buiten
 internal/db/migrations/0275_brief_lyrics.sql brief invaller
 
 # W83: the public copy of recordings (every outward audio route)

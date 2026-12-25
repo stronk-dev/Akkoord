@@ -225,5 +225,23 @@ try {
   check(await A.until(`return !document.querySelector('#lbPanel [data-b=save]')&&!document.querySelector('#lbLinks [data-b=practice].warn')`, 6000), 'saved: the warning is gone');
   await O.send('Page.navigate', { url: url2 }); await sleep(800);
   check(await O.ev(`return document.querySelector('#oefenen .task b')?.textContent==='1. Kadelicht'&&(document.querySelector('#oefenen .task audio')?.getAttribute('src')||'').endsWith('/opname/1')`), 'the pupil sees the checked assignment again, with the same take');
+
+  // ---------- M31: a scat Lesbrief numbers the singers ----------
+  // R16 a teacher wrote who sings which line with the pupils' names; a
+  // parent forwarding the Lesbrief sees zanger 1, zanger 2, never a name.
+  const duet = (await A.ev(req('POST', '/api/songs', { body: 'Title: Duet\nKey: G\n\n[Couplet]\n> Zang: Mila\nG        D\nvlinderkoorts in de stille straat\n> Zang: Daan + 2e stem\nEm   C\nmaanlicht over het plein\n\n[Refrein]\n> Zang: Mila\nC   G\nnachtvlinder danst\n' }))).j.id;
+  const dset = (await A.ev(req('POST', '/api/setlists', { name: 'Duetset', items: [{ song: duet }] }))).j;
+  const durl = (await A.ev(req('POST', `/api/setlists/${dset.id}/lesbrief`, { times: 'Dinsdag', scat: true }))).j?.url;
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await O.size(w, h);
+    await O.send('Page.navigate', { url: durl }); await sleep(800);
+    const dv = await O.ev(`return {t:document.body.innerText,cues:[...document.querySelectorAll('.cue')].map(c=>c.textContent),fits:document.documentElement.scrollWidth<=innerWidth}`);
+    check(JSON.stringify(dv.cues) === JSON.stringify(['Zang: zanger 1', 'Zang: zanger 2 + 2e stem', 'Zang: zanger 1']) && !/Mila|Daan|vlinderkoorts|maanlicht|nachtvlinder/.test(dv.t) && dv.fits, `${w}: the scat Lesbrief says zanger 1 and zanger 2, no pupil's name, no lyric`, dv);
+    if (SHOTS) for (const theme of ['light', 'dark']) {
+      await O.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] }); await sleep(200);
+      await O.ev(`document.querySelector('.cue')?.scrollIntoView({block:'center'})`); await O.shot(`${SHOTS}/m31-lesbrief-${w}-${theme}.png`);
+    }
+    await O.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+  }
   finish();
 } catch (e) { finish(e) }

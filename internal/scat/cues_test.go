@@ -22,7 +22,8 @@ func TestPartCueCases(t *testing.T) {
 				Voices []string `json:"voices"`
 				Sound  string   `json:"sound"`
 			} `json:"cue"`
-			Scat *string `json:"scat"`
+			Scat  *string `json:"scat"`
+			Named *string `json:"named"`
 		} `json:"cases"`
 	}
 	if err := json.Unmarshal(b, &file); err != nil {
@@ -44,27 +45,50 @@ func TestPartCueCases(t *testing.T) {
 		if c.Scat != nil {
 			want = *c.Scat
 		}
-		if s := (singers{}).scatCue(c.Note); s != want {
+		if s := (&singers{}).scatCue(c.Note); s != want {
 			t.Errorf("%q: scat %q, want %q", c.Note, s, want)
+		}
+		// A personal link keeps the names as typed (M31); "named" is given
+		// where it differs from the open sheet.
+		if c.Named != nil {
+			want = *c.Named
+		}
+		if s := (&singers{named: true}).scatCue(c.Note); s != want {
+			t.Errorf("%q: named %q, want %q", c.Note, s, want)
 		}
 	}
 }
 
-// Part cues are band text and reach the scat sheet as written (W85, leader
-// 24 Dec): who sings which line in role words with names as typed, and the
-// keys sound. A plain note stays band-only.
+// Part cues are band text (W85): who sings which line in role words, and the
+// keys sound. On an open view a singer's name becomes a numbered singer, the
+// same name the same number per song (M31, leader 25 Dec 2026: "Nummeren op
+// open links"); a personal link keeps the names as typed. A plain note stays
+// band-only.
 func TestScatKeepsVoicesAsStructure(t *testing.T) {
 	src := "Title: Rondje\n[Couplet]\n> Toetsen: orgel\n> Zang: Merel\nAm      F\nlantaarn in de nacht\n> Zang: Joris + 2e stem\nde haven is stil\n> zachter\n[Refrein]\n> Zang: Merel\nfietsen naar huis\n"
 	out := Render(src, 3)
-	for _, want := range []string{"> Toetsen: orgel\n", "> Zang: Merel\n", "> Zang: Joris + 2e stem\n", "[Refrein]\n> Zang: Merel\n"} {
+	for _, want := range []string{"> Toetsen: orgel\n", "> Zang: zanger 1\n", "> Zang: zanger 2 + 2e stem\n", "[Refrein]\n> Zang: zanger 1\n"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("scat lacks %q:\n%s", want, out)
 		}
 	}
-	for _, bad := range []string{"zachter", "lantaarn", "haven", "fietsen"} {
+	for _, bad := range []string{"Merel", "merel", "Joris", "zachter", "lantaarn", "haven", "fietsen"} {
 		if strings.Contains(out, bad) {
 			t.Errorf("scat contains %q:\n%s", bad, out)
 		}
+	}
+	if got := Sheet(src, 3); strings.Contains(got, "Merel") || strings.Contains(got, "Joris") || !strings.Contains(got, "> Zang: zanger 2 + 2e stem\n") {
+		t.Errorf("open sheet keeps a name:\n%s", got)
+	}
+	// A personal link: the names as typed, the same scat otherwise.
+	named := SheetNamed(src, 3)
+	for _, want := range []string{"> Zang: Merel\n", "> Zang: Joris + 2e stem\n", "[Refrein]\n> Zang: Merel\n"} {
+		if !strings.Contains(named, want) {
+			t.Errorf("named sheet lacks %q:\n%s", want, named)
+		}
+	}
+	if strings.ReplaceAll(strings.ReplaceAll(named, "Merel", "zanger 1"), "Joris", "zanger 2") != Sheet(src, 3) {
+		t.Errorf("named sheet differs beyond the names:\n%s\nvs\n%s", named, Sheet(src, 3))
 	}
 	// The sung lines scat exactly as without the cues.
 	plain := Render("Title: Rondje\n[Couplet]\nAm      F\nlantaarn in de nacht\nde haven is stil\n[Refrein]\nfietsen naar huis\n", 3)

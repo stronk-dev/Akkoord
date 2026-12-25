@@ -331,6 +331,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.HandleFunc("GET /optreden/{token}/referentie/{song}", limits.limit(s.publicBriefRef))
 	mux.HandleFunc("POST /optreden/{token}/antwoord", limits.limit(s.publicBriefAnswer))
 	mux.HandleFunc("POST /optreden/{token}/tekst", limits.limit(s.publicBriefText))
+	s.setLinkRoutes(mux, limits) // M21: a set's group link (setlink.go)
 	mux.HandleFunc("GET /lesbrief/{token}", limits.limit(s.publicLesson))
 	mux.HandleFunc("GET /lesbrief/{token}/opname/{n}", limits.limit(s.publicLessonTake))
 	s.lessonInboxRoutes(mux) // a pupil's take to the teacher (lessoninbox.go)

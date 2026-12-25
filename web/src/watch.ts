@@ -339,9 +339,11 @@ if(share){
     catch{shared.textContent=url}
   };
 }
+// A replay opened from a press-kit clip starts at its second (?t=, M63).
+const from=Math.max(0,Math.floor(Number(new URLSearchParams(location.search).get('t'))||0));
 if(still){/* nothing to play */}
 else if(!planned&&!hls&&!mse&&protocol.value==='HLS')unsupported();
-else if(source)void play(source,Number(video.dataset.exp),current,premiere ? (position() ?? 0) : 0);
+else if(source)void play(source,Number(video.dataset.exp),current,premiere ? (position() ?? 0) : (replay&&current===0?from:0));
 
 // A public stream can be read before pressing play. There are no provider
 // requests, member controls or stored transcripts on this path. On a

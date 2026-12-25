@@ -19,7 +19,8 @@ import { objectHead, dropObjectHead, proxyItem } from './objectpage.ts';
 import { $, modal, esc, api, emit, app, full, load, store, owner, removeStored, toast, undoToast, arm, on, onCtx, nav, openMenu, settings, type CtxItem, may } from './core.ts';
 import { openBulkSources } from './bulkbronnen.ts';
 import { openLesbrief } from './lesbrief.ts';
-import { delen, shareButton } from './delen.ts';
+import { shareButton } from './delen.ts';
+import { shareSet } from './groepslink.ts';
 import { setLine } from './delenpure.ts';
 import { onLive } from './live.ts';
 import { offBadge } from './offline.ts';
@@ -1429,9 +1430,10 @@ function bind() {
       case 'lesbrief': briefs.delete(c.id); void openLesbrief(c); break;
       case 'linkgig': void linkGig(c); break;
       case 'delen': if (c.id) {
-        // Naar de groepsapp (E11): the set's name, date, place and size, and a link to it.
+        // Naar de groepsapp (E11): the set's name, date, place and size, with
+        // its group link (M21): order, keys, lengths and scat sheets without sign-in.
         const total = c.items.reduce((a, it) => a + duration(it.song), 0);
-        void delen(setLine({ name: c.name, ...whenPick(c), songs: c.items.filter(i => i.song).length, minutes: total ? Math.round(total / 60) : 0 }), `/setlijsten/${c.id}`, `${c.name || msg('agenda.setlist')} · Akkoord`);
+        void shareSet(c.id, setLine({ name: c.name, ...whenPick(c), songs: c.items.filter(i => i.song).length, minutes: total ? Math.round(total / 60) : 0 }), `${c.name || msg('agenda.setlist')} · Akkoord`);
       } break;
       case 'spotify': if (c.id) void openSpotifyPlaylist('setlist', c.id); break;
       case 'print': { const [es, gig] = await Promise.all([entries(), gigOf(c)]); printSet(c.name, () => whenLine(c).filter(Boolean).join(' · '), es, c.id ?? undefined, gig); break }

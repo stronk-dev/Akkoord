@@ -25,10 +25,10 @@ let secondLid = false;
 export const setSecondLid = (on: boolean) => { secondLid = on };
 /** The open approvals as last loaded (Leden marks the members they are about). */
 export const openApprovals = () => approvalList;
-interface Link { ref: string; kind: 'device' | 'invite' | 'personal' | 'direct' | 'share' | 'scat'; name: string; creator: string; created: number; expires: number; uses: number }
+interface Link { ref: string; kind: 'device' | 'invite' | 'personal' | 'direct' | 'share' | 'scat' | 'set'; name: string; creator: string; created: number; expires: number; uses: number }
 /** Someone a personal invite let in, while the lids may still refuse them (store/personal.go). */
 interface Joined { member: number; name: string; for: string; tier: Tier; by?: string; at: number; until: number; /** took over a seat (V12): refusing gives it back */ seat?: boolean; /** came in through the founding group link (M20) */ group?: boolean }
-const types = uiTable(() => ({ device: 'Apparaat', invite: uiText('uiShell.uitnodiging'), personal: uiText('personal.linkKind'), direct: uiText('uiShell.directeToegang'), share: uiText('learn.collection'), scat: uiText('uiShell.zonderTekst') }));
+const types = uiTable(() => ({ device: 'Apparaat', invite: uiText('uiShell.uitnodiging'), personal: uiText('personal.linkKind'), direct: uiText('uiShell.directeToegang'), share: uiText('learn.collection'), scat: uiText('uiShell.zonderTekst'), set: uiText('uiShell.setZonderTekst') }));
 const time = (sec: number) => new Date(sec * 1000).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 export let enterCode: string;

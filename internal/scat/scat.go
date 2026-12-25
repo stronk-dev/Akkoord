@@ -13,6 +13,8 @@
 package scat
 
 import (
+	"regexp"
+	"strconv"
 	"strings"
 	"unicode"
 )
@@ -43,16 +45,21 @@ var keep = []struct{ key, name string }{
 
 // Render returns the scat version of song source src. The same seed gives the
 // same scat; use a fresh random seed per share link.
-func Render(src string, seed uint64) string { return render(src, seed, false, true) }
+func Render(src string, seed uint64) string { return render(src, seed, false, true, false) }
 
 // Sheet is Render without the metadata block: the scat sheet under a title
 // the caller shows itself.
-func Sheet(src string, seed uint64) string { return render(src, seed, false, false) }
+func Sheet(src string, seed uint64) string { return render(src, seed, false, false, false) }
+
+// SheetNamed is Sheet with the singers' names in part cues as typed instead
+// of numbered: only for a personal link, made for one named person who plays
+// with the band (M31; the personal brief). Every open view gets Sheet.
+func SheetNamed(src string, seed uint64) string { return render(src, seed, false, false, true) }
 
 // Chart returns a song's chord chart: the section headers, labels, tab lines
 // and chord lines, each chord line compacted, and no sung line at all (also
 // no scat). Metadata is left out. Like Render it never carries lyrics.
-func Chart(src string) string { return render(src, 0, true, false) }
+func Chart(src string) string { return render(src, 0, true, false, false) }
 
 // Text is the band's own sheet without the metadata block: the real lyrics,
 // section names, chords and notes. It is not scat. Only a personal link a lid
@@ -129,7 +136,7 @@ func split(src string) ([]string, int, func(string) (string, bool)) {
 	return lines, first, header
 }
 
-func render(src string, seed uint64, chart, meta bool) string {
+func render(src string, seed uint64, chart, meta, named bool) string {
 	lines, first, header := split(src)
 	// Section names, by first appearance in the body (DESIGN §6: type plus number only).
 	names := newSectionNames()
@@ -171,8 +178,8 @@ func render(src string, seed uint64, chart, meta bool) string {
 		}
 		sec = nil
 	}
-	prev := ""        // kind of the last emitted line
-	sing := singers{} // singer names by first appearance (part cues)
+	prev := ""                     // kind of the last emitted line
+	sing := &singers{named: named} // singers numbered by first appearance (part cues), or named
 	for i := 0; i < len(body); i++ {
 		l := body[i]
 		if name, ok := header(l); ok {
@@ -188,9 +195,9 @@ func render(src string, seed uint64, chart, meta bool) string {
 				prev = "blank"
 			}
 		case "note":
-			// A part cue goes along as written (who sings which line, the keys
-			// sound; W85), unless it carries a sung line of this song as
-			// written; every other note is dropped. The chart has no sung
+			// A part cue goes along (who sings which line, singers numbered on
+			// an open view; the keys sound; W85, M31), unless it carries a sung
+			// line of this song as written; every other note is dropped. The chart has no sung
 			// lines, so no vocal cues.
 			t, _ := noteText(l)
 			if _, vocal := sing.vocal(t); chart && vocal {
@@ -510,4 +517,25 @@ func wordStart(l string, col int) int {
 		col--
 	}
 	return col
+}
+
+var reLength = regexp.MustCompile(`^(\d{1,2}):([0-5]\d)$`)
+
+// Length is a song's written length in seconds, from its Duration field
+// (m:ss, as the set's total reads it in web/src/app/setlists.ts), 0 when it
+// has none. Metadata only: it never reads the sung lines.
+func Length(src string) int {
+	lines, first, _ := split(src)
+	for _, l := range lines[:first] {
+		kv := reKV.FindStringSubmatch(l)
+		if kv == nil || alias[strings.Join(strings.Fields(strings.ToLower(kv[1])), " ")] != "duration" {
+			continue
+		}
+		if m := reLength.FindStringSubmatch(strings.TrimSpace(kv[2])); m != nil {
+			mm, _ := strconv.Atoi(m[1])
+			ss, _ := strconv.Atoi(m[2])
+			return mm*60 + ss
+		}
+	}
+	return 0
 }

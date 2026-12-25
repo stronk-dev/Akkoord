@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-25-setlijst-in-de-groepsapp",
+    "date": "2026-12-25",
+    "title": "De setlijst in de groepsapp, zangers genummerd, en de clip in de perskit zoals hij is",
+    "items": [
+      "Deel je een setlijst naar de groepsapp, dan opent iedereen hem zonder in te loggen: de volgorde met toonsoort, lengte en pauze, en per nummer het blad met klanken in plaats van de tekst. Wie in de band zit en ingelogd is, komt meteen op de set in de app. Bij Band → Leden → Links trek je de link in.",
+      "Op open links zonder tekst staan de zangers als zanger 1 en zanger 2 in plaats van met hun naam. In de band en op een persoonlijke link blijven de namen staan.",
+      "De clip in de perskit speelt nu zoals hij is, zonder grens van 30 seconden: geluid als geluid, en een video-uitgave of een livestream om terug te kijken als video, vanaf het begin dat je kiest."
+    ]
+  },
+  {
     "id": "2026-12-25-inloggen-en-uitnodiging",
     "date": "2026-12-25",
     "title": "Inloggen, de uitnodiging en wie geen app heeft",
