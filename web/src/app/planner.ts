@@ -483,7 +483,13 @@ async function setAnswer(day: string, part: Part, a: Answer | undefined) {
   const k = key(me(), day, part), before = answers.get(k);
   const round = activeRound();
   const current = round?.event.day === day && round.event.part === part ? round : null;
-  if (current?.saving) return false;
+  if (current?.saving) {
+    // M42: shown at once and saved right after the save in flight.
+    current.queued = { a };
+    if (a) answers.set(k, a); else answers.delete(k);
+    drawGrid(); if (openDay === day) drawDay();
+    return true;
+  }
   if (current) current.saving = true;
   const beforeC = confirmed.get(k);
   const beforeAuto = autos.get(k);
@@ -500,6 +506,9 @@ async function setAnswer(day: string, part: Part, a: Answer | undefined) {
   putChain.set(k, put.catch(() => undefined));
   const r = await put.finally(() => saves--);
   if (current) {
+    const q = current.queued;
+    current.queued = undefined;
+    if (q && (q.a ?? null) !== (a ?? null)) { current.saving = false; return setAnswer(day, part, q.a) }
     if (r.ok) await refreshRound(current);
     current.saving = false;
   }
@@ -531,7 +540,6 @@ function restoreOf(day: string, part: Part): Answer | undefined {
  *  replaces it with its own message. */
 async function answerUndo(day: string, ps: Part[], a: Answer | undefined) {
   const round = activeRound();
-  if (round?.saving && round.event.day === day && ps.includes(round.event.part as Part)) return; // setAnswer waits for it too
   const back = ps.map(p => ({ p, a: restoreOf(day, p) }));
   const label = tr('agenda.answerChanged', { day: fmtDay(day, { weekday: 'short', day: 'numeric', month: 'short' }), part: ps.length > 1 ? tr('firstday.allDay').toLowerCase() : partName(ps[0]).toLowerCase(), answer: a ? answerLabels()[a].toLowerCase() : tr('firstday.openAns').toLowerCase() });
   const saving = Promise.all(ps.map(p => setAnswer(day, p, a)));
@@ -1331,7 +1339,7 @@ function komHtml(e: Ev, ask: boolean) {
   return `<div class="plkom" data-part="${e.part}" data-ev="${e.id}" role="group" aria-label="${esc(ask ? `${tr('agenda.answerLink')} ${what}, ${when}` : `${what}, ${when}`)}">
     <div class="plkh"><span class="plkt">${ask ? `<b>${tr('agenda.answerLink')}${round ? ' · ' + esc(app.me?.workspace.name) : ''}</b><span class="small">${esc(what)} · ${esc(when)}</span>` : `<b>${esc(what)}</b><span class="small">${esc(when)}</span>`}${e.state === 'bevestigd' && e.state_by ? `<span class="small plkby">${icon('check')} ${esc(tr('agenda.confirmedBy', { name:e.state_by }))}</span>` : ''}</span>
       ${n ? `<button type="button" class="plkmore" data-a="manage" aria-haspopup="menu" aria-label="${esc(tr('firstday.moreDay'))}" data-tip="${esc(tr('firstday.moreTip'))}">${icon('dots')}</button>` : ''}</div>
-    ${ask ? `<div class="plkans" data-tour="komje">${(['kan', 'misschien', 'niet'] as Answer[]).map(a => `<button type="button" class="${mine === a ? 'on' : ''}" data-ans="${a}"${round?.saving ? ' disabled' : ''} aria-pressed="${mine === a}"${mine === a ? ` data-tip="${esc(tr('firstday.tapClear'))}"` : ''}>${icon(ANSWER_IC[a])} ${answerLabels()[a]}</button>`).join('')}</div>` : ''}
+    ${ask ? `<div class="plkans" data-tour="komje">${(['kan', 'misschien', 'niet'] as Answer[]).map(a => `<button type="button" class="${mine === a ? 'on' : ''}" data-ans="${a}" aria-pressed="${mine === a}"${mine === a ? ` data-tip="${esc(tr('firstday.tapClear'))}"` : ''}>${icon(ANSWER_IC[a])} ${answerLabels()[a]}</button>`).join('')}</div>` : ''}
     ${ask ? coversLine(e, 'plkcov') : ''}
     ${ask && mine ? viaMine(e.day, e.part, 'plkvia') : ''}
     ${round ? roundNext(round) : ask && mine ? nextHtml(e.day) : ''}
@@ -1358,7 +1366,8 @@ function komRemind(e: Ev) {
 }
 // Only links from the personal agenda opt into crossing bands. The band
 // badge and ordinary day sheet keep using the band's own open days.
-interface PersonalRound { event: Ev; saving: boolean; open: boolean; next?: AgendaAsk }
+/** queued: a tap made while the answer still saves (M42); it goes out right after, never swallowed. */
+interface PersonalRound { event: Ev; saving: boolean; open: boolean; next?: AgendaAsk; queued?: { a: Answer | undefined } }
 let personalRound: PersonalRound | null = null;
 function activeRound(id = personalRound?.event.id) {
   return personalRound && personalRound.event.id === id && openDay === personalRound.event.day

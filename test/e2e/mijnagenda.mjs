@@ -120,9 +120,19 @@ try {
   await A.size(1440, 900);
   await A.click(next);
   check(await arrived(second), 'desktop: Volgende changes band on the same evening, straight to Kom je?');
+  // M42: a tap made while the first answer still saves is queued and saved after it, never swallowed.
+  await A.ev(`window.__f??=window.fetch;window.fetch=async(u,o)=>{if(String(u).includes('/planner/availability')&&o?.method==='PUT')await new Promise(r=>setTimeout(r,1500));return window.__f(u,o)}`);
+  await A.click(`${bar(second)} [data-ans=kan]`);
+  await sleep(250);
+  check(await A.ev(`const b=document.querySelector('${bar(second)} [data-ans=niet]');return !!b&&!b.disabled`), 'M42: the answers stay tappable while one saves');
   await A.click(`${bar(second)} [data-ans=niet]`);
+  check(await A.until(`return document.querySelector('${bar(second)} [data-ans=niet]')?.getAttribute('aria-pressed')==='true'`, 1200), 'M42: the second tap shows at once');
   const back = `${bar(second)} .plknext[href$="/ik/agenda"]`;
-  check(await A.until(`return !!document.querySelector('${back}')`) && (await questions()).length===0, 'last hand answer clears the personal list');
+  check(await A.until(`return !!document.querySelector('${back}')`, 8000) && (await questions()).length===0, 'last hand answer clears the personal list');
+  await A.ev(`window.fetch=window.__f`);
+  const sp = (await call(A, 'GET', `/api/b/${second.slug}/planner?from=${second.day}&to=${second.day}`)).j;
+  const anna = sp.members.find(m => m.name === 'Anna')?.id;
+  check(sp.availability.find(x => x.member === anna && x.part === 'avond')?.answer === 'niet' && await A.ev(`return document.querySelector('${bar(second)} [data-ans=niet]')?.getAttribute('aria-pressed')==='true'`), 'M42: the queued tap is what was saved and what shows', sp.availability);
   await A.click(back);
   check(await A.until(`return !!document.querySelector('#agWeeks .agWeek') && !document.querySelector('#agOpen a')`), 'the week is still there after both answers');
   finish();
