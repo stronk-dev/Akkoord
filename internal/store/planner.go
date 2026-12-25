@@ -10,9 +10,18 @@ import (
 	"time"
 )
 
-// StaleAfter: an answer nobody re-confirmed for this long counts as stale
-// (shown faded; a stale "kan" counts as "misschien" for the quorum).
+// StaleAfter: a standing answer (the weekly default a rehearsal took over,
+// Weekly) nobody re-confirmed for this long is asked again: a stale "kan"
+// counts as "misschien" for the quorum, and the regelaar asks it again
+// through the date's group link (Readiness.Reask). An answer someone gave
+// for the date itself never ages (leader, 25 Dec 2026): its age is only shown.
 const StaleAfter = 6 * 7 * 24 * time.Hour
+
+// StandingStale: a's standing answer is older than cutoff (unix s) and asks
+// to be confirmed again. Dated answers and automatic ones never are.
+func StandingStale(a Availability, cutoff int64) bool {
+	return a.Weekly && !a.Auto && a.Answer != "" && a.Confirmed > 0 && a.Confirmed < cutoff
+}
 
 // RecentChanges: changes by others this recent are marked in the grid.
 const RecentChanges = 3 * 24 * time.Hour
@@ -212,7 +221,7 @@ type Planner struct {
 	FirstVisit bool     `json:"first_visit,omitempty"`
 	Changes    []Change `json:"changes"`
 	StaleDays  int      `json:"stale_days"`
-	MyStale    int      `json:"my_stale"` // my answers from today on that are stale
+	MyStale    int      `json:"my_stale"` // my standing answers from today on that are stale
 	// MyConfirmed: when I last confirmed my whole schedule (unix s, 0 = never).
 	MyConfirmed int64 `json:"my_confirmed"`
 	Now         int64 `json:"now"` // server time, unix ms
@@ -239,6 +248,11 @@ func column(ctx context.Context, db *sql.DB, q string, args ...any) ([]string, e
 // LastSeen is always the visit before.
 func (s *Store) Planner(ctx context.Context, m Member, from, to string, markSeen bool) (Planner, error) {
 	ws := m.Workspace.ID
+	// A standing weekly rehearsal always has its dates RuleHorizon ahead (M25);
+	// the planner's month and week views extend it further (server planner).
+	if err := s.ExtendRules(ctx, ws, ""); err != nil {
+		return Planner{}, err
+	}
 	p := Planner{Members: []PlanMember{}, Availability: []Availability{}, StaleDays: int(StaleAfter / (24 * time.Hour)), Now: nowMS()}
 	// A coach is never asked and never counts (askedRule, G26 Q4): not a
 	// member of the planner, and their answers are left out below.
@@ -350,7 +364,7 @@ func (s *Store) Planner(ctx context.Context, m Member, from, to string, markSeen
 	if p.Changes, err = s.changes(ctx, m, since, 200); err != nil {
 		return p, err
 	}
-	if err := s.DB.QueryRowContext(ctx, `SELECT count(*) FROM availability WHERE member_id = ? AND day >= date('now', 'localtime') AND confirmed_at < ?`,
+	if err := s.DB.QueryRowContext(ctx, `SELECT count(*) FROM availability WHERE member_id = ? AND weekly = 1 AND day >= date('now', 'localtime') AND confirmed_at < ?`,
 		m.ID, time.Now().Add(-StaleAfter).Unix()).Scan(&p.MyStale); err != nil {
 		return p, err
 	}

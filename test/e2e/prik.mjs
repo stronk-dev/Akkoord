@@ -381,5 +381,49 @@ try {
   await call(N, 'PUT', '/api/planner/availability', { day: D(22), part: 'avond', answer: 'misschien' });
   await J.go(`/b/${W}/planner/${MONTH}`);
   check(await J.until(`return document.querySelector('${card}')?.textContent.includes('3 van 3 ingevuld')&&!document.querySelector('${card} [data-prik=again]')`), 'nobody missing: no Opnieuw delen on the card');
+
+  // ---------- M26 (leader 25 Dec 2026: "Voorstel wordt prikken") ----------
+  // A lid not sure of one date asks with Prikken: a one-date round, no voorstel in the agenda;
+  // a voorstel from before becomes the same round with the answers kept; the two Delen buttons say what they ask.
+  await J.size(390, 844);
+  await J.go(`/b/${W}/planner/${MONTH}`);
+  check(await J.until(`return document.querySelector('#plHead [data-a=prik]')?.textContent.trim()==='Datum prikken'`), 'M26: the planner head button says Datum prikken');
+  await J.click(`.pday[data-day="${D(26)}"] .dn`);
+  await J.until(`return !!document.querySelector('#inspB .plpart[data-part=avond] [data-a=plan]')`);
+  await J.click('#inspB .plpart[data-part=avond] [data-a=plan]');
+  check(await J.until(`return [...document.querySelectorAll('#plForm .plstate [data-state]')].map(b=>b.textContent.trim()).join('|')==='Prikken|Optie|Bevestigd'`), "M26: a lid's new date offers Prikken in place of Voorstel");
+  await J.click('#plForm [data-state=prik]');
+  check(await J.ev(`const f=document.getElementById('plForm');return [f.querySelector('[name=setlist]'),f.querySelector('[name=note]'),f.querySelector('[name=repeat]')].every(x=>!x||x.offsetParent===null)&&f.querySelector('[name=place]').offsetParent!==null`), 'M26: Prikken hides what a round does not keep (setlist, note, Elke week); place and start stay');
+  await J.type('#plForm [name=start]', '20:00');
+  await J.type('#plForm [name=place]', 'Zaal Noord');
+  await shots(J, 'm26-form', [[390, 844], [1440, 900]], () => J.ev(`document.querySelector('#plForm .plstate')?.scrollIntoView({block:'center'})`));
+  await J.size(390, 844);
+  await J.ev(`document.getElementById('plForm').requestSubmit()`);
+  check(await J.until(`return !!document.querySelector('.prikform [data-way=groep][aria-pressed=true]')`, 8000), "M26: Prikken opens the round's share step, the group link first");
+  await shots(J, 'm26-share', [[390, 844], [1440, 900]]);
+  const one = ((await call(J, 'GET', '/api/planner/rounds')).j || []).find(r => r.options.length === 1 && r.options[0].day === D(26));
+  check(one && one.kind === 'repetitie' && one.start === '20:00' && one.place === 'Zaal Noord' && one.options[0].part === 'avond', 'M26: one round with that one date, its start and place', one);
+  check(!((await call(J, 'GET', `/api/planner?from=${D(26)}&to=${D(26)}`)).j.events || []).length, 'M26: no voorstel in the agenda');
+  await J.click('.prikform [data-close]');
+  // A voorstel made before (through the API here): Datum prikken on it keeps Pim's answer.
+  const lv = (await call(J, 'POST', '/api/planner/events', { day: D(27), part: 'avond', kind: 'repetitie', state: 'voorstel', start: '19:30' })).j;
+  await call(P, 'PUT', '/api/planner/availability', { day: D(27), part: 'avond', answer: 'kan' });
+  await J.go(`/b/${W}/planner/${MONTH}`);
+  await J.click(`.pday[data-day="${D(27)}"] .dn`);
+  check(await J.until(`return document.querySelector('#inspB .plev [data-a=delen]')?.textContent.trim()==='Vraag wie komt'`), "M26: the date's Delen says Vraag wie komt");
+  // 390: Bevestigen sits in the Kom je? bar; Datum prikken is in ⋯ under Status.
+  await J.click('#inspB .plkom [data-a=manage]');
+  const m26sheet = await J.until(`const m=document.querySelector('.pop.ctx');if(!m)return false;return [...m.querySelectorAll('[role=menuitem]')].map(x=>x.textContent.trim())`);
+  check(Array.isArray(m26sheet) && m26sheet.some(x => x.startsWith('Datum prikken')), "M26 (390): the voorstel's ⋯ offers Datum prikken", m26sheet);
+  await J.ev(`document.querySelector('.pop.ctx')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+  await J.until(`return !document.querySelector('.pop.ctx')`);
+  await shots(J, 'm26-voorstel', [[390, 844], [1440, 900]]);
+  await J.size(1440, 900);
+  check(await J.until(`const b=document.querySelector('#inspB .pldecide [data-a=toRound]');return !!b&&b.textContent.trim()==='Datum prikken'&&b.offsetWidth>0`), 'M26 (1440): the voorstel offers Datum prikken beside Bevestigen');
+  await J.click('#inspB .pldecide [data-a=toRound]');
+  check(await J.until(`return !!document.querySelector('.prikform [data-way=groep]')`, 8000), 'M26: Datum prikken on the voorstel opens the share step');
+  const two = ((await call(J, 'GET', '/api/planner/rounds')).j || []).find(r => r.options.length === 1 && r.options[0].day === D(27));
+  check(two && two.start === '19:30' && (two.cells || []).some(c => c.member === pimId && c.answer === 'kan'), "M26: the round holds the date, its start and Pim's kan", two);
+  check((await call(J, 'GET', `/api/planner/events/${lv.id}`)).status === 404, 'M26: the voorstel is gone');
 } catch (e) { finish(e) }
 finish();

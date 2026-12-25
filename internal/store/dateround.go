@@ -74,6 +74,11 @@ type RoundCell struct {
 	By     int64  `json:"by,omitempty"`
 	ByName string `json:"by_name,omitempty"`
 	Weekly bool   `json:"weekly,omitempty"`
+	// Aged: a standing answer nobody confirmed for six weeks (StandingStale,
+	// M22): the link asks it again instead of counting it as said.
+	Aged bool `json:"aged,omitempty"`
+	// Weeks: how old an aged answer is, in whole weeks.
+	Weeks int `json:"weeks,omitempty"`
 }
 
 type RoundGrid struct {
@@ -235,8 +240,10 @@ func (s *Store) roundGrid(ctx context.Context, r Round) (RoundGrid, error) {
 		return g, err
 	}
 	g.Members = members
+	now := time.Now()
+	cutoff, today := now.Add(-StaleAfter).Unix(), now.Format(time.DateOnly)
 	for _, o := range r.Options {
-		cells, err := s.DB.QueryContext(ctx, `SELECT a.member_id, a.answer, coalesce(a.answered_by, 0), a.weekly FROM availability a
+		cells, err := s.DB.QueryContext(ctx, `SELECT a.member_id, a.answer, coalesce(a.answered_by, 0), a.weekly, a.confirmed_at FROM availability a
 			JOIN members m ON m.id = a.member_id AND m.removed_at IS NULL AND m.tier = 'lid'
 			WHERE a.workspace_id = ? AND a.day = ? AND a.part = ?`, r.workspace, o.Day, o.Part)
 		if err != nil {
@@ -244,9 +251,13 @@ func (s *Store) roundGrid(ctx context.Context, r Round) (RoundGrid, error) {
 		}
 		for cells.Next() {
 			c := RoundCell{Option: o.ID}
-			if err := cells.Scan(&c.Member, &c.Answer, &c.By, &c.Weekly); err != nil {
+			var confirmed int64
+			if err := cells.Scan(&c.Member, &c.Answer, &c.By, &c.Weekly, &confirmed); err != nil {
 				cells.Close()
 				return g, err
+			}
+			if o.Day >= today && StandingStale(Availability{Weekly: c.Weekly, Answer: c.Answer, Confirmed: confirmed}, cutoff) {
+				c.Aged, c.Weeks = true, int(now.Unix()-confirmed)/(7*24*3600)
 			}
 			if c.By > 0 {
 				c.ByName = firstOf[c.By]

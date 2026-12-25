@@ -19,6 +19,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"html/template"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -38,6 +39,8 @@ func (s *server) prikRoutes(mux *http.ServeMux, limits *attempts) {
 	mux.Handle("POST /api/planner/rounds/{id}/stop", s.auth(s.stopRound))
 	mux.Handle("POST /api/planner/rounds/{id}/choose", s.auth(s.chooseRound))
 	mux.Handle("POST /api/planner/rounds/{id}/narrow", s.auth(s.narrowRound))
+	mux.Handle("POST /api/planner/events/{id}/prik", s.auth(s.proposalToRound))
+	s.convertProposals()
 	mux.HandleFunc("GET /prik/{token}", limits.limit(s.prikPage))
 	mux.HandleFunc("POST /prik/{token}", limits.limit(s.prikTap))
 	s.groupLinkRoutes(mux, limits) // G22: a date's and a vote's group link (groepslink.go)
@@ -288,6 +291,9 @@ func init() {
 		"prik.by":        {"door %s", "by %s", "von %s", "par %s"},
 		"prik.viaLink":   {"via de groepslink", "via the group link", "über den Gruppenlink", "via le lien du groupe"},
 		"prik.weekly":    {"vast", "weekly", "fest", "habituel"},
+		// M22: a standing answer older than six weeks is asked again, never counted as said.
+		"prik.weeklyAsk": {"vast · nog?", "weekly · still?", "fest · noch?", "habituel · toujours ?"},
+		"prik.weeklyOld": {"vast antwoord was %s, %d weken geleden: klopt het nog?", "standing answer was %s, %d weeks ago: still right?", "feste Antwort war %s, vor %d Wochen: stimmt das noch?", "réponse habituelle : %s, il y a %d semaines. C’est toujours bon ?"},
 		"prik.you":       {"jij", "you", "du", "toi"},
 		"prik.ownTitle":  {"%s vulde dit zelf in. Toch wijzigen?", "%s filled this in themselves. Change it anyway?", "%s hat das selbst eingetragen. Trotzdem ändern?", "%s a répondu elle-même ou lui-même. Modifier quand même ?"},
 		"prik.yes":       {"Toch wijzigen", "Change anyway", "Trotzdem ändern", "Modifier quand même"},
@@ -562,16 +568,23 @@ func (s *server) prikView(r *http.Request, g store.RoundGrid, ws int64, confirm,
 			c, ok := cells[[2]int64{m.ID, o.ID}]
 			a := ""
 			if ok {
-				a, any = c.Answer, true
+				a, any = c.Answer, any || !c.Aged
 			}
 			note := ""
 			if ok {
 				note = prikNote(l, c.Weekly, c.By, c.ByName)
 			}
+			old := ""
+			if ok && c.Aged {
+				// Asked again (M22): shown as open, with what it was.
+				note, old, a = l.line("prik.weeklyAsk"), l.line("prik.weeklyOld", l.line("prik."+c.Answer), c.Weeks), ""
+			}
 			next := nextAnswer(a)
 			label := map[string]string{"": "prik.empty", "kan": "prik.kan", "misschien": "prik.misschien", "niet": "prik.niet"}
 			aria := m.Name + ", " + d.Cols[i].Label + ": " + l.line(label[a])
-			if note != "" {
+			if old != "" {
+				aria += " (" + old + ")"
+			} else if note != "" {
 				aria += " (" + note + ")"
 			}
 			if !d.Fixed {
@@ -645,7 +658,10 @@ func (s *server) prikDateView(r *http.Request, l noticeLanguage, lang string, g 
 			row.Note = " (" + l.line("prik.you") + ")"
 		}
 		c, ok := cells[m.ID]
-		if ok {
+		if ok && c.Aged {
+			// Asked again (M22): no answer is lit, the mark says what it was.
+			row.Mark, ok = l.line("prik.weeklyOld", l.line("prik."+c.Answer), c.Weeks), false
+		} else if ok {
 			answered++
 			row.Mark = prikNote(l, c.Weekly, c.By, c.ByName)
 		}
@@ -827,4 +843,65 @@ func (s *server) refusedPage(w http.ResponseWriter, r *http.Request, d prikData,
 	}
 	d.NotSaved = l.line("prik.notSaved")
 	renderPrik(w, http.StatusForbidden, d)
+}
+
+// proposalToRound: Datum prikken with one date in place of a voorstel (M26;
+// band leader, 25 Dec 2026: "Voorstel wordt prikken"). The planner offers it
+// on a lid's bare voorstel; the answers already given stay, they are the
+// day part's availability.
+func (s *server) proposalToRound(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		Rev   int64  `json:"rev"`
+		Title string `json:"title"`
+	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	round, err := s.st.ProposalToRound(r.Context(), member(r), id, in.Rev, in.Title)
+	if errors.Is(err, store.ErrStale) {
+		writeErr(w, http.StatusConflict, "stale")
+		return
+	}
+	if err != nil {
+		roundErr(w, err)
+		return
+	}
+	g, err := s.st.RoundOf(r.Context(), member(r), round.ID)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	s.roundChanged(r, member(r).Workspace.ID)
+	writeJSON(w, http.StatusCreated, s.roundOut(r, g))
+}
+
+// proposalTitle: the title of a round made from a voorstel of before M26,
+// in the words the share form uses ("Repetitie januari").
+func proposalTitle(kind, day string) string {
+	word := "Repetitie"
+	if kind == "optreden" {
+		word = "Optreden"
+	}
+	t, err := time.Parse(time.DateOnly, day)
+	if err != nil {
+		return word
+	}
+	return word + " " + nlMonths[t.Month()-1]
+}
+
+// convertProposals: once per server, the bare voorstel dates of lids become
+// one-date rounds (M26).
+func (s *server) convertProposals() {
+	n, err := s.st.ConvertProposals(contextBG(), proposalTitle)
+	if err != nil {
+		slog.Error("proposals to rounds", "err", err)
+		return
+	}
+	if n > 0 {
+		slog.Info("proposals to rounds", "rounds", n)
+	}
 }

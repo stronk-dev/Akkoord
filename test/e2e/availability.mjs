@@ -99,12 +99,13 @@ try {
   await openDay(L, DAY);
   await L.click('#inspB .plpart[data-part=avond] [data-a=plan]');
   await L.until(`return !!document.getElementById('plForm')`);
-  check(await L.ev(`return [...document.querySelectorAll('#plForm .plstate [data-state]')].map(b=>b.textContent.trim()).join('|')`) === 'Voorstel|Optie|Bevestigd', 'plan form: a state to choose (voorstel, optie, bevestigd)');
-  await L.click('#plForm [data-kind=optreden]');
-  await L.click('#plForm [data-state=voorstel]');
-  await L.type('#plForm [name=place]', 'Paradiso');
-  await L.type('#plForm [name=start]', '21:00');
-  await L.ev(`document.getElementById('plForm').requestSubmit()`);
+  // M26 (leader 25 Dec 2026: "Voorstel wordt prikken"): a lid asks with Prikken; a voorstel still comes
+  // from an invaller or the API, and works as before.
+  check(await L.ev(`return [...document.querySelectorAll('#plForm .plstate [data-state]')].map(b=>b.textContent.trim()).join('|')`) === 'Prikken|Optie|Bevestigd', 'plan form: a state to choose (prikken, optie, bevestigd)');
+  await L.click('#plForm [data-a=cancel]');
+  check((await call(L, 'POST', `/api/b/${W}/planner/events`, { day: DAY, part: 'avond', kind: 'optreden', state: 'voorstel', place: 'Paradiso', start: '21:00' })).status === 201, 'a voorstel through the API');
+  await L.go(`/b/${W}/planner/${MONTH}`);
+  await openDay(L, DAY);
   check(await L.until(`return document.querySelector('.pday[data-day="${DAY}"] .pp[data-part=avond]')?.classList.contains('st-voorstel')`), 'proposal: the grid shows it as a voorstel (dashed)');
   check(await L.until(`return document.querySelector('#inspB .plev .plst')?.textContent.includes('Voorstel')&&!!document.querySelector('#inspB [data-a=state][data-to=optie]')`), 'proposal: state chip and "Optie nemen"');
   check(await L.ev(`return getComputedStyle(document.querySelector('.pday[data-day="${DAY}"] .pp[data-part=avond] .evb')).outlineStyle`) === 'dashed', 'proposal: visual is dashed');
@@ -562,11 +563,60 @@ try {
   await L.click(evening+' [data-a=plan]');
   await L.click('#plForm [name=repeat]');
   check(await L.until(`return [...document.querySelectorAll('#plForm .plpreview div span')].map(x=>x.textContent).join('|')==='2 van 2 kunnen|2 van 2 kunnen|2 van 2 kunnen|1 van 2 kunnen'`), 'preview counts defaults and a dated exception before saving');
+  // M25 (leader 25 Dec 2026: "Vaste regel, geen einde"): no end date to pick; the form says the rule goes on.
+  check(await L.ev(`return !document.querySelector('#plForm [name=repeat_until]')&&/zonder einddatum/.test(document.querySelector('#plRepeat').textContent)&&document.querySelector('#plForm .plpreview b')?.textContent==='De eerste 4'`), 'M25: Elke week op … has no end date and previews the first four');
+  if (SHOTS) for (const [w, h] of [[390, 844], [1440, 900]]) for (const dk of [false, true]) {
+    await L.size(w, h); await L.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dk ? 'dark' : 'light' }] }); await sleep(300);
+    await L.ev(`document.getElementById('plRepeat')?.scrollIntoView({block:'center'})`); await sleep(150);
+    await L.shot(`${SHOTS}/m25-create-${w}${dk ? '-dark' : ''}.png`);
+  }
+  await L.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] }); await L.size(1440, 900);
   await L.click('#plForm [type=submit]');
   check(await L.until(`return !!document.querySelector('${evening} .plev')`), 'first occurrence on the day sheet');
+  check(await L.until(`const t=document.getElementById('toast');return !!t&&/Vaste repetitie op .*zonder einde/.test(t.textContent)`), 'M25: the toast says the standing rehearsal has no end');
+  const ruleDates = async () => ((await call(L, 'GET', `/api/b/${W}/planner?from=${first}&to=${dayAfter(n + 7 * 12)}`)).j.events || []).filter(e => e.kind === 'repetitie' && e.weekly_series);
+  const rd = await ruleDates();
+  const horizon = (() => { const x = new Date(); x.setDate(x.getDate() + 77); return iso(x) })();
+  check(rd.length >= 4 && rd.every((e, i) => e.day === dayAfter(n + 7 * i)) && rd[rd.length - 1].day >= horizon, 'M25: the rule has its dates twelve weeks ahead of today, one a week', rd.map(e => e.day));
   await L.go(`/b/${W}/agenda`);
-  check(await L.until(`return document.querySelectorAll('#agList .agseries .agrow').length===3 && document.querySelector('#agList > .agrow time[datetime="${last}"]')?.closest('li').textContent.includes('Uitzondering')`), 'only the first three dates fold');
+  check(await L.until(`return document.querySelector('#agList .agseries')?.querySelectorAll('.agrow').length===3 && document.querySelector('#agList > .agrow time[datetime="${last}"]')?.closest('li').textContent.includes('Uitzondering')`), 'only the first three dates fold');
   await L.click('#agList .agseries summary');
   check(await L.until(`return document.querySelector('#agList .agseries .aganswer')?.offsetWidth>0`), 'each folded rehearsal can still be answered separately');
+
+  // M25: Deze en de volgende moves the standing rehearsal a day earlier from its second date on.
+  const second = dayAfter(n + 7), moved = dayAfter(n + 6);
+  await L.size(1440, 900);
+  await L.go(`/b/${W}/planner/${second.slice(0, 7)}`);
+  await openDay(L, second);
+  await L.until(`return !!document.querySelector('${evening} .plev [data-a=more]')`);
+  await L.click(`${evening} .plev [data-a=more]`);
+  await L.click(`${evening} .plev [data-a=edit]`);
+  check(await L.until(`const f=document.getElementById('plScope');return !!f&&!f.querySelector('[value=following]').disabled&&/Alleen deze/.test(f.textContent)&&/Deze en de volgende/.test(f.textContent)&&/die nog komen/.test(f.querySelector('[data-scope-note]').textContent)`, 8000), 'M25: editing a date of the rule asks Alleen deze or Deze en de volgende');
+  check(await L.ev(`return [...document.querySelectorAll('#plScope label')].every(l=>l.getBoundingClientRect().height>=44)`), 'M25: both choices are 44 px targets');
+  await L.ev(`const d=document.querySelector('#plForm [name=day]');d.value='${moved}';d.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('#plScope [value=following]').click();document.querySelector('#plForm [name=place]').value='Zaal B'`);
+  if (SHOTS) for (const [w, h] of [[390, 844], [1440, 900]]) for (const dk of [false, true]) {
+    await L.size(w, h); await L.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dk ? 'dark' : 'light' }] }); await sleep(300);
+    await L.ev(`document.getElementById('plScope')?.scrollIntoView({block:'center'})`); await sleep(150);
+    await L.shot(`${SHOTS}/m25-scope-${w}${dk ? '-dark' : ''}.png`);
+    if (w === 390 && !dk) check(await L.ev(`return !!document.getElementById('plScope')&&document.documentElement.scrollWidth<=innerWidth+1`), 'M25 (390): the choice fits, nothing sideways');
+  }
+  await L.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] }); await L.size(1440, 900); await sleep(300);
+  check(await L.ev(`return document.querySelector('#plScope [value=following]')?.checked&&document.querySelector('#plForm [name=day]')?.value==='${moved}'`), 'M25: the form kept the choice');
+  await L.click('#plForm [type=submit]');
+  check(await L.until(`const t=document.getElementById('toast');return !!t&&/volgende repetities veranderen mee/.test(t.textContent)`, 8000), 'M25: the toast says how many later dates changed along');
+  const after = await ruleDates();
+  check(after[0]?.day === first && after.slice(1).every((e, i) => e.day === dayAfter(n + 6 + 7 * i) && e.place === 'Zaal B'), 'M25: from the second date on, every date a day earlier in Zaal B', after.map(e => e.day + ' ' + e.place));
+  // Stop the rule from its fifth date: that one and the later ones go.
+  const stopDay = after[4].day;
+  await L.go(`/b/${W}/planner/${stopDay.slice(0, 7)}`);
+  await openDay(L, stopDay);
+  await L.until(`return !!document.querySelector('${evening} .plev [data-a=more]')`);
+  await L.click(`${evening} .plev [data-a=more]`);
+  check(await L.until(`const b=document.querySelector('${evening} [data-a=stopRule]');return !!b&&b.textContent.trim()==='Vaste repetitie stoppen'&&document.querySelector('${evening} [data-a=del]').textContent.trim()==='Alleen deze verwijderen'`), 'M25: the date offers Alleen deze verwijderen and Vaste repetitie stoppen');
+  await L.click(`${evening} [data-a=stopRule]`);
+  await L.click(`${evening} [data-a=stopRule]`); // arm: the second tap confirms
+  check(await L.until(`const t=document.getElementById('toast');return !!t&&/Vaste repetitie gestopt/.test(t.textContent)`, 8000), 'M25: Vaste repetitie stoppen says the rule stopped');
+  const left = await ruleDates();
+  check(left.length === 4 && left.every(e => e.day < stopDay), 'M25: the dates from the fifth on are gone, the first four stay', left.map(e => e.day));
 } catch (e) { finish(e) }
 finish();

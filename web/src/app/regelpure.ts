@@ -8,6 +8,8 @@ export interface Regel {
   /** Seats without an account or an answer (A2 M39): "+N nog niet binnen". */
   not_in?: number;
   remind?: boolean; reminded?: boolean; confirm?: boolean;
+  /** Whose standing answer for the date is older than six weeks (M22): asked again through the group link. */
+  reask?: string[];
   /** The later dates of the same evening this line also stands for (foldEvenings). */
   also?: Regel[];
 }
@@ -15,9 +17,11 @@ export interface Regel {
 /** At most this many lines, so Straks keeps its first screen; the rest is one line to Komend. */
 export const REGEL_MAX = 3;
 
-/** What the line's button does: Herinner, the day's Herinner already went (a quiet word), Bevestigen, or none. */
-export function regelAction(r: Regel): 'remind' | 'reminded' | 'confirm' | '' {
+/** What the line's button does: Herinner, the day's Herinner already went (a quiet word), Opnieuw vragen (old
+ *  standing answers, the date's group link, M22), Bevestigen, or none. */
+export function regelAction(r: Regel): 'remind' | 'reminded' | 'reask' | 'confirm' | '' {
   if (r.n > 0) return r.remind ? (r.reminded ? 'reminded' : 'remind') : '';
+  if (r.reask?.length) return 'reask';
   return r.confirm ? 'confirm' : '';
 }
 
