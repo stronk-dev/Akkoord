@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 
@@ -285,4 +286,60 @@ func TestSongReadings(t *testing.T) {
 	if len(rs) != 0 {
 		t.Fatalf("readings after removing the file = %+v", rs)
 	}
+}
+
+// An imported song keeps its Word or OpenDocument original (M48): accepted by
+// its zip bytes and name, served only as a sandboxed download, never a
+// reading view and never replaced.
+func TestSongFileOriginals(t *testing.T) {
+	ts, st := setup(t)
+	ws, _ := st.CreateWorkspace(context.Background(), "Een")
+	a := joined(t, ts, st, ws, "Anna")
+	song, _ := mkSong(t, a, "Title: Havenlicht\n\n[Couplet]\nG\n")
+	send := func(method, path string, data []byte) (*http.Response, []byte) {
+		req, _ := http.NewRequest(method, ts.URL+path, bytes.NewReader(data))
+		req.Header.Set("X-Akkoord", "1")
+		res, err := a.c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		return res, body
+	}
+	base := "/api/songs/" + itoa(song)
+	docx, err := os.ReadFile("../../testdata/bulk/havenlicht.docx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	odt, err := os.ReadFile("../../testdata/bulk/havenlicht.odt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, body := send("POST", base+"/files?name=havenlicht.docx", docx)
+	want(t, res.StatusCode, 201)
+	var f store.SongFile
+	if err := json.Unmarshal(body, &f); err != nil || f.Mime != store.MimeDocx {
+		t.Fatalf("docx = %s", body)
+	}
+	res, body = send("POST", base+"/files?name=havenlicht.odt", odt)
+	want(t, res.StatusCode, 201)
+	var o store.SongFile
+	if err := json.Unmarshal(body, &o); err != nil || o.Mime != store.MimeOdt {
+		t.Fatalf("odt = %s", body)
+	}
+	// A zip that only calls itself .odt, or any other zip, is refused.
+	res, _ = send("POST", base+"/files?name=x.odt", docx)
+	want(t, res.StatusCode, 400)
+	res, _ = send("POST", base+"/files?name=x.zip", docx)
+	want(t, res.StatusCode, 400)
+	res, body = send("GET", base+"/files/"+itoa(f.ID), nil)
+	want(t, res.StatusCode, 200)
+	if !bytes.Equal(body, docx) || res.Header.Get("Content-Type") != store.MimeDocx ||
+		!strings.HasPrefix(res.Header.Get("Content-Disposition"), "attachment;") || !strings.Contains(res.Header.Get("Content-Security-Policy"), "sandbox") {
+		t.Fatalf("download headers = %v", res.Header)
+	}
+	want(t, a.do("PUT", base+"/reading", map[string]any{"file": f.ID}, nil), 404)
+	res, _ = send("PUT", base+"/files/"+itoa(f.ID), []byte("%PDF-1.4\n"))
+	want(t, res.StatusCode, 404)
 }

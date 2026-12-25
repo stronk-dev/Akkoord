@@ -127,14 +127,15 @@ func (p *report) assets(g *store.BandImport, s *stager) error {
 			if err := readEntry(p.files[a.File.Path], io.MultiWriter(&buf, h)); err != nil || hex.EncodeToString(h.Sum(nil)) != a.File.SHA256 {
 				return fmt.Errorf("object %d: changed while importing, obtain a fresh bundle", a.ID)
 			}
-			if !bytes.HasPrefix(buf.Bytes(), []byte("%PDF-")) {
-				return fmt.Errorf("attachment %d: only PDF files", a.ID)
-			}
 			name := a.Name
 			if name == "" {
 				name = "blad.pdf"
 			}
-			g.Files = append(g.Files, store.ImportFile{Song: a.Song, Owner: a.Owner, At: a.At, Name: name, Data: buf.Bytes()})
+			mime := store.SongFileMime(name, buf.Bytes())
+			if mime == "" {
+				return fmt.Errorf("attachment %d: only PDF, .docx or .odt files", a.ID)
+			}
+			g.Files = append(g.Files, store.ImportFile{Song: a.Song, Owner: a.Owner, At: a.At, Name: name, Mime: mime, Data: buf.Bytes()})
 		case "recording":
 			if err := needDir(s.recDir); err != nil {
 				return err

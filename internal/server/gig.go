@@ -132,11 +132,12 @@ func (s *server) addSongFile(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusRequestEntityTooLarge, "file too large (max 25 MB)")
 		return
 	}
-	if !bytes.HasPrefix(data, []byte("%PDF-")) {
-		writeErr(w, http.StatusBadRequest, "only PDF files")
+	mime := store.SongFileMime(name, data)
+	if mime == "" {
+		writeErr(w, http.StatusBadRequest, "only PDF, Word (.docx) or OpenDocument (.odt) files")
 		return
 	}
-	f, err := s.st.AddSongFile(r.Context(), member(r), id, name, "application/pdf", data)
+	f, err := s.st.AddSongFile(r.Context(), member(r), id, name, mime, data)
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		writeErr(w, http.StatusNotFound, "not found")
@@ -166,10 +167,17 @@ func (s *server) getSongFile(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set("Content-Type", f.Mime)
 	h.Set("Cache-Control", "private, no-store")
-	// The "overtypen" view shows it in a frame of the app itself.
+	// The "overtypen" view shows a PDF in a frame of the app itself. A Word or
+	// OpenDocument original (M48) is only ever a download.
 	h.Set("X-Frame-Options", "SAMEORIGIN")
-	h.Set("Content-Security-Policy", "frame-ancestors 'self'")
-	h.Set("Content-Disposition", "inline; filename*=UTF-8''"+strings.ReplaceAll(url.PathEscape(f.Name), "'", "%27"))
+	disp := "inline"
+	if f.Mime == store.MimePDF {
+		h.Set("Content-Security-Policy", "frame-ancestors 'self'")
+	} else {
+		disp = "attachment"
+		h.Set("Content-Security-Policy", "sandbox; default-src 'none'; frame-ancestors 'none'")
+	}
+	h.Set("Content-Disposition", disp+"; filename*=UTF-8''"+strings.ReplaceAll(url.PathEscape(f.Name), "'", "%27"))
 	// No Last-Modified: Vervangen keeps the id and the date, so a date would lie.
 	h.Set("X-Akkoord-Rev", strconv.FormatInt(f.Rev, 10))
 	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(data))

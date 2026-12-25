@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"database/sql"
@@ -8,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -106,6 +108,32 @@ func (s *Store) AddSongFile(ctx context.Context, m Member, song int64, name, mim
 	return SongFile{ID: id, Name: name, Mime: mime, Size: int64(len(data)), By: m.DisplayName, CreatedAt: now(), Rev: 1}, nil
 }
 
+// Song attachment types: a PDF, or the Word or OpenDocument file a song was
+// imported from (M48). Only a PDF can be a reading view or replaced.
+const (
+	MimePDF  = "application/pdf"
+	MimeDocx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+	MimeOdt  = "application/vnd.oasis.opendocument.text"
+)
+
+// SongFileMime is the type of a song attachment by its bytes and name, or ""
+// when it is none of the three. A .docx or .odt is a zip: its name says
+// which, an .odt also names itself in its first entry.
+func SongFileMime(name string, data []byte) string {
+	n := strings.ToLower(name)
+	switch {
+	case bytes.HasPrefix(data, []byte("%PDF-")):
+		return MimePDF
+	case !bytes.HasPrefix(data, []byte("PK\x03\x04")):
+		return ""
+	case strings.HasSuffix(n, ".docx"):
+		return MimeDocx
+	case strings.HasSuffix(n, ".odt") && bytes.Contains(data[:min(len(data), 128)], []byte("application/vnd.oasis.opendocument.text")):
+		return MimeOdt
+	}
+	return ""
+}
+
 // SongFiles lists a song's files; ErrNotFound when the band has no such song.
 func (s *Store) SongFiles(ctx context.Context, ws, song int64) ([]SongFile, error) {
 	var ok bool
@@ -148,7 +176,7 @@ func (s *Store) SongFileData(ctx context.Context, ws, song, id int64) (SongFile,
 // it, and rev+1 so kept copies and the member's own pen see that it changed.
 func (s *Store) ReplaceSongFile(ctx context.Context, ws, song, id int64, name string, data []byte) (SongFile, error) {
 	res, err := s.DB.ExecContext(ctx, `UPDATE song_files SET data = ?, size = ?, name = coalesce(nullif(?, ''), name), rev = rev + 1
-		WHERE workspace_id = ? AND song_id = ? AND id = ?`, data, len(data), name, ws, song, id)
+		WHERE workspace_id = ? AND song_id = ? AND id = ? AND mime = 'application/pdf'`, data, len(data), name, ws, song, id)
 	if err != nil {
 		return SongFile{}, err
 	}
@@ -203,7 +231,7 @@ func (s *Store) SetSongReading(ctx context.Context, ws, member, song, file int64
 	}
 	var ok bool
 	if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM song_files f JOIN songs s ON s.id = f.song_id
-		WHERE f.id = ? AND f.song_id = ? AND f.workspace_id = ? AND s.workspace_id = ? AND s.deleted_at IS NULL)`, file, song, ws, ws).Scan(&ok); err != nil {
+		WHERE f.id = ? AND f.song_id = ? AND f.workspace_id = ? AND s.workspace_id = ? AND s.deleted_at IS NULL AND f.mime = 'application/pdf')`, file, song, ws, ws).Scan(&ok); err != nil {
 		return err
 	}
 	if !ok {
