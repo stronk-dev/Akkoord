@@ -8,6 +8,7 @@ import { initCrew, closeCrew, crewInvite } from './crew.ts';
 import { closeMicCheck } from './miccheck.ts';
 import { closePreview } from './recplayer.ts';
 import { initPreviews } from './preview.ts';
+import { initRescroll } from './rescroll.ts';
 // Akkoord app shell: rail, views, inspector, invite/share links.
 
 import '../../brand/akkoord-mascot.js';
@@ -574,6 +575,7 @@ setNetHook(noteNet);
 // (start() in the boot below): a label built before the catalogue loads stays Dutch.
 function start() {
   initTips();
+  initRescroll(); // iPad: list panes rebuild their touch scroller after a content swap (M72)
   initViewPick();
   // The listening volume: before the views, so its slider keys come before their key handlers.
   initListen();
