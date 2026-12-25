@@ -228,6 +228,34 @@ async function run() {
     }
   }
 
+  // iPad Safari keeps a pane's touch scroller at its old size after its content is swapped (WebKit bugs 158342, 226195):
+  // on a touch screen each list pane turns its overflow off and on once after a swap, and leaves no inline style behind.
+  const SPY = `window.__rs=[];new MutationObserver(ms=>{for(const m of ms){const e=m.target;if(e.matches?.('.slist,.setl,.rl-body,.recm,.tkside,.tkmain')&&/overflow-y:\\s*hidden/.test(e.getAttribute('style')||''))__rs.push(e.id||e.className)}}).observe(document.querySelector('main'),{attributes:true,attributeFilter:['style'],subtree:true});return true`;
+  const LEFT = `return [...document.querySelectorAll('main :is(.slist,.setl,.rl-body,.recm,.tkside,.tkmain)')].filter(e=>/overflow/.test(e.getAttribute('style')||'')).map(e=>(e.id||e.className)+': '+e.getAttribute('style'))`;
+  for (const [w, h] of [[1024, 768], [768, 1024]]) {
+    await touch(p, w, h);
+    await p.go('/overleg'); await p.until(`return !!document.getElementById('tTopics')`, 9000); await sleep(600);
+    await p.ev(SPY);
+    await p.ev(`document.getElementById('tTopics').click()`);
+    await p.until(pages.find(x => x[0] === 'Onderwerpen')[2], 9000); await sleep(700);
+    const talk = await p.ev(`return __rs.slice()`);
+    check(talk.some(x => /tkmain/.test(x)), `Overleg ${w}×${h}: after Inbox → Onderwerpen the pane rebuilds its touch scroller once (overflow off and on)`, talk);
+    check((await p.ev(LEFT)).length === 0, `Overleg ${w}×${h}: the nudge leaves no inline overflow on any pane`, await p.ev(LEFT));
+    await p.go('/opnames?scope=whole'); await p.until(pages.find(x => x[0] === 'Hele opnames')[2], 9000); await sleep(600);
+    await p.ev(SPY);
+    await p.ev(`[...document.querySelectorAll('#vRec .rs-scope button')][0]?.click()`);
+    await p.until(`return !!document.querySelector('#vRec .rs-row')`, 9000); await sleep(700);
+    const rec = await p.ev(`return __rs.slice()`);
+    check(rec.some(x => /rList|rl-body/.test(x)), `Opnames ${w}×${h}: after Hele opnames → Per liedje the list rebuilds its touch scroller once`, rec);
+    check((await p.ev(LEFT)).length === 0, `Opnames ${w}×${h}: the nudge leaves no inline overflow on any pane`, await p.ev(LEFT));
+  }
+  // With a mouse nothing is nudged.
+  await mouse(p, 1440, 900);
+  await p.go('/overleg'); await p.until(`return !!document.getElementById('tTopics')`, 9000); await sleep(400);
+  await p.ev(SPY); await p.ev(`document.getElementById('tTopics').click()`);
+  await p.until(pages.find(x => x[0] === 'Onderwerpen')[2], 9000); await sleep(700);
+  check((await p.ev(`return __rs.length`)) === 0, 'Overleg 1440 (mouse): no pane is nudged', await p.ev(`return __rs`));
+
   // Overleg's side list is the same on its first open as after a tap on Onderwerpen: the Kanalen heading and the
   // channels are there at once (first load and from the rail), at every size where the side list shows.
   const SIDE = `const s=document.querySelector('#vTalk .tkside');if(!s||!s.getClientRects().length)return null;
