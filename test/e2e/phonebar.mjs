@@ -174,7 +174,7 @@ try {
   check(await B.until(`const a=[...document.querySelectorAll('nav.rail a[data-nav],#railMore')].filter(a=>getComputedStyle(a).display!=='none').sort((a,b)=>a.getBoundingClientRect().left-b.getBoundingClientRect().left).map(a=>a.dataset.nav||'meer');return a.join()==='vandaag,liedjes,scene,agenda,overleg,meer'`), 'lid 390: Meer → "Scene in de balk zetten" swaps the third slot in one tap', await bar(B));
   check(await B.until(`return (await (await fetch('/api/me/settings')).json()).settings?.bar3==='scene'`, 6000), 'lid: the choice is saved to the account (every device)', await settings(B));
   const swapped = await menuItems(B);
-  check(swapped.some(m => m.startsWith('Oefenen in de balk zetten')) && swapped[0].startsWith('Oefenen') && !swapped.some(m => /^Scene\b(?! in de balk)/.test(m)), 'lid 390: now Oefenen sits under Meer, with "Oefenen in de balk zetten"', swapped);
+  check(swapped.some(m => m.startsWith('Oefenen in de balk zetten')) && swapped[0] === 'Setlijsten' && swapped[1].startsWith('Oefenen') && !swapped.some(m => /^Scene\b(?! in de balk)/.test(m)), 'lid 390: now Oefenen sits under Meer after Setlijsten (M32), with "Oefenen in de balk zetten"', swapped);
   await B.go('/liedjes'); await B.until(`return document.getElementById('vSongs').classList.contains('active')`); await sleep(300);
   check(JSON.stringify(await bar(B)) === JSON.stringify(['vandaag', 'liedjes', 'scene', 'agenda', 'overleg', 'meer']), 'lid 390: after a reload the Scene is still in the bar', await bar(B));
   await B.click('#railMore');
@@ -266,7 +266,7 @@ try {
   check(await V.until(`return document.querySelector('nav.rail a[data-nav=overleg]').classList.contains('tkunread')`, 9000) && !(await V.ev(`return document.getElementById('railMore').classList.contains('unread')`)), 'invaller 390: unread chat shows on Overleg in the bar, not on Meer');
   check(await V.until(`const b=document.getElementById('gigBadge');return !b.hidden&&b.textContent==='1'`, 9000), 'invaller 390: Agenda counts the rehearsal waiting for her answer');
   const invMenu = await menuItems(V);
-  check(JSON.stringify(invMenu.map(m => m.split(' ')[0])) === JSON.stringify(['Opnames', 'Scene', 'Band', 'Scene']) && invMenu[3].startsWith('Scene in de balk zetten'), 'invaller 390: Meer has Opnames, Scene, Band and "Scene in de balk zetten"', invMenu);
+  check(JSON.stringify(invMenu.map(m => m.split(' ')[0])) === JSON.stringify(['Setlijsten', 'Opnames', 'Scene', 'Band', 'Scene']) && invMenu[4].startsWith('Scene in de balk zetten'), 'invaller 390: Meer has Setlijsten (M32), Opnames, Scene, Band and "Scene in de balk zetten"', invMenu);
   await shot(V, 'invaller-bar-390');
   // Invallers get the full presence list like a lid (store.Full in liveFor, internal/server/tiers.go); aanhang get who, not where.
   await V.send('Page.bringToFront');
@@ -286,7 +286,7 @@ try {
   check(await V.until(`const a=[...document.querySelectorAll('nav.rail a[data-nav],#railMore')].filter(a=>getComputedStyle(a).display!=='none').sort((a,b)=>a.getBoundingClientRect().left-b.getBoundingClientRect().left).map(a=>a.dataset.nav||'meer');return a.join()==='vandaag,liedjes,scene,agenda,overleg,meer'`), 'invaller 390: Instellingen puts the Scene in the bar', await bar(V));
   check(await V.until(`return document.getElementById('railMore').classList.contains('unread')`), 'invaller 390: with Oefenen under Meer, the leerlijst count is a dot on Meer');
   const invSwap = await menuItems(V);
-  check(invSwap[0] === 'Oefenen 1' && invSwap.some(m => m.startsWith('Oefenen in de balk zetten')), 'invaller 390: Meer lists Oefenen with its count, and "Oefenen in de balk zetten"', invSwap);
+  check(invSwap[0] === 'Setlijsten' && invSwap[1] === 'Oefenen 1' && invSwap.some(m => m.startsWith('Oefenen in de balk zetten')), 'invaller 390: Meer lists Oefenen with its count, and "Oefenen in de balk zetten"', invSwap);
   await shot(V, 'invaller-scene-390');
   await V.click('#railMore');
   await V.until(`return [...document.querySelectorAll('[role=menu] [role=menuitem]')].some(b=>b.textContent.includes('Oefenen in de balk zetten'))`);
