@@ -203,7 +203,11 @@ tot de ochtend wacht
 - **Whose line it is.** A member sings `lead` with a Bezetting part `Zang` or
   `Zang 1`, the n-th voice with `Zang n` or `Tweede stem`/`Backing` (n = 2),
   `samen` with any vocal part, and a name that is their own (whole or first
-  name). On their sheet, Podium and paper their lyric rows are bold on a light
+  name). A vocal part marked *Backing (zingt mee)* in the Bezetting sings the
+  2e stem and samen, whatever its label (band leader 25 Dec 2026, R2-13).
+  Without a part in the song the marks follow the member's roles in the band
+  (vaste rollen and the other roles), never the account's instrument alone, so
+  a singer is never read as the old default guitar (M46). On their sheet, Podium and paper their lyric rows are bold on a light
   marker and their own cue chips take the chord colour (`myVoices`, `sings`).
   A print for a bandmate (Voor wie) marks the bandmate's lines.
 - **The keys sound** (W80). `> Toetsen: orgel` is the band's word for the sound
@@ -234,6 +238,22 @@ tot de ochtend wacht
   directive exists). **Revisions and merge**: a cue is an ordinary shared line;
   a stale save that adds a cue merges with another member's part edit, and two
   edits of the shared text go to the whole-song dialog as before.
+- **Writing them (M46).** *Aanwijzing* asks whom the note is for (the band;
+  Zang → lead, 2e stem, samen or a singer of the song's Bezetting by first name;
+  Toetsen) and writes the cue in the writer's language (`Zang`/`Toetsen`,
+  `Vocals`/`Keys`, `Gesang`/`Keyboards`, `Chant`/`Claviers`). The editor points
+  out a line that would be a cue but has no `>` (it is read as a sung line;
+  one tap adds the `>`), and a name in a cue that is no member of the band;
+  *Vervang in alle liedjes* names someone else or a role word in every cue of
+  the band's songs, one revision per song (`POST /api/songs/cuename`). The
+  writing guide shows cues.
+- **Inzet (band leader 25 Dec 2026, R2-12 "Inzet schrijft aanwijzing").** When
+  a part comes in is written once, in the text: the Bezetting's Inzet is a
+  picker over the song's sections that writes `> Bas: valt in` at the start of
+  the chosen section, and the Bezetting reads it back from the text. An entry
+  phrase (`valt in`, `inzet`, `komt erbij`, `enters`, …) keeps the line a
+  pencil note for every part, never a voice or sound. The older free-text
+  Inzet shows only as *Eerder genoteerd* until a section is chosen.
 - **When nobody maintains it.** Without cues nothing is marked and nothing is
   guessed; a cue covers only its own section, so a stale one never runs into
   the next. A patch whose word left the song simply no longer shows.
