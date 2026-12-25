@@ -17834,6 +17834,6 @@
   "bulkimport.textRead": "tekst gelezen, het bestand blijft als bijlage",
   "bulkimport.docUnreadable": "geen leesbaar Word- of ODT-bestand",
   "bulkimport.docEmpty": "geen tekst in dit bestand",
-  "bulkimport.original": "Origineel",
+  "bulkimport.original": "Bronbestand",
   "bulkimport.originalTip": "Het bestand waar dit liedje uit is geïmporteerd: downloaden"
 }

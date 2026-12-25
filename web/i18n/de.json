@@ -17834,6 +17834,6 @@
   "bulkimport.textRead": "Text gelesen, die Datei bleibt als Anhang",
   "bulkimport.docUnreadable": "keine lesbare Word- oder ODT-Datei",
   "bulkimport.docEmpty": "kein Text in dieser Datei",
-  "bulkimport.original": "Original",
+  "bulkimport.original": "Quelldatei",
   "bulkimport.originalTip": "Die Datei, aus der dieser Song importiert wurde: herunterladen"
 }

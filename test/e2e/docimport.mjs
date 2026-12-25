@@ -4,7 +4,7 @@
 // first three as songs (title and artist from the first lines, chords over
 // lyrics kept in their columns, a preview per file) and keeps the scan as a
 // PDF to retype; nothing reaches the band before Importeren. After it, each
-// song carries its original: the Word file is a download only (Origineel),
+// song carries its original: the Word file is a download only (Bronbestand),
 // the text PDF can still be read on Podium. Bram, in the same band, sees
 // the songs. Screens at 390 and 1440, light and dark.
 // usage: node test/e2e/docimport.mjs <baseURL> <invite Anna> <invite Bram> [screenshot dir]
@@ -73,7 +73,7 @@ try {
   // ---------- the song: the original's chip ----------
   await A.go('/liedjes/' + haven.id);
   await A.click('#sRecBtn');
-  check(await A.until(`const c=document.querySelector('#sFiles [data-file]');return c?.offsetWidth>0 && c.querySelector('.pdf-mine')?.textContent==='Origineel'`), 'Bronnen shows the original\'s chip, marked Origineel');
+  check(await A.until(`const c=document.querySelector('#sFiles [data-file]');return c?.offsetWidth>0 && c.querySelector('.pdf-mine')?.textContent==='Bronbestand'`), 'Bronnen shows the original\'s chip, marked Bronbestand');
   await A.click('#sFiles [data-file]');
   check(await A.until(`return document.querySelectorAll('.ctx [role=menuitem]').length>0`), 'the chip opens its menu');
   const items = await A.ev(`return [...document.querySelectorAll('.ctx [role=menuitem]')].map(b=>b.querySelector('.mi-l').firstChild.textContent)`);

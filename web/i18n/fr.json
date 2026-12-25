@@ -18060,6 +18060,6 @@
   "bulkimport.textRead": "texte lu, le fichier reste en pièce jointe",
   "bulkimport.docUnreadable": "fichier Word ou ODT illisible",
   "bulkimport.docEmpty": "aucun texte dans ce fichier",
-  "bulkimport.original": "Original",
+  "bulkimport.original": "Fichier source",
   "bulkimport.originalTip": "Le fichier d'où ce morceau a été importé : télécharger"
 }

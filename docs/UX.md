@@ -4208,7 +4208,7 @@ For bands that play out. The set, clock and page controls work locally. Live fol
   become columns), then like a text file: the first line is the title and
   the second the artist when they stand apart. The row says *tekst gelezen,
   het bestand blijft als bijlage*; the original goes onto the song (a Word or
-  OpenDocument file as *Origineel*, download only). A PDF without text (a
+  OpenDocument file as *Bronbestand*, download only). A PDF without text (a
   scan) stays a song to retype or to read on Podium (M29). Older `.doc`,
   `.pages` and `.rtf` are skipped with the formats to save as. The same review accepts BandHelper song exports in CSV or tabular
   text, directly or zipped. Use a header with *Title* or *Song Title*,
