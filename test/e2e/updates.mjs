@@ -236,8 +236,11 @@ try {
   }
   cli('designate',{account:0});
   await open(third.tag);
-  check(!(await api()).designated && await p.ev(`return !document.querySelector('#admUpdates form,#admUpdates button:not([data-update=refresh])') &&
-    document.querySelectorAll('#admUpdates li').length===2`),'other admins can read results but cannot change them');
+  // Nobody decides now: the results stay readable and nothing acts on them;
+  // only the Wie beslist block offers to take the decision (or ask another).
+  check(!(await api()).designated && await p.ev(`const act=[...document.querySelectorAll('#admUpdates form,#admUpdates button:not([data-update=refresh])')].filter(e=>!e.closest('[data-who]'));
+    return act.length===0 && document.querySelector('#admUpdates [data-who]')?.dataset.who==='none' && !!document.querySelector('#admUpdates [data-who] [data-update=claim]') &&
+    document.querySelectorAll('#admUpdates li').length===2`),'with nobody deciding, results are read-only and only taking the decision is offered');
 
   await oneBox(p, account, from, until);
   await box.close();
