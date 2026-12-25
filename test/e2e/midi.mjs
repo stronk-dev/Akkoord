@@ -79,6 +79,7 @@ try {
     check(await openPedal(A), `${w}: the Pedaal page has a MIDI part`);
     check(await midiState(A) === 'off' && await A.ev('return window.__midiAsked') === 0, `${w}: MIDI is off and the browser was not asked`, [await midiState(A), await A.ev('return window.__midiAsked')]);
     check(await A.ev(`return document.querySelector('#pdMidi [data-p=midi]')?.textContent==='MIDI gebruiken'&&/De browser vraagt eerst toestemming/.test(pdMidi.textContent)`), `${w}: "MIDI gebruiken", and the line says the browser asks first`);
+    check(await A.ev(`return [...document.querySelectorAll('#pedalDlg [data-p=set]')].every(b=>{const r=document.createRange();r.selectNodeContents(b);return r.getClientRects().length===1})`), `${w}: every Toewijzen stays on one line`);
     await toMidi(A); await shots(A, `uit-${w}`);
     await A.ev(`document.getElementById('pedalDlg').close()`);
   }
@@ -149,6 +150,8 @@ try {
   const cur = await N.ev(`return document.getElementById('stage').dataset.cur`);
   const grand = `[...document.querySelectorAll('#stage .ak-page:not([hidden]) .ak-patch')].find(b=>b.textContent==='A3 Grand')`;
   check(await N.until(`return !!${grand}`), 'the second verse\'s A3 Grand is on Noor\'s screen', await N.ev(`return [...document.querySelectorAll('#stage .ak-page:not([hidden]) .ak-patch')].map(b=>b.textContent)`));
+  // Its target reaches 44 px tall past the chip and past its row (a red debug fill showed it covers the chip's band of the page).
+  check(await N.ev(`const b=${grand},a=getComputedStyle(b,'::after');return document.body.classList.contains('midi-out')&&b.getBoundingClientRect().height<44&&a.height==='44px'&&a.position==='absolute'&&getComputedStyle(b).zIndex==='3'&&getComputedStyle(b.parentElement).overflow==='visible'`), 'her sound is a key with a 44 px target', await N.ev(`const b=${grand},a=getComputedStyle(b,'::after');return [a.height,a.position,getComputedStyle(b).zIndex,getComputedStyle(b.parentElement).overflow]`));
   const n0 = (await sent()).length;
   await N.ev(`${grand}.click()`);
   check(await N.until(`return window.__midiSent.length===${n0 + 1}&&window.__midiSent.at(-1)[1]===2`), 'a tap on A3 Grand sends program 3 at once', await sent());

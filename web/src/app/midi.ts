@@ -30,7 +30,11 @@ export const midiRoute = (f: (k: string) => void) => { route = f };
 export function midiLearn(f: (k: string) => void) { learn = f; return () => { if (learn === f) learn = null } }
 /** Redraw when access, devices or the choices change; returns the undo. */
 export function onMidi(f: () => void) { watchers.add(f); return () => { watchers.delete(f) } }
-const changed = () => { for (const f of watchers) f() };
+const changed = () => {
+  // Podium's own sound becomes a key while this device sends (a larger target, app.html body.midi-out).
+  if (typeof document !== 'undefined') document.body?.classList.toggle('midi-out', midiSends());
+  for (const f of watchers) f();
+};
 
 const names = (m: Map<string, Port> | undefined) => [...(m?.values() ?? [])].filter(p => p.state !== 'disconnected').map(p => ({ id: p.id, name: p.name || p.id }));
 export const midiInputs = () => names(access?.inputs);
