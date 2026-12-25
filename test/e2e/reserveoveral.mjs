@@ -25,15 +25,8 @@ async function action(p, name) {
   if (!await p.until("return !samen.hidden && samen.textContent!=='Offline' && samen.textContent!=='Verbinden…'")) throw Error('control unavailable ' + await p.text('#samen'));
   if (await p.ev("return !stage.hidden&&stageMore.offsetWidth&&!samen.offsetWidth&&stageTools.contains(samen)")) await p.click('#stageMore');
   if (name === 'Samen starten' && await p.ev("return samen.dataset.mode==='start'")) { await p.click('#samen'); return }
-  // The menu offers starting or following only while the live link is up; right after a page change it may still be
-  // connecting, so open the menu again for a few seconds before giving up.
-  const pick = `const b=[...document.querySelectorAll('.ctx button')].find(x=>x.querySelector('.mi-l')?.firstChild?.textContent===${JSON.stringify(name)});b?.click();return !!b`;
-  let ok = false;
-  for (let i = 0; i < 8 && !ok; i++) {
-    if (i) await sleep(700); // a click on the trigger of an open menu closes it; the next one opens it afresh
-    await p.click('#samen');
-    ok = await p.until(pick, 1000);
-  }
+  await p.click('#samen');
+  const ok = await p.ev(`const b=[...document.querySelectorAll('.ctx button')].find(x=>x.querySelector('.mi-l')?.firstChild?.textContent===${JSON.stringify(name)});b?.click();return !!b`);
   if (!ok) throw Error(name + ' unavailable: ' + await p.text('#samen'));
 }
 
