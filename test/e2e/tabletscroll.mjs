@@ -27,8 +27,9 @@ const [base, invite, bin, db] = process.argv.slice(2);
 const SHOTS = process.env.E2E_SHOTS;
 const SIZES = [[768, 1024], [1024, 768], [844, 390]];
 const TOUCH = [{ name: 'pointer', value: 'coarse' }, { name: 'hover', value: 'none' }, { name: 'any-pointer', value: 'coarse' }, { name: 'any-hover', value: 'none' }];
+// A tablet's browser lays out a mobile viewport (meta viewport, overlay scrollbars), at any width.
 async function touch(q, w, h, scheme = 'light') {
-  await q.size(w, h);
+  await q.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
   await q.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   await q.send('Emulation.setEmulatedMedia', { features: [...TOUCH, { name: 'prefers-color-scheme', value: scheme }] });
 }
@@ -101,8 +102,26 @@ async function tap(p, x, y) {
   await sleep(500);
 }
 
+// A button that covers text beside it (W96's 44 px minimum in a row laid out for a smaller button): every visible
+// button whose box overlaps a text node outside it by more than 3 px both ways.
+const OVERLAP = `
+  const view=document.querySelector('main .view.active');if(!view)return [];
+  const out=[],btns=[...view.querySelectorAll('button,a.btn,[role=button]')].filter(b=>b.getClientRects().length&&getComputedStyle(b).visibility!=='hidden'&&!b.closest('[hidden],[inert]'));
+  const walker=document.createTreeWalker(view,NodeFilter.SHOW_TEXT,{acceptNode:n=>/\\S/.test(n.textContent)?1:2});
+  const texts=[];for(let n;(n=walker.nextNode());){const r=document.createRange();r.selectNodeContents(n);const rc=r.getBoundingClientRect();if(rc.width&&rc.height&&n.parentElement.getClientRects().length&&getComputedStyle(n.parentElement).visibility!=='hidden')texts.push([n,rc])}
+  for(const b of btns){const br=b.getBoundingClientRect();if(br.bottom<0||br.top>innerHeight)continue;
+    for(const [n,tr] of texts){if(b.contains(n)||n.parentElement.closest('button,a.btn,[role=button]')===b)continue;
+      const ox=Math.min(br.right,tr.right)-Math.max(br.left,tr.left),oy=Math.min(br.bottom,tr.bottom)-Math.max(br.top,tr.top);
+      if(ox>3&&oy>3){const o=n.parentElement.closest('button,a,[role=button]');if(o&&(o.contains(b)||b.contains(o)))continue;
+        // text under a button that is drawn on top of it on purpose (a floating control) is not this bug: only siblings in one row
+        if(getComputedStyle(b).position==='fixed'||getComputedStyle(b).position==='absolute')continue;
+        out.push({btn:(b.getAttribute('aria-label')||b.textContent).trim().slice(0,24)+' '+(b.className||'').toString().slice(0,30),text:n.textContent.trim().slice(0,24),ox:Math.round(ox),oy:Math.round(oy)});break}}}
+  return out.slice(0,8);`;
+
 // One page: drag every scroller, from a row inside it.
 async function sweep(p, name) {
+  const cover = await p.ev(OVERLAP);
+  check(cover.length === 0, `${name}: no button covers the text beside it`, cover);
   await p.ev(WATCH);
   const found = await p.ev(FIND);
   const tested = found.filter(f => f.x !== undefined);
