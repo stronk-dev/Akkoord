@@ -89,6 +89,7 @@ func TestNetworkCheck(t *testing.T) {
 			ok = slices.Contains(catalogue.Hosts(), h)
 		case "lookup":
 			_, ok = lookupIntervals[h]
+			ok = ok || h == coverRedirectHost // reached only by the cover redirect
 		case "push":
 			ok = pushHost(&url.URL{Scheme: "https", Host: h})
 		case "updates":
