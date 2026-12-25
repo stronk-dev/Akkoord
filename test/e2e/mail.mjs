@@ -78,6 +78,9 @@ try {
   check(await A.until(`const p=document.querySelector('#admMailRelay [name=password]');return p&&p.value===''&&/ingesteld/.test(p.placeholder)`), 'the password field stays empty and says it is set');
   const status = await call(A, 'GET', '/api/admin/mail');
   check(status.j.password_set === true && !JSON.stringify(status.j).includes('geheim-e2e'), 'the admin API never returns the password', status.j);
+  // OPR-10: sealed under provider.key, never plain in the database (or a copy of it).
+  const relayRow = execFileSync('sqlite3', ['-cmd', '.timeout 5000', DB, `SELECT value FROM server_settings WHERE key='mail_relay'`], { encoding: 'utf8' });
+  check(!relayRow.includes('geheim-e2e') && relayRow.includes('password_sealed'), 'the relay password is sealed in the database, never plain text', relayRow.replace(/"password_sealed":"[^"]*"/, '"password_sealed":"…"'));
   check((await call(A, 'PUT', '/api/admin/mail', { rev: status.j.rev, notices: true })).status === 409, 'switching a use on before a test is refused');
 
   await A.until(`const f=document.getElementById('admMailTest');if(!f)return false;f.elements.to.value='beheer@voorbeeld.nl';f.requestSubmit();return true`);

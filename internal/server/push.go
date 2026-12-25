@@ -24,8 +24,10 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -836,6 +838,33 @@ func (p *pusher) send(sub store.PushSub, a *Alert) {
 	}
 }
 
+// pushNetErr strips the request from a network error: a *url.Error names
+// the whole subscription endpoint, a capability URL that must never reach
+// the log. What is left says what failed (a lookup, a refused connection, a
+// timeout); the log line names the push service by its host family.
+func pushNetErr(err error) error {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		err = ue.Err
+		var inner *url.Error
+		if errors.As(err, &inner) { // never nested in practice; never print a URL
+			return errors.New("push network error")
+		}
+	}
+	if errors.Is(err, context.DeadlineExceeded) || os.IsTimeout(err) {
+		return errors.New("push network: timeout")
+	}
+	var op *net.OpError
+	if errors.As(err, &op) {
+		return errors.New("push network: " + op.Op + " failed")
+	}
+	var dns *net.DNSError
+	if errors.As(err, &dns) {
+		return errors.New("push network: lookup failed")
+	}
+	return errors.New("push network error")
+}
+
 type permanent struct{ code int }
 
 func (e permanent) Error() string { return "push service answered " + strconv.Itoa(e.code) }
@@ -861,7 +890,7 @@ func (p *pusher) post(sub store.PushSub, body []byte) error {
 	req.Header.Set("Authorization", auth)
 	res, err := p.client.Do(req)
 	if err != nil {
-		return err // network: retry
+		return pushNetErr(err) // network: retry
 	}
 	res.Body.Close()
 	switch {

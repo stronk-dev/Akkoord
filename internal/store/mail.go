@@ -321,3 +321,17 @@ func (s *Store) AccountWeek(ctx context.Context, acct int64, from, to string) ([
 	}
 	return out, rows.Err()
 }
+
+// MailRelayFailing is the class of the newest send since (unix s) that says
+// something about the relay itself (it cannot be reached, refuses TLS, the
+// login or the sender, or times out), or "" when the newest such send went
+// through or there was none. A refused recipient, a limit or a temporary
+// answer says nothing about the relay.
+func (s *Store) MailRelayFailing(ctx context.Context, since int64) string {
+	var o string
+	s.DB.QueryRowContext(ctx, `SELECT outcome FROM mail_sent WHERE at >= ? AND outcome IN ('sent','connect','tls','auth','sender','timeout') ORDER BY at DESC, id DESC LIMIT 1`, since).Scan(&o)
+	if o == "sent" {
+		return ""
+	}
+	return o
+}

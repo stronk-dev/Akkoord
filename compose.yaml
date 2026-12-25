@@ -40,6 +40,11 @@ services:
       - akkoord-data:/data
       - akkoord-recordings:/recordings
       - akkoord-media:/media
+      # The backup folder (SELFHOST.md "Backups"): a second disk, USB disk or
+      # NAS share mounted on this machine, passed in so Beheer can pick /backup
+      # (Bewaken → Back-up → Map gebruiken). The host folder must exist and
+      # belong to uid 65532: sudo chown 65532:65532 /mnt/backup
+      # - /mnt/backup:/backup
     # The image already has a HEALTHCHECK (`akkoord healthcheck` asks /healthz,
     # no curl needed); `docker compose ps` shows it. Override it here to tune it:
     # healthcheck:
@@ -76,8 +81,10 @@ services:
   # Caddy: a reverse proxy that gets and renews a Let's Encrypt certificate by
   # itself. Needs a DNS name pointing at this machine and ports 80 and 443 open.
   # In a .env file next to this one set AKKOORD_DOMAIN=akkoord.example and
-  # AKKOORD_PUBLIC_URL=https://akkoord.example; uncomment AKKOORD_TRUSTED_PROXY
-  # and the networks: lines above and below. The site is deploy/docker/Caddyfile.
+  # AKKOORD_PUBLIC_URL=https://akkoord.example; uncomment AKKOORD_TRUSTED_PROXY,
+  # the networks: lines above and below, and the configs: block at the end
+  # (the Caddyfile is inline, so this file alone is enough; the same site is
+  # deploy/docker/Caddyfile in the repository).
   # caddy:
   #   image: caddy:2
   #   restart: unless-stopped
@@ -87,8 +94,10 @@ services:
   #     - "443:443/udp"     # HTTP/3
   #   environment:
   #     AKKOORD_DOMAIN: ${AKKOORD_DOMAIN}
+  #   configs:
+  #     - source: caddyfile
+  #       target: /etc/caddy/Caddyfile
   #   volumes:
-  #     - ./deploy/docker/Caddyfile:/etc/caddy/Caddyfile:ro
   #     - caddy-data:/data        # certificates: keep this volume
   #     - caddy-config:/config
   #   depends_on:
@@ -135,3 +144,18 @@ volumes:
 #     ipam:
 #       config:
 #         - subnet: 172.30.80.0/24
+
+# With the Caddy service: its site, inline (Docker Compose 2.23 or newer).
+# AKKOORD_DOMAIN comes from .env. X-Real-IP is the visitor's address, which
+# Akkoord believes only from AKKOORD_TRUSTED_PROXY; /api/live is an event
+# stream, so every byte passes at once. No `encode`: recordings use range
+# requests and Akkoord's responses carry their own cache headers.
+# configs:
+#   caddyfile:
+#     content: |
+#       ${AKKOORD_DOMAIN} {
+#         reverse_proxy akkoord:8080 {
+#           header_up X-Real-IP {remote_host}
+#           flush_interval -1
+#         }
+#       }

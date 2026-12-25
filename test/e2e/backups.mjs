@@ -145,8 +145,17 @@ try {
         check:s.querySelector('[data-recovery-check]').textContent,code:[...s.querySelector('[data-recovery-code]').childNodes].map(n=>n.textContent).join(' ').trim(),shown:getComputedStyle(document.getElementById('print')).display,
         others:[...document.body.children].filter(e=>e.id!=='print'&&getComputedStyle(e).display!=='none').length,raw:/recsheet\\./.test(s.textContent)}`);
     check(m.lang === want && m.title === cats[want]['recsheet.title'] && m.groups === 14 && /^[0-9A-Z]{3}-[0-9A-Z]{3}$/.test(m.check) && !m.raw, `${want}: the sheet in its language, the code in 14 groups and the check code`, m);
+    // OPR-1: the real restore first, the drill last, never backup.key from the lost host.
+    const way = await p.ev(`const s=document.querySelector('#print [data-recovery-sheet]'),t=s.textContent;return {herstel:t.includes(location.origin+'/herstel'),inplace:t.includes('-in-place -data'),docker:t.includes('docker compose run --rm --entrypoint akkoord'),order:t.indexOf('/herstel')<t.indexOf('-in-place')&&t.indexOf('-in-place')<t.lastIndexOf('-to '),nokey:!t.includes('-key backup.key')}`);
+    check(way.herstel && way.inplace && way.docker && way.order && way.nokey, `${want}: the sheet teaches /herstel on this address, then -in-place and Docker, the drill last`, way);
     check(m.shown === 'block' && m.others === 0 && m.h <= m.a4h + 1 && m.w <= m.a4w + 1, `${want}: printed, only the sheet shows and it fits one A4 page (${m.h} of ${Math.round(m.a4h)} px)`, m);
     if (process.env.E2E_SHOTS) await p.shot(`${process.env.E2E_SHOTS}/backups-recovery-sheet-${want}.png`);
+    if (process.env.E2E_SHOTS && want === 'nl') for (const dark of [false, true]) for (const [w, h] of [[390, 844], [1440, 900]]) {
+      await p.send('Emulation.setEmulatedMedia', { media: 'print', features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] });
+      await p.size(w, h); await sleep(200);
+      await p.shot(`${process.env.E2E_SHOTS}/backups-recovery-sheet-nl-${w}${dark ? '-dark' : ''}.png`);
+    }
+    await p.send('Emulation.setEmulatedMedia', { media: 'print', features: [{ name: 'prefers-color-scheme', value: 'light' }] });
     await p.send('Emulation.setEmulatedMedia', { media: '' });
     check6 = m.check; recCode = m.code.replace(/\s+/g, '-');
     await p.ev(`dispatchEvent(new Event('afterprint'))`);
@@ -158,6 +167,7 @@ try {
   const fileText = await p.until(`return window.__blob&&await window.__blob.text()`, 10000);
   check(typeof fileText === 'string' && fileText.includes('BEGIN AKKOORD RECOVERY') && fileText.includes(recCode) && fileText.includes(check6) && fileText.includes('media/.urlkey') && fileText.startsWith(cats.nl['recsheet.title']),
     'Als bestand bewaren: the recovery file with the code, the check code and the bundle', String(fileText).slice(0, 400));
+  check(fileText.includes('/herstel') && fileText.includes('-in-place') && fileText.includes('--entrypoint akkoord') && !/<\/?code>/.test(fileText), 'the recovery file teaches the same restore as plain text', String(fileText).slice(0, 1200));
   check(await p.until(`return document.querySelector('#toast')?.textContent.includes('Bestand bewaard')`, 5000), 'a toast says to move the file off the server');
   const recFile = join(temp(), 'akkoord-herstel.txt');
   writeFileSync(recFile, fileText);
@@ -192,6 +202,55 @@ try {
       `the folder card fits at ${w}px`);
     if (process.env.E2E_SHOTS) await p.shot(`${process.env.E2E_SHOTS}/backups-folder-${w}.png`);
   }
+  // OPR-1: Terugzetten leads with /herstel, then -in-place and Docker; -to is not offered as the restore.
+  check(await p.ev(`const d=document.querySelector('${card} [data-folder-restore]');const t=d?.textContent||'';return !!d.querySelector('[data-restore-way=herstel]')&&t.includes(location.origin+'/herstel')&&t.includes('-in-place')&&t.includes('--entrypoint akkoord')&&t.includes(${JSON.stringify(usb)})&&!/-to …/.test(t)`),
+    'Terugzetten: /herstel first, then -in-place with this folder and the Docker form', await p.ev(`return document.querySelector('${card} [data-folder-restore]')?.textContent`));
+  // OPR-2: a Hersteltest that fails is no good copy: the strip, Basis, Overzicht and the bell say so.
+  const snaps = readdirSync(join(usb, 'db')).filter(f => f.endsWith('.akbak')).sort();
+  const victim = join(usb, 'db', snaps[snaps.length - 1]);
+  const good = readFileSync(victim), bad = Buffer.from(good);
+  for (let i = Math.floor(bad.length / 3); i < Math.floor(bad.length / 3) + 64 && i < bad.length; i++) bad[i] ^= 0xff;
+  writeFileSync(victim, bad);
+  await p.click(`${card} [data-folder-check-run]`);
+  check(await p.until(`const c=document.querySelector('${card}');return c?.querySelector('[data-folder-check]')?.textContent.startsWith('Mislukt')||c?.querySelector('[data-folder-check]')?.textContent.includes('Mislukt')`, 30000),
+    'a damaged snapshot: the Hersteltest fails', await p.ev(`return document.querySelector('${card} [data-folder-check]')?.textContent`));
+  check(await p.until(`const s=document.querySelector('${card} [data-folder-strip]');return s?.dataset.state==='warn'&&s.textContent.includes('hersteltest mislukt')&&!s.textContent.includes('In orde')`, 15000),
+    'the strip says Let op: hersteltest mislukt, never In orde', await p.ev(`return document.querySelector('${card} [data-folder-strip]')?.textContent`));
+  for (const dark of [false, true]) for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] });
+    await p.size(w, h);
+    await sleep(250);
+    if (process.env.E2E_SHOTS) {
+      await p.ev(`document.querySelector('${card}').scrollIntoView({block:'start'})`); await sleep(150); await p.shot(`${process.env.E2E_SHOTS}/backups-check-failed-${w}${dark ? '-dark' : ''}.png`);
+      await p.ev(`document.querySelector('${card} [data-folder-restore]').scrollIntoView({block:'center'})`); await sleep(150); await p.shot(`${process.env.E2E_SHOTS}/backups-restore-${w}${dark ? '-dark' : ''}.png`);
+    }
+  }
+  await p.go('/beheer');
+  check(await p.until(`const i=document.querySelector('${basisItem}');return i?.dataset.on==='false'&&i.textContent.includes('hersteltest is mislukt')`, 15000),
+    'Basis: the backup is not in order and says the Hersteltest failed', await p.ev(`return document.querySelector('${basisItem}')?.textContent`));
+  check(await p.until(`return document.querySelector('#admAttention [data-attn=backup_check]')?.textContent.includes('Hersteltest mislukt')`, 15000),
+    'Overzicht: Hersteltest mislukt in the attention list', await p.ev(`return document.querySelector('#admAttention')?.textContent`));
+  check(await p.until(`const n=await (await fetch('/api/notices')).json();return n.filter(x=>x.kind==='scene-server'&&x.what==='backup_check'&&!x.read).length===1`, 20000),
+    'the admins get one notice in the bell', await p.ev(`return JSON.stringify((await (await fetch('/api/notices')).json()).filter(x=>x.kind==='scene-server'))`));
+  for (const dark of [false, true]) for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] });
+    await p.size(w, h);
+    await sleep(250);
+    if (process.env.E2E_SHOTS) {
+      await p.ev(`document.querySelector('#admAttention')?.scrollIntoView({block:'start'})`); await sleep(150); await p.shot(`${process.env.E2E_SHOTS}/backups-overzicht-check-${w}${dark ? '-dark' : ''}.png`);
+      await p.ev(`document.querySelector('${basisItem}')?.scrollIntoView({block:'center'})`); await sleep(150); await p.shot(`${process.env.E2E_SHOTS}/backups-basis-check-${w}${dark ? '-dark' : ''}.png`);
+    }
+  }
+  await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+  // A new backup and a passing Hersteltest end it.
+  writeFileSync(victim, good);
+  await p.go('/beheer?tab=bewaken&focus=admBackup');
+  await p.until(`return !!document.querySelector('${card} [data-folder-check-run]')`, 15000);
+  await p.click(`${card} [data-folder-check-run]`);
+  check(await p.until(`return document.querySelector('${card} [data-folder-check]')?.textContent.startsWith('Gelukt')`, 30000), 'the snapshot whole again: the Hersteltest passes');
+  await p.go('/beheer');
+  check(await p.until(`return document.querySelector('${basisItem}')?.dataset.on==='true'&&!document.querySelector('#admAttention [data-attn=backup_check]')`, 15000), 'Basis in order again, no attention point');
+  check(await p.until(`const n=await (await fetch('/api/notices')).json();return !n.some(x=>x.kind==='scene-server'&&x.what==='backup_check'&&!x.read)`, 20000), 'the notice reads as done');
   // The USB disk is not mounted: the mount point is an empty folder.
   const away = usb + '-away';
   renameSync(usb, away);
@@ -297,6 +356,8 @@ try {
   await p.go('/beheer?tab=server&focus=admBackup');
   check(await p.until(`const c=document.querySelector('${card}');return c&&c.textContent.includes('geleden')&&c.querySelector('[data-backup-machine]')?.textContent.includes('kluis')&&c.querySelector('[data-backup-health]')?.textContent==='Gezond'&&!c.classList.contains('on')&&c.querySelector('[data-backup-strip]')?.dataset.state==='ok'&&/In orde|Back-up loopt/.test(c.querySelector('[data-backup-strip]').textContent)`, 15000),
     'the card opens with a status strip (In orde, the last run) and shows age, size, kluis and Gezond', await p.ev(`return document.querySelector('${card}')?.textContent`));
+  check(await p.ev(`const t=document.querySelector('${card} [data-backup-restore]')?.textContent||'';return t.includes('/herstel')&&t.includes('-in-place')&&t.includes('-code')&&!t.includes('-key backup.key')`),
+    'the machine card restores with the recovery code, never backup.key from the lost host', await p.ev(`return document.querySelector('${card} [data-backup-restore]')?.textContent`));
   check(await p.ev(`const t=document.querySelector('${card}').textContent;return t.includes('15 minuten')&&t.includes('backup.key')&&/MB|GB|kB/.test(t)`), 'with the interval, the size and the key to keep', await p.ev(`return document.querySelector('${card}')?.textContent`));
   check(await p.ev(`const w=document.querySelector('${card} [data-backup-what]')?.textContent||'';return w.includes('opnames')&&w.includes(' bestanden')&&w.includes('backup.key')`), 'what kluis holds: the database, the keys, the recordings and media, sealed',
     await p.ev(`return document.querySelector('${card} [data-backup-what]')?.textContent`));

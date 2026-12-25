@@ -564,11 +564,26 @@ type backupTruth struct {
 	Bytes      int64  // the last snapshot's size
 	Error      string // an unreachable target's code first, then any error
 	Sheet      bool   // the recovery sheet of the current backup.key is confirmed (recovery.go)
+	// Check: the weekly Hersteltest of a target failed ("failed"), or a
+	// target that has held backups for over a week was never tested
+	// ("never"); CheckWhere names that target. A backup that does not
+	// open is the case the drill exists for, so it never counts as good.
+	Check, CheckWhere string
+	// OriginalsAway: the last run could not read every original whose only
+	// copy is on another machine, in S3 or at Frameworks.
+	OriginalsAway bool
 }
+
+// checkGrace: a target with backups older than this and no Hersteltest yet
+// was never tested (it runs by itself once a week).
+const checkGrace = folderCheckEvery + 24*time.Hour
 
 // need is what the operator must do: "none" (no backup set up), "stale"
 // (set up, but old or never ran), "sheet" (the recovery sheet of the
-// current backup.key is not confirmed, E20) or "" (in order).
+// current backup.key is not confirmed, E20), "check" (Hersteltest failed or
+// never ran), "away" (originals kept elsewhere are missing from the last
+// run) or "" (in order). Basis, hand-over and stopping the server count
+// only "" as a good backup.
 func (b backupTruth) need() string {
 	switch {
 	case !b.Configured:
@@ -577,8 +592,24 @@ func (b backupTruth) need() string {
 		return "stale"
 	case !b.Sheet:
 		return "sheet"
+	case b.Check != "":
+		return "check"
+	case b.OriginalsAway:
+		return "away"
 	}
 	return ""
+}
+
+// foldCheck adds one target's Hersteltest and originals to the truth: a
+// failed test wins over one never run; the first such target is named.
+func (b *backupTruth) foldCheck(t targetStatus, name string, now int64) {
+	switch {
+	case t.Check != nil && !t.Check.OK && b.Check != "failed":
+		b.Check, b.CheckWhere = "failed", name
+	case t.Check == nil && !t.Checking && t.First > 0 && now-t.First > int64(checkGrace/time.Second) && b.Check == "":
+		b.Check, b.CheckWhere = "never", name
+	}
+	b.OriginalsAway = b.OriginalsAway || t.Error == errOriginalsAway.Error()
 }
 
 func (s *server) backupTruth(ctx context.Context) backupTruth {
@@ -606,6 +637,7 @@ func (s *server) backupSources(ctx context.Context) backupTruth {
 		out := backupTruth{Configured: true, StaleAfter: b.StaleAfter, Copies: len(targets)}
 		var names []string
 		var lastAt int64
+		now := s.now().Unix()
 		for _, t := range targets {
 			name := t.Name
 			switch t.Kind {
@@ -624,6 +656,7 @@ func (s *server) backupSources(ctx context.Context) backupTruth {
 			if out.Error == "" {
 				out.Error = t.Error
 			}
+			out.foldCheck(t, name, now)
 			// The last good backup is the newest of any target; it is
 			// missing only when no target has one.
 			out.At = max(out.At, t.Good)
@@ -671,6 +704,12 @@ func (s *server) backupHealth(ctx context.Context) map[string]any {
 		}
 		if b.Bytes > 0 {
 			out["bytes"] = b.Bytes
+		}
+		if b.Check != "" {
+			out["check"], out["check_where"] = b.Check, b.CheckWhere
+		}
+		if b.OriginalsAway {
+			out["originals_away"] = true
 		}
 	} else if b.Configured {
 		out["stale"] = b.Stale

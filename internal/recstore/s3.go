@@ -23,6 +23,10 @@ import (
 var (
 	ErrUnavailable = errors.New("S3 temporarily unavailable")
 	ErrAccess      = errors.New("S3 refused access")
+	// ErrFull: the bucket has no room (507 Insufficient Storage, as MinIO
+	// and other self-hosted stores answer a full disk or quota). Transfers
+	// wait and retry like ErrUnavailable; the admins hear of it.
+	ErrFull = errors.New("S3 has no room")
 )
 
 // Path-style SigV4, one operator-controlled target. No SDK, redirects,
@@ -139,6 +143,8 @@ func (s *S3) request(ctx context.Context, method, key string, q url.Values, r io
 			return nil, ErrAccess
 		case 408, 429, 500, 502, 503, 504:
 			return nil, ErrUnavailable
+		case 507:
+			return nil, ErrFull
 		}
 		return nil, fmt.Errorf("S3 %s failed (%d)", method, resp.StatusCode)
 	}

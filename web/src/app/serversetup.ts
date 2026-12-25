@@ -25,7 +25,8 @@ export interface SetupFacts {
   mail?: { configured:boolean; on:boolean; test_ok:boolean; env:boolean; notices:boolean; digest:boolean; recovery:boolean };
   origin?:string; // this server's address, for the Spotify redirect URI hint
   about?: { operator_name:string; operator_contact:string };
-  health?: { ffmpeg:boolean; backup:{ configured:boolean; stale?:boolean; missing?:boolean; folder?:string; machine?:string; s3?:string; copies?:number; away?:string; away_kind?:string; error?:string; recovery?:boolean };
+  health?: { ffmpeg:boolean; backup:{ configured:boolean; stale?:boolean; missing?:boolean; folder?:string; machine?:string; s3?:string; copies?:number; away?:string; away_kind?:string; error?:string; recovery?:boolean;
+    check?:'failed'|'never'; check_where?:string; originals_away?:boolean };
     stems_worker?:{ paused?:boolean; model?:string; stale?:boolean } };
   storage?: { default:string; s3:boolean; worker?:{ healthy:boolean; revoked:boolean; machine?:string; name?:string } };
   parts:{ available:boolean; online:boolean };
@@ -191,10 +192,14 @@ export function basis(f:SetupFacts):Journey {
   // It counts only once the recovery sheet is kept (E20): without the keys
   // outside the database no backup opens.
   const fresh = !!bk && bk.configured && !bk.stale && !bk.missing;
-  items.push({label: uiText('copy.backup'), on:fresh && !!bk?.recovery, need:'instelling', to:fresh && !bk?.recovery ? TO.recovery : TO.backup,
+  // A backup that failed its Hersteltest, was never tested after a week, or
+  // misses originals kept elsewhere is never "in orde" (OPR-2).
+  const doubt = !bk?.check ? '' : bk.check === 'failed' ? uiText('bcheck.basisFailed') : uiText('bcheck.basisNever');
+  const short = doubt || (bk?.originals_away ? uiText('bcheck.basisAway') : '');
+  items.push({label: uiText('copy.backup'), on:fresh && !!bk?.recovery && !short, need:'instelling', to:fresh && !bk?.recovery ? TO.recovery : TO.backup,
     action:fresh && !bk?.recovery ? uiText('recsheet.basisAction') : bk?.configured ? uiText('bfolder.basisOpen') : uiText('journeyAdmin.backup'),
     note:!bk?.configured ? uiText('bfolder.basisNone') : away ? away : bk.missing ? uiText('uiBeheer.nogNooitGemeld') : bk.stale ? uiText('uiBeheer.teOud2')
-      : !bk.recovery ? uiText('recsheet.basisNote') : (bk.copies ?? 0) > 1 ? uiText('bpolicy.basisOn', {n:bk.copies}) : bk.folder ? uiText('bfolder.basisOn', {path:bk.folder}) : uiText('journeyAdmin.recent')});
+      : !bk.recovery ? uiText('recsheet.basisNote') : short ? short : (bk.copies ?? 0) > 1 ? uiText('bpolicy.basisOn', {n:bk.copies}) : bk.folder ? uiText('bfolder.basisOn', {path:bk.folder}) : uiText('journeyAdmin.recent')});
   return journey('basis', uiText('basis.title'), items, {label:uiText('basis.howTo'), to:MANUAL_SIMPLE}, !!b && !!h && !!f.about);
 }
 

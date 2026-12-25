@@ -8,6 +8,7 @@ import (
 	"html/template"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -58,7 +59,19 @@ func (s *server) mailStatus(ctx context.Context) map[string]any {
 		"from": st.From, "from_name": st.FromName, "configured": st.configured(), "on": !s.st.MailOff(ctx), "notices": st.Notices, "organisers": st.Organisers, "digest": st.Digest,
 		"recovery": st.Recovery, "fans": st.Fans, "hourly": st.Hourly, "daily": st.Daily, "test_at": st.TestAt, "test_ok": st.TestOK, "test_class": st.TestClass,
 		"sent_today": s.st.MailCount(ctx, 0, t-86400, mail.Sent), "failed_today": s.st.MailCount(ctx, 0, t-86400, "") - s.st.MailCount(ctx, 0, t-86400, mail.Sent),
-		"addresses": verified, "failing": failing, "links": s.mail.origin(st) != ""}
+		"addresses": verified, "failing": failing, "links": s.mail.origin(st) != "",
+		// The relay refuses since the last good test (OPR-5), and a password
+		// that provider.key no longer opens (OPR-6).
+		"relay_failing": s.relayFailing(ctx, st), "key_lost": slices.Contains(s.providerKeyLoss(ctx), "mail")}
+}
+
+// relayFailing: the class of the relay's refusal since the last good test,
+// "" while it works (the same as the mail condition, opsnotices.go).
+func (s *server) relayFailing(ctx context.Context, st mailSettings) string {
+	if !st.configured() || !st.TestOK || s.st.MailOff(ctx) {
+		return ""
+	}
+	return s.st.MailRelayFailing(ctx, max(s.now().Unix()-int64(mailFailWindow/time.Second), st.TestAt))
 }
 
 func (s *server) adminMail(w http.ResponseWriter, r *http.Request) {
@@ -116,7 +129,7 @@ func (s *server) adminMail(w http.ResponseWriter, r *http.Request) {
 				writeErr(w, 400, "invalid password")
 				return
 			}
-			st.Password = *p.Password
+			st.Password, st.PasswordSealed = *p.Password, nil
 		}
 		if p.Port != nil {
 			st.Port = *p.Port

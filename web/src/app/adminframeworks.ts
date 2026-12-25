@@ -16,7 +16,7 @@ interface Usage {
 interface Status {
   video_bytes:number; video_rule:boolean; video_bands:boolean;
   endpoint:string; fixed:boolean; file:boolean; rev:number; connected:boolean; ready:boolean;
-  on:boolean; tier:string; verified:boolean; issue:string; failures:number; checked:number;
+  on:boolean; tier:string; verified:boolean; issue:string; failures:number; checked:number; key_lost?:boolean;
   orphans:number; orphan_bytes:number; rotated:number; video_days:number; dvr_days:number; usage:Usage[]|null; disconnecting:boolean;
 }
 
@@ -103,6 +103,7 @@ export async function drawFrameworks(box:HTMLElement,adm:Admin,plans:Plan[]) {
       <section class="admcard">
         <div class="admrow"><h3 class="grow">${icon('video')} ${uiText('uiBeheer.videoEnLive')}</h3><span class="admpill" id="fwState">${state}</span></div>
         <p>${uiText('uiBeheer.frameworksVerzorgtVideoEnLive')}</p>
+        ${s.key_lost?`<p role="alert" data-fw-key-lost>${uiText('provkey.fw')}</p>`:''}
         ${s.issue?`<p role="status">${esc(messages[s.issue]??uiText('uiBeheer.deLaatsteControleIsMislukt'))}</p>`:''}
         ${s.failures>=3?`<p>${uiText('uiBeheer.akkoordControleertDeVerbindingElke')}</p>`:''}
         ${s.connected?`<p>${uiText('uiBeheer.abonnement')} <strong>${esc(s.tier||uiText('uiBeheer.onbekend'))}</strong> · ${uiText(s.verified?'fw.verified':'fw.verify')}</p>

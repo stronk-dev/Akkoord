@@ -113,6 +113,8 @@ func (s *server) initSpotify() {
 		l.authorize = spotifyAccounts + "/authorize"
 	}
 	s.sealLookupSecret(context.Background())
+	s.sealMailPassword(context.Background())
+	s.checkProviderKey(context.Background())
 	s.loadSpotifyOwnerFlag(context.Background())
 }
 
@@ -468,10 +470,24 @@ func (s *server) spotifyTokenCall(ctx context.Context, keys songLookupKeys, form
 	if json.Unmarshal(body, &t) != nil {
 		return t, code, errProvider
 	}
+	s.spotifyAppAnswer(code, t.Error)
 	if code != 200 || t.Access == "" {
 		return t, code, errProvider
 	}
 	return t, code, nil
+}
+
+// spotifyAppAnswer records what Spotify's token endpoint said about the
+// app's own keys (OPR-5): invalid_client means the client id or secret in
+// Beheer is wrong or was rotated at Spotify, which only an admin can fix;
+// any 200 means the keys work.
+func (s *server) spotifyAppAnswer(code int, why string) {
+	switch {
+	case code == 200:
+		s.faultClear("spotify_app")
+	case (code == 400 || code == 401) && why == "invalid_client":
+		s.faultSet("spotify_app", "spotify_app", "")
+	}
 }
 
 func (s *server) spotifySeal(acct int64, refresh string) ([]byte, string, error) {
@@ -922,6 +938,15 @@ func (s *server) adminSpotify(w http.ResponseWriter, r *http.Request) {
 		"redirect": s.spotifyRedirect(r), "linked": list, "refused": refused}
 	if c.TierAt != 0 {
 		out["tier_at"] = c.TierAt
+	}
+	// provider.key no longer opens what was sealed (providerkey.go): the
+	// card says why Spotify, Frameworks or the relay password need setting
+	// up again, and how to put the old key back (OPR-6).
+	if lost := s.providerKeyLoss(ctx); len(lost) > 0 {
+		out["key_lost"] = lost
+	}
+	if s.faultHolds("spotify_app") {
+		out["app_refused"] = true
 	}
 	if owner != 0 {
 		out["owner_lapsed_at"] = owner
