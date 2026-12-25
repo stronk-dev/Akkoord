@@ -2,7 +2,8 @@ import { t as uiText, uiAttribute } from './i18n.ts';
 // A second way in, and getting the account back (DESIGN §6.3).
 //
 // openSecondWay: "Kom je er ook in als je telefoon kwijt is?". Akkoord asks it
-// right after someone joins a band (main.ts welcome), on the evening before
+// after a newcomer's first answer when Meedoen made no passkey that goes along
+// (A2 M28, askAfterFirstAnswer), on the evening before
 // their first gig (a notice and push, store.GigEveCandidates, and the Vandaag
 // row) and from Ik → Account. One sheet, in the order that works for most
 // people: a synced passkey first (the phone keeps it in iCloud Keychain or
@@ -15,8 +16,8 @@ import { t as uiText, uiAttribute } from './i18n.ts';
 // password, e-mail link or 12 words, and this account folds into it (both
 // keep everything; the two seats in one band become one). An admin's return
 // code goes here too when signed in.
-import { t as labelText } from './i18n.ts';
-import { formDialog, $, api, app, esc, nav, toast, uid, type Me } from './core.ts';
+import { t as labelText, lang } from './i18n.ts';
+import { formDialog, $, api, app, copy, esc, toast, uid, type Me } from './core.ts';
 import { icon } from './icons.ts';
 import { makePasskey, serverPasskeys, when, type Acc, type Recovery } from './security.ts';
 import { getAssertion } from './passkey.ts';
@@ -39,6 +40,8 @@ const CSS = `
 .swdlg .swway input{min-height:44px;font-size:16px;flex:1 1 200px;min-width:0}
 .swdlg .swok{color:var(--ok,#2a7a3b);display:flex;gap:6px;align-items:center}
 .swdlg .swfoot{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;align-items:center;margin-top:8px}
+.swdlg .swwords{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:4px 10px;font:600 16px/1.6 ui-monospace,Menlo,Consolas,monospace;user-select:all}
+.swdlg .swwords small{color:var(--muted);font-weight:400;min-width:1.6em;display:inline-block}
 .swdlg .swfoot .lnk{background:none;border:0;color:var(--accent-text);text-decoration:underline;padding:6px 0;min-height:44px}
 `;
 let styled = false;
@@ -94,7 +97,7 @@ export async function openSecondWay(reason: 'join' | 'gig' | 'row' = 'row') {
     if (!b) return;
     const what = b.dataset.sw;
     if (what === 'later') { if (!d.querySelector('#swState .swok')) later(); d.close(); return }
-    if (what === 'phrase') { d.close(); nav('/ik/account'); return } // the Account group with the 12 words, as Ik's other links
+    if (what === 'phrase') { await phraseHere(d, b); return } // A2 M28: the twelve words open in place, not on another page
     if (what === 'return') { d.close(); openReturn(); return }
     if (what === 'passkey') {
       b.disabled = true;
@@ -118,6 +121,48 @@ export async function openSecondWay(reason: 'join' | 'gig' | 'row' = 'row') {
     }
   });
 }
+
+// A2 M28: the twelve words in the sheet itself. The newcomer stays where they are
+// (Vandaag, their first answer just given) and writes them down here; the words
+// count once confirmed, as on Ik → Account.
+async function phraseHere(d: HTMLDialogElement, b: HTMLButtonElement) {
+  b.disabled = true;
+  const r = await api<{ phrase: string }>('POST', '/api/account/preview', { lang: lang() === 'xx' ? 'nl' : lang() });
+  b.disabled = false;
+  const msg = d.querySelector<HTMLElement>('[data-sw=msg]')!;
+  if (!r.ok || !d.open) { msg.textContent = labelText('account.makeFailed'); return }
+  const phrase = r.j.phrase, box = d.querySelector<HTMLElement>('#swPhrase')!;
+  box.innerHTML = `<b>${icon('key')} ${labelText('account.keepH')}</b>
+    <span class="small">${labelText('account.keepNote')}</span>
+    <div class="swwords" translate="no" data-sw="words">${phrase.split(' ').map((w, i) => `<span><small>${i + 1}</small> ${esc(w)}</span>`).join('')}</div>
+    <div class="row"><button type="button" data-sw="copywords">${icon('copy')} ${labelText('account.copy')}</button><button type="button" class="pri" data-sw="activate">${labelText('account.activate')}</button></div>`;
+  box.querySelector<HTMLButtonElement>('[data-sw=copywords]')!.onclick = async () => toast(labelText(await copy(phrase) ? 'account.copied' : 'account.copyFailed'));
+  const act = box.querySelector<HTMLButtonElement>('[data-sw=activate]')!;
+  act.onclick = async () => {
+    act.disabled = true;
+    const saved = await api('POST', '/api/account/activate', { phrase });
+    act.disabled = false;
+    if (!saved.ok) { msg.textContent = labelText(saved.status === 404 ? 'account.expired' : 'account.unconfirmed'); return }
+    const a = await api<Acc>('GET', '/api/account');
+    if (a.ok) $('swState').innerHTML = wayLine(a.j);
+    box.innerHTML = `<b>${icon('key')} ${uiText('uiShell.herstelcode12Woorden')}</b><span class="swok" data-sw="phrase-ok">${icon('check')} ${labelText('account.activated')}</span>`;
+    d.querySelector('[data-sw=later]')!.textContent = labelText('runband.finish');
+  };
+  box.scrollIntoView({ block: 'nearest' });
+}
+
+// A2 M28 (leader 25 Dec, "Bij Meedoen zelf"): Meedoen makes the passkey in the
+// same gesture (main.ts). Whoever skipped it, or whose browser has none, gets
+// this sheet only after their first answer (Kan or Kan niet on a date), never
+// between the invite and Vandaag. The mark lives on this device until then.
+const AFTER = 'akkoord.secondWayAfterAnswer';
+export function askAfterFirstAnswer() { try { localStorage.setItem(AFTER, '1') } catch { /* private mode */ } }
+addEventListener('akkoord-answered', () => {
+  let due = false;
+  try { due = localStorage.getItem(AFTER) === '1'; if (due) localStorage.removeItem(AFTER) } catch { /* private mode */ }
+  // A moment after the answer, so the row shows Kan first.
+  if (due && app.me) setTimeout(() => void afterJoin(), 1200);
+});
 
 // ---------- "Ik had al een account" ----------
 

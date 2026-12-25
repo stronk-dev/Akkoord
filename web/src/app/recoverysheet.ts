@@ -9,7 +9,7 @@ import { t as uiText, fmtDate, lang } from './i18n.ts';
 import { icon } from './icons.ts';
 
 export interface RecoveryStatus { key_id?:string; served_at?:number; confirmed_at?:number; by?:string; changed?:boolean; files:string[] }
-export interface Sheet { key_id:string; created:number; files:string[]; code:string; check:string; armor:string }
+export interface Sheet { key_id:string; created:number; files:string[]; code:string; check:string; armor:string; public_url?:string }
 // Pure: no page state, so the unit test renders it in every language.
 const esc=(v:string)=>v.replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 
@@ -42,10 +42,25 @@ export function recoveryPart(r:RecoveryStatus):string {
     <p class="small" data-recovery-error role="alert" hidden></p></div>`;
 }
 
+// The restore lines (OPR-1): the real restore puts the backup into the
+// server's own place, never the drill's -to. First the browser page
+// /herstel on the new server, then the command line with -in-place, then
+// the same in Docker (its fixed entrypoint needs --entrypoint, and the
+// folders as the container sees them). The drill comes last.
+export function restoreLines(code:string) {
+  const folder=`<${uiText('recsheet.argFolder')}>`;
+  return {
+    cli:`akkoord admin backup restore -dir ${folder} -code "${code}" -in-place -data <${uiText('recsheet.argDb')}>`,
+    docker:`docker compose run --rm --entrypoint akkoord akkoord admin backup restore -dir /backup -code "${code}" -in-place -data /data/akkoord.db -recordings /recordings -media /media`,
+    drill:`-to <${uiText('recsheet.argNew')}>`,
+  };
+}
+
 /** The sheet as it prints: one A4 page in the admin's language. */
 export function sheetHtml(s:Sheet, origin:string):string {
+  origin=s.public_url||origin;
   const groups=s.code.split('-'), half=Math.ceil(groups.length/2);
-  const restore=`akkoord admin backup restore -dir <${uiText('recsheet.argFolder')}> -code "${s.code}" -to <${uiText('recsheet.argNew')}>`;
+  const r=restoreLines(s.code);
   return `<article class="recsheet" lang="${lang()==='xx'?'en':lang()}" data-recovery-sheet>
     <header><h1>${uiText('recsheet.title')}</h1><p>${esc(origin)} · ${uiText('recsheet.made',{date:day(s.created)})} · ${uiText('recsheet.fingerprint')} <code>${esc(s.key_id)}</code></p></header>
     <p>${uiText('recsheet.sheetIntro')}</p>
@@ -56,7 +71,10 @@ export function sheetHtml(s:Sheet, origin:string):string {
     <ul>${s.files.map(n=>`<li><code>${esc(n)}</code> · ${fileLine(n)}</li>`).join('')}</ul>
     <p class="recsmall">${uiText('recsheet.filesNote')}</p>
     <h2>${uiText('recsheet.restoreH')}</h2>
-    <ol><li>${uiText('recsheet.step1')}</li><li>${uiText('recsheet.step2')}<br><code class="recline">${esc(restore)}</code></li><li>${uiText('recsheet.step3')}</li></ol>
+    <ol><li>${uiText('recsheet.step1')}</li>
+      <li data-recovery-way="herstel">${uiText('recsheet.step2',{url:`<code>${esc(origin)}/herstel</code>`})}</li>
+      <li data-recovery-way="cli">${uiText('recsheet.step3')}<br><code class="recline">${esc(r.cli)}</code><br>${uiText('recsheet.stepDocker')}<br><code class="recline">${esc(r.docker)}</code></li></ol>
+    <p class="recsmall" data-recovery-way="drill">${uiText('recsheet.drill',{to:`<code>${esc(r.drill)}</code>`})}</p>
     <p class="reccheck">${uiText('recsheet.checkOnSheet')} <b data-recovery-check translate="no">${esc(s.check)}</b></p>
     <p class="recsmall">${uiText('recsheet.guard')}</p>
   </article>`;
@@ -64,9 +82,13 @@ export function sheetHtml(s:Sheet, origin:string):string {
 
 /** The file: the same words, then the bundle between armour lines. */
 export function fileText(s:Sheet, origin:string):string {
+  origin=s.public_url||origin;
+  const r=restoreLines(s.code), strip=(h:string)=>h.replace(/<[^>]+>/g,'');
   return [uiText('recsheet.title'), `${origin} · ${uiText('recsheet.made',{date:day(s.created)})} · ${uiText('recsheet.fingerprint')} ${s.key_id}`, '',
     uiText('recsheet.fileIntro'), '', `${uiText('recsheet.codeH')}: ${s.code}`, `${uiText('recsheet.checkOnSheet')} ${s.check}`, '',
-    `${uiText('recsheet.restoreH')}: akkoord admin backup restore -dir <${uiText('recsheet.argFolder')}> -key <${uiText('recsheet.argFile')}> -to <${uiText('recsheet.argNew')}>`, '',
+    `${uiText('recsheet.restoreH')}:`, `1. ${strip(uiText('recsheet.step1'))}`, `2. ${strip(uiText('recsheet.step2',{url:origin+'/herstel'}))}`,
+    `3. ${strip(uiText('recsheet.step3'))}`, `   ${r.cli}`, `   ${strip(uiText('recsheet.stepDocker'))}`, `   ${r.docker}`,
+    `   ${strip(uiText('recsheet.fileKey'))}`, '', strip(uiText('recsheet.drill',{to:r.drill})), '',
     ...s.files.map(n=>`${n}: ${fileLine(n)}`), '', s.armor].join('\n');
 }
 

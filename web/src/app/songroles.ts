@@ -149,6 +149,7 @@ dialog.dlg.songRoles{--ov-width:580px;overflow-wrap:anywhere}
 .srLine button[data-role=practice]{width:42px}
 .srLine button[data-role=take]{max-width:88px;padding:5px}
 }
+@media (pointer:coarse){.songRoles .srHead button,.srBody button,.srSummary summary,.srSong{min-height:44px}} /* COH-12: the same targets for a finger at any width */
 `;
 let dialog:HTMLDialogElement|undefined;
 let opening=0;

@@ -150,9 +150,9 @@ try {
   await L.click('#devices [data-pushdel]');
   check(await L.until(`const p=await (await fetch('/api/push')).json();return p.paused&&!p.subscribed&&!document.querySelector('#devices [data-pushdel]')&&!!document.querySelector('#devices .grant')&&!document.getElementById('ntOn').checked`), 'push stops without signing out');
   await L.go('/ik/instellingen#meldingen');
-  await L.until(`return !!document.getElementById('ntOn')`);
-  await L.ev(`document.getElementById('ntOn').click()`);
-  check(await L.until(`return (await (await fetch('/api/push')).json()).subscribed`), 'only switching on again resumes push');
+  // The settings can draw again while the page reads /api/push under load: tap the switch that is
+  // there now, again only when a redraw left it off.
+  check(await L.until(`const b=document.getElementById('ntOn');if(b&&!b.checked&&!b.disabled&&document.body.dataset.ready==='1')b.click();await new Promise(r=>setTimeout(r,300));return (await (await fetch('/api/push')).json()).subscribed`, 12000), 'only switching on again resumes push');
 
   // ---------- the admin switches push off ----------
   cli('set', 'push', 'off');

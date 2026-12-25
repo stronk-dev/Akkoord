@@ -13,18 +13,23 @@ import (
 type BeginFacts struct {
 	Joined      time.Time // the membership's start
 	BandCreated time.Time
-	Tier        string
-	Founder     bool // the account that made the band, else its first member
-	HasRoles    bool
-	Others      int  // other people in the band (any tier but oud-lid)
-	Songs       int  // the band's songs (no versions, not archived)
-	Klaar       int  // of which Klaar
-	MySongs     bool // the member put a song in or proposed one (a first revision by them, still in the band)
-	Events      int  // planner events ever (a rehearsal or a gig)
-	Ask         *BeginAsk
-	Gig         *BeginGig
-	Set         *BeginGig // the band's next date with a setlist, a rehearsal as much as a gig (W33)
-	Take        *BeginTake
+	// FoundingUntil: the end of the founding week (M20), while it runs: the
+	// band's group links admit at once until then. Zero otherwise.
+	FoundingUntil time.Time
+	// Draft: the band waits for the admin (A2 M36): invites work after approval.
+	Draft bool
+	Tier          string
+	Founder       bool // the account that made the band, else its first member
+	HasRoles      bool
+	Others        int  // other people in the band (any tier but oud-lid)
+	Songs         int  // the band's songs (no versions, not archived)
+	Klaar         int  // of which Klaar
+	MySongs       bool // the member put a song in or proposed one (a first revision by them, still in the band)
+	Events        int  // planner events ever (a rehearsal or a gig)
+	Ask           *BeginAsk
+	Gig           *BeginGig
+	Set           *BeginGig // the band's next date with a setlist, a rehearsal as much as a gig (W33)
+	Take          *BeginTake
 
 	// Begin hier per role (F16): what ticks each row off. Monotone where the
 	// thing is a habit, not a date: once answered, opened or planned, the row
@@ -107,18 +112,22 @@ type BeginTake struct {
 // Begin reads the facts of member (of account acct) in band ws; today is YYYY-MM-DD.
 func (s *Store) Begin(ctx context.Context, ws, member, acct int64, today string) (BeginFacts, error) {
 	var f BeginFacts
-	var joined, created, by int64
+	var joined, created, by, founded int64
 	err := s.DB.QueryRowContext(ctx, `SELECT m.created_at, m.tier, m.coach, EXISTS(SELECT 1 FROM member_roles x WHERE x.member_id = m.id),
-		w.created_at, coalesce(w.created_by_account, 0),
+		w.created_at, coalesce(w.created_by_account, 0), CASE WHEN w.draft = 1 THEN 0 ELSE coalesce(w.live_at, w.created_at) END, w.draft,
 		NOT EXISTS(SELECT 1 FROM members o WHERE o.workspace_id = m.workspace_id AND o.id != m.id AND (o.created_at < m.created_at OR o.created_at = m.created_at AND o.id < m.id))
 		FROM members m JOIN workspaces w ON w.id = m.workspace_id WHERE m.id = ? AND m.workspace_id = ? AND m.removed_at IS NULL`, member, ws).
-		Scan(&joined, &f.Tier, &f.Coach, &f.HasRoles, &created, &by, &f.Founder)
+		Scan(&joined, &f.Tier, &f.Coach, &f.HasRoles, &created, &by, &founded, &f.Draft, &f.Founder)
 	if err != nil {
 		return f, err
 	}
 	f.Joined, f.BandCreated = time.Unix(joined, 0), time.Unix(created, 0)
 	if by != 0 {
 		f.Founder = by == acct
+		// A draft has no week yet: it starts with the approval (live_at, M36).
+		if end := founded + int64(FoundingWeek/time.Second); founded != 0 && end > s.clock() {
+			f.FoundingUntil = time.Unix(end, 0)
+		}
 	}
 	s.DB.QueryRowContext(ctx, `SELECT count(*) FROM members WHERE workspace_id = ? AND id != ? AND removed_at IS NULL AND tier != 'oud-lid'`, ws, member).Scan(&f.Others)
 	s.DB.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(status = 'klaar'), 0) FROM songs

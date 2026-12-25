@@ -36,8 +36,8 @@ func TestPersonalBriefRoadMapAndOwnLines(t *testing.T) {
 		t.Helper()
 		var l struct{ Path string }
 		want(t, a.do("POST", base, map[string]any{"person": map[string]any{"name": name, "role": role, "lyrics": lyrics}}, &l), 201)
-		// Signed out, in a browser; a ticked link shows its text once the
-		// person taps Songtekst tonen (W91).
+		// Signed out, in a browser, as the person reads it: a ticked link's
+		// text shows once they tap Songtekst tonen (W91, brieftext_test.go).
 		jar, _ := cookiejar.New(nil)
 		c := &http.Client{Jar: jar}
 		if lyrics {

@@ -5,6 +5,8 @@
 export interface Regel {
   slug: string; band?: string; event: number; day: string; part: string; kind: string; state: string; start?: string; rev: number;
   n: number; names?: string[]; kan: number; maybe: number; niet: number;
+  /** Seats without an account or an answer (A2 M39): "+N nog niet binnen". */
+  not_in?: number;
   remind?: boolean; reminded?: boolean; confirm?: boolean;
   /** The later dates of the same evening this line also stands for (foldEvenings). */
   also?: Regel[];

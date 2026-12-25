@@ -24,6 +24,11 @@ import (
 type Config struct {
 	Target, CacheDir, KeyDir, ActiveKey string
 	CacheBytes, ReserveBytes            int64
+	// AllowPlain reads an object without the AKVLT001 header as it is: an
+	// original a store held before the codec wrapped it (the S3 bucket).
+	// Such an object has no codec authentication; the caller checks it
+	// against its recorded size and digest as before.
+	AllowPlain bool
 	// ExtraReserve returns pending upload bytes on this filesystem. Called
 	// during cache admission under the cache mutex, so it must not block.
 	ExtraReserve func() int64
@@ -36,6 +41,7 @@ type Storage struct {
 	cache     *cache
 	mu        sync.Mutex
 	streams   map[*reader]struct{}
+	active    string // the key id new objects are sealed with; "" writes plaintext
 }
 
 var _ recstore.Storage = (*Storage)(nil)
@@ -89,10 +95,8 @@ func New(raw recstore.Storage, c Config) (*Storage, error) {
 		return nil, err
 	}
 	s := &Storage{raw: raw, cfg: c, integrity: integrity, streams: make(map[*reader]struct{})}
-	if c.ActiveKey != "" {
-		if _, err = s.encryptionKey(c.ActiveKey); err != nil {
-			return nil, err
-		}
+	if err = s.SetActiveKey(c.ActiveKey); err != nil {
+		return nil, err
 	}
 	if c.CacheDir != "" {
 		s.cache, err = newCache(c)
@@ -101,6 +105,28 @@ func New(raw recstore.Storage, c Config) (*Storage, error) {
 		}
 	}
 	return s, nil
+}
+
+// SetActiveKey selects the key new objects are sealed with; "" writes
+// plaintext. Objects already stored keep their own header and stay
+// readable either way. The key file must exist.
+func (s *Storage) SetActiveKey(id string) error {
+	if id != "" {
+		if _, err := s.encryptionKey(id); err != nil {
+			return err
+		}
+	}
+	s.mu.Lock()
+	s.active = id
+	s.mu.Unlock()
+	return nil
+}
+
+// ActiveKey is the key id new objects are sealed with ("" for plaintext).
+func (s *Storage) ActiveKey() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.active
 }
 
 func mac(key []byte, parts ...[]byte) []byte {
@@ -135,7 +161,7 @@ func (s *Storage) writeFormat(k string, size int64, sum []byte) (*format, error)
 	f := new(format)
 	copy(f.header[:8], version)
 	binary.BigEndian.PutUint64(f.header[8:16], uint64(size))
-	copy(f.header[16:64], s.cfg.ActiveKey)
+	copy(f.header[16:64], s.ActiveKey())
 	copy(f.header[64:96], sum)
 	return f, s.bind(f, k, true)
 }

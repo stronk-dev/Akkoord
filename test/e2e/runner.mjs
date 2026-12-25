@@ -114,6 +114,8 @@ const JOBS = {
   gear:           { est: 12, setup: c => [c.newBand('De Maten'), c.direct(1)] },
   needs:          { est: 45, setup: c => [c.newBand('De Kade'), c.direct(1), c.direct(1), c.direct(1), c.direct(1), c.newBand('Buren'), c.bin, c.db] },
   conflict:       { est: 22, setup: c => [c.newBand('De Bogen'), c.direct(1)] },
+  // ROB-0/ROB-6: loads that fail are not asked again in a loop; a song deleted while edited says so.
+  fetchloop:      { est: 40, setup: c => [c.newBand('De Lussen'), c.direct(1)] },
   consent:        { est: 22, setup: c => [c.newBand('De Maten'), c.direct(1)] },
   overlay:        { est: 6,   setup: c => [c.newBand('Kwartet')] },
   songroles:      { est: 10,  setup: c => [c.newBand('Trio'), c.direct(1),c.db] },
@@ -311,6 +313,8 @@ const JOBS = {
   // A real `akkoord machine -store` holds database backups (M04).
   // The fake S3 bucket (<db>.s3) is a third backup target (E86).
   backups:        { est: 27, server: c => ['-machines-listen', '127.0.0.1:' + (+new URL(c.base).port + 3), '-fake-s3-dir', c.db + '.s3'], setup: c => [c.newBand('Back-upband'), c.bin, c.db] },
+  // Encryption of S3 originals: the fake bucket (<db>.s3) holds them (W90).
+  seal:           { est: 20, server: c => ['-fake-s3-dir', c.db + '.s3'], setup: c => [c.newBand('Kluisband'), c.bin, c.db] },
   // A member's own Spotify against the in-process stand-in (Spotify's consent page, token endpoint, Web API).
   livescene: { est: 72, server: ['-fake-frameworks'], setup: c => [c.newBand('Getij'), c.newBand('Licht'), c.newBand('Strand'), c.bin, c.db] },
   livehome: { est: 92, server: ['-fake-frameworks'], setup: c => [c.newBand('Kaartband'), c.direct(1), c.newBand('Licht'), c.bin, c.db] },
@@ -333,6 +337,8 @@ const JOBS = {
   admincalls:     { est: 20, server: c => ['-fake-version-check', 'v2099.01.01,v2031.01.01', '-backup-stamp', c.db + '.stamp'], setup: c => [c.newBand('Wolven'), c.direct(1), c.newBand('Kraaien'), c.direct(2), c.bin, c.db] },
   // A band of one and a duo (E95): Band aanvragen → Solo of duo, approved by the admin (CLI grant, sqlite3 for low proof-of-work bits).
   aanvraag:       { est: 30,  setup: c => [c.newBand('Wolven'), c.bin, c.db] },
+  // A2 M20, M36: a band's founding week and its draft while the request waits.
+  oprichting:     { est: 60,  setup: c => [c.newBand('De Vonk'), c.db] },
   // An admin in no band (J61): Olaf leaves his only band, the CLI makes him admin.
   // A machine listener, so Beheer shows Machines (hidden on one box since E18) and its forms are measured too.
   wideforms:      { est: 125, server: c => ['-machines-listen', '127.0.0.1:' + (+new URL(c.base).port + 3)], setup: c => [c.newBand('Beuken'), c.direct(1), c.bin, c.db] },

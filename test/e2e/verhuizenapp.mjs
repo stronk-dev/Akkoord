@@ -22,6 +22,9 @@
 //   the verhuisbrief and the bundle arrive; the new admin still types the verhuiscode. Back: the
 //   ontvangstbewijs (the old admin types the ontvangstcode), then the vrijgave (Vrijgave toepassen).
 //   The band's follower by e-mail gets one last mail with the new public page; the address is deleted.
+// W93: the band page was public on the old server; after the move its old /p link, feed and calendar
+//   point to the new server's resolver (the page arrived switched off there: "not public yet", a feed
+//   stays a feed), and once the band switches its page on there they open the new page and feed.
 // Shots of every new screen at 390 and 1440, light and dark.
 // usage: node test/e2e/verhuizenapp.mjs <base> <invite> <akkoord binary> <db> <addr> <mail dir>   (see runner.mjs)
 import { execFileSync, spawn } from 'node:child_process';
@@ -94,6 +97,11 @@ try {
   const song = (await call(A, 'POST', `/api/b/${slug}/songs`, { body: 'Title: Lantaarnlicht\n\n[Couplet]\nC G\nla la la\n' })).j;
   const scat = (await call(A, 'POST', `/api/b/${slug}/songs/${song.id}/share`, {})).j;
   check(song?.id && scat?.token, 'setup: a song and a scat link', { song: song?.id, scat: !!scat?.token });
+  // W93: the band's public page is on here, so fans hold /p/… links.
+  sql(DB, `UPDATE accounts SET probation_off=unixepoch() WHERE id=${me.account}`);
+  const pon = await call(A, 'PUT', `/api/b/${slug}/band/page`, { public: { on: true, bio: true, gigs: true } });
+  const pubSlug = sql(DB, `SELECT coalesce(public_slug,'') FROM band_pages WHERE workspace_id=${ws} AND public_on=1`);
+  check(pon.status === 200 && pubSlug && (await fetch(`${BASE}/p/${pubSlug}`)).status === 200, 'setup (W93): the band page is public on the old server', { status: pon.status, pubSlug });
   const finv = execFileSync(BIN, ['invite', '-direct', '-workspace-id', String(ws), '-base-url', BASE, '-data', DB], { encoding: 'utf8' }).trim();
   const F = await page(BASE);
   await F.join(finv, 'Fenna');
@@ -113,6 +121,9 @@ try {
   await A.go(`/b/${slug}/band/instellingen#verhuizen`);
   const form = await A.until(`const f=document.getElementById('mvAsk');return f&&{go:[...document.querySelectorAll('#mvPreview [data-count]')].map(l=>l.dataset.count),lid:document.getElementById('verhuizen').textContent.includes('tweede lid')}`, 10000);
   check(form && form.go.includes('songs') && form.go.includes('people') && form.lid, 'M1: the lid sees what goes along and that a second lid agrees', form);
+  // W93: the tick promises only what happens: old links point on, the page shows once switched on there.
+  const tick = await A.ev(`const i=document.getElementById('mvRedirect');return i&&{on:i.checked,text:i.closest('label').textContent.trim()}`);
+  check(tick?.on && /naar het nieuwe adres/.test(tick.text) && /pas te zien als jullie hem op de nieuwe server aanzetten/.test(tick.text), 'M1 (W93): the redirect tick says the page shows there only once switched on', tick);
   await shots(A, 'm1-vragen', `/b/${slug}/band/instellingen#verhuizen`, `return !!document.getElementById('mvAsk')`);
   // S95: the moment follows the member's language; the chosen moment also reads in words beside the field.
   const atWords = p => p.ev(`const i=document.getElementById('mvAt');i.value='2027-02-06T20:30';i.dispatchEvent(new Event('input',{bubbles:true}));const o=document.getElementById('mvAtWords');return {lang:document.documentElement.lang,words:o?.textContent.trim()??null,beside:!!o&&i.closest('.mvField')?.contains(o)}`);
@@ -277,6 +288,27 @@ try {
     await P.size(w, h); await P.send('Page.reload', {}); await sleep(700);
     await P.shot(`${SHOTS}/verhuizenapp-oude-link-${w}-${theme}.png`);
   }
+
+  // ---------- W93: a fan's old /p link and feed follow the band ----------
+  const res = `${NEW}/verhuisd/${moveId}`;
+  const oldPage = await fetch(`${BASE}/p/${pubSlug}`, { redirect: 'manual' });
+  check(oldPage.status === 302 && oldPage.headers.get('location') === `${res}/page/0`, 'W93: the old public page points to the new server, though the page arrived switched off there', { status: oldPage.status, to: oldPage.headers.get('location') });
+  const oldFeed = await fetch(`${BASE}/p/${pubSlug}/feed.rss`, { redirect: 'manual' });
+  check(oldFeed.status === 302 && oldFeed.headers.get('location') === `${res}/feed/0`, 'W93: the old feed keeps its kind', oldFeed.headers.get('location'));
+  const oldCal = await fetch(`${BASE}/p/${pubSlug}/agenda.ics`, { redirect: 'manual' });
+  check(oldCal.status === 302 && oldCal.headers.get('location') === `${res}/agenda/0`, 'W93: the old calendar keeps its kind', oldCal.headers.get('location'));
+  const shut = await fetch(`${BASE}/p/${pubSlug}`);
+  check(shut.status === 200 && /niet openbaar/i.test(await shut.text()), 'W93: followed through, the fan reads that the page is not public there yet', shut.status);
+  const shutFeed = await fetch(`${res}/feed/0`);
+  const shutFeedText = await shutFeed.text();
+  check(shutFeed.status === 200 && /xml/.test(shutFeed.headers.get('content-type') ?? '') && (shutFeedText.match(/<item>/g) ?? []).length === 1, 'W93: a feed reader gets a feed with one item, never a page', shutFeed.headers.get('content-type'));
+  sql(NEWDB, `UPDATE accounts SET probation_off=unixepoch() WHERE id=(SELECT account_id FROM members WHERE display_name='Ruben' AND account_id IS NOT NULL LIMIT 1)`);
+  const ron = await call(R, 'PUT', `/api/b/${tslug}/band/page`, { public: { on: true, bio: true, gigs: true } });
+  const newPub = sql(NEWDB, `SELECT coalesce(public_slug,'') FROM band_pages WHERE workspace_id=(SELECT id FROM workspaces WHERE slug='${tslug}') AND public_on=1`);
+  const open = await fetch(`${BASE}/p/${pubSlug}`);
+  check(ron.status === 200 && newPub && open.status === 200 && open.url === `${NEW}/p/${newPub}`, 'W93: once the band is public there, the old link opens its new public page', { on: ron.status, url: open.url });
+  const feedOn = await fetch(`${BASE}/p/${pubSlug}/feed.rss`);
+  check(feedOn.status === 200 && feedOn.url === `${NEW}/p/${newPub}/feed.rss`, 'W93: and the old feed its new feed', feedOn.url);
 
   // ---------- V16: De Vuurvliegjes move directly ----------
   // The old server's mail (as mail.mjs does it in Beheer), for the followers' last mail.

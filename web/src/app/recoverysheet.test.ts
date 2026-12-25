@@ -22,8 +22,16 @@ for (const l of LANGS) test(`the sheet in ${l}`, () => {
   assert.ok(h.includes('ABCD EFGH JKMN PQRS TVWX YZ01 2345<br>6789 ABCD EFGH JKMN PQRS TV00 WXYZ'), 'two lines of seven groups');
   assert.ok(h.includes('K7Q-M2P') && h.includes(`-code &#34;${sheet.code}&#34;`) && h.includes('media/.urlkey'));
   assert.ok(h.includes(c['recsheet.title'].replace('&', '&amp;')));
+  // The real restore leads (OPR-1): the browser page on this server's own
+  // address, then -in-place and its Docker form; -to is only the drill.
+  assert.ok(h.includes('https://akkoord.example/herstel'), 'the browser page');
+  assert.ok(h.includes('-in-place -data') && h.includes('docker compose run --rm --entrypoint akkoord akkoord admin backup restore -dir /backup'), 'in place and Docker');
+  assert.ok(h.indexOf('/herstel') < h.indexOf('-in-place') && h.indexOf('-in-place') < h.indexOf('-to '), 'the drill comes last');
+  assert.ok(!h.includes('-key backup.key'), 'never backup.key, lost with the host');
+  assert.ok(sheetHtml({...sheet, public_url: 'https://band.example'}, 'http://localhost:8080').includes('https://band.example/herstel'), 'the server\'s own address');
   const f = fileText(sheet, 'https://akkoord.example');
   assert.ok(f.endsWith(sheet.armor) && f.includes(sheet.code) && f.includes(sheet.check) && !/recsheet\./.test(f));
+  assert.ok(f.includes('https://akkoord.example/herstel') && f.includes('-in-place') && f.includes('--entrypoint akkoord') && !/<\/?code>/.test(f), 'the file teaches the same restore, as plain text');
   const open = recoveryPart({ files: sheet.files });
   assert.ok(open.includes('data-recovery-print') && open.includes('data-recovery-form') && !/recsheet\./.test(open));
   const kept = recoveryPart({ files: [], confirmed_at: 1798000000, by: 'Anna' });

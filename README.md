@@ -4,7 +4,7 @@
 
 Akkoord is a private workspace for a band. Write songs as chords over lyrics, agree on how each chord is played, build setlists, play from a stage view, plan rehearsals and gigs, and keep the recordings of every session. *Akkoord* means both "chord" and "agreed" in Dutch: where music comes together, in the band and in the scene around it.
 
-It runs as a single Go binary with SQLite, and needs no external services. To grow, an operator can add machines of their own, any S3-compatible store and FrameWorks for video and live, each self-hosted or used as a service. The interface is in Dutch.
+It runs as a single Go binary with SQLite, and needs no external services. To grow, an operator can link machines (their own or lent by someone else), any S3-compatible store and FrameWorks for video and live, each self-hosted or used as a service. The interface is in Dutch.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/song-desktop-dark.png">

@@ -9,7 +9,7 @@ type Fetch = <T = any>(method: string, path: string, body?: unknown) => Promise<
 export interface MailStatus {
   rev: number; env: boolean; host: string; port: number; mode: string; user: string; password_set: boolean; from: string; from_name: string;
   configured: boolean; on: boolean; organisers: boolean; fans: boolean; notices: boolean; digest: boolean; recovery: boolean; hourly: number; daily: number;
-  test_at: number; test_ok: boolean; test_class: string; sent_today: number; failed_today: number; addresses: number; failing: number; links: boolean;
+  test_at: number; test_ok: boolean; test_class: string; sent_today: number; failed_today: number; addresses: number; failing: number; links: boolean; relay_failing?: string; key_lost?: boolean;
 }
 
 /** What a test's outcome class means, in the step that failed. */
@@ -86,6 +86,8 @@ export async function drawMailAdmin(box: HTMLElement, adm: Fetch, saved: (r: Api
         <div class="admrow"><button class="pri">${uiText('firstday.save')}</button></div></form>`;
     box.innerHTML = `<section class="admcard" id="admMail" data-state="${esc(state(s))}"><div class="admrow"><h3 class="grow">${icon('send')} E-mail</h3><span class="admpill${s.configured && s.on && s.test_ok ? '' : ' warn'}">${state(s)}</span></div>
       <p class="small">${uiText('uiBeheer.akkoordStuurtMailAlleenVia')}</p>
+      ${s.relay_failing ? `<p role="alert" data-mail-failing>${icon('warn')} ${uiText('provkey.relayFailing', {why: esc(MAIL_CLASS[s.relay_failing] ?? s.relay_failing)})}</p>` : ''}
+      ${s.key_lost ? `<p role="alert" data-mail-key-lost>${uiText('provkey.mailLine')}</p>` : ''}
       ${relay}
       <details id="admMailPreview"${previewOpen ? ' open' : ''}><summary>${icon('eye')} ${uiText('uiBeheer.voorbeeldVanEenMail')}</summary>
         <div class="mailprev"><p class="small">${uiText('uiBeheer.zoZietEenMeldingEruit')}</p><div id="admMailPreviewFrame"></div></div></details>

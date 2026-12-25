@@ -288,6 +288,9 @@ func (j *jobRunner) execute(c store.Job) {
 	if j.ctx.Err() != nil {
 		return
 	} // interrupted lease is reclaimed after restart
+	if q.Kind == "storage" {
+		j.s.noteStorage(err)
+	}
 	var finish error
 	if err == nil {
 		finish = j.runner.Complete(j.ctx, c, q.Result)
@@ -306,7 +309,7 @@ func (j *jobRunner) execute(c store.Job) {
 		j.mu.Unlock()
 	} else if q.Kind == "storage" && errors.Is(err, store.ErrRecordingBusy) {
 		finish = j.runner.Yield(j.ctx, c, 5*time.Second)
-	} else if errors.Is(err, recstore.ErrUnavailable) || q.Kind == "storage" && errors.Is(err, context.DeadlineExceeded) {
+	} else if errors.Is(err, recstore.ErrUnavailable) || errors.Is(err, recstore.ErrFull) || q.Kind == "storage" && errors.Is(err, context.DeadlineExceeded) {
 		// Persist the next attempt without exhausting a recording's failure
 		// budget during a long destination outage. One transfer at a time.
 		delay := min(5*time.Minute, time.Second<<min(c.Attempt, 9))

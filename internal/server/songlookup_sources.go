@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"html"
 	"net/http"
 	"net/url"
@@ -120,8 +121,22 @@ func (c *lookupClient) spotify(ctx context.Context, k songLookupKeys, q lookupQu
 		Token string `json:"access_token"`
 	}
 	creds := base64.StdEncoding.EncodeToString([]byte(k.SpotifyID + ":" + k.SpotifySecret))
-	if c.json(ctx, "https://accounts.spotify.com/api/token", url.Values{"grant_type": {"client_credentials"}},
-		http.Header{"Authorization": {"Basic " + creds}, "Content-Type": {"application/x-www-form-urlencoded"}}, &auth) != nil || auth.Token == "" || len(auth.Token) > 8192 {
+	req, err := http.NewRequestWithContext(ctx, "POST", "https://accounts.spotify.com/api/token", strings.NewReader(url.Values{"grant_type": {"client_credentials"}}.Encode()))
+	if err != nil {
+		return nil, errProvider
+	}
+	req.Header.Set("Authorization", "Basic "+creds)
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Accept", "application/json")
+	code, body, err := c.send(req)
+	var refusal struct {
+		Error string `json:"error"`
+	}
+	json.Unmarshal(body, &refusal)
+	if c.spotifyApp != nil && err == nil {
+		c.spotifyApp(code, refusal.Error)
+	}
+	if err != nil || code != 200 || json.Unmarshal(body, &auth) != nil || auth.Token == "" || len(auth.Token) > 8192 {
 		return nil, errProvider
 	}
 	headers := http.Header{"Authorization": {"Bearer " + auth.Token}}

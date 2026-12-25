@@ -326,6 +326,7 @@ export const FULL_CSS = `
   #playerFull #recNow .vc-s{width:150px}
   #playerFull #recNow .np-opts{gap:6px}
 }
+@media (pointer:coarse){#playerFull #recNow .np-ctl button{min-height:44px}} /* COH-12: the same targets for a finger at any width */
 @media(max-height:600px){
   #playerFull .pf-main{padding-block:8px;gap:6px}
   #playerFull .pf-top{padding-block:4px}

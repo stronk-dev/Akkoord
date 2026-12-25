@@ -1,4 +1,5 @@
 import { WIDE } from './widths.ts';
+import { failGate } from './failgate.ts';
 import { t as msg, tn, locale } from './i18n.ts';
 import { bandReadonly, bandWritable, gated } from './bandgate.ts';
 import { openSpotifyPlaylist, sharedPlaylistsHtml, fillShared, spotifyStatus, playGranted } from './spotify.ts';
@@ -646,9 +647,10 @@ function nextPreview() {
    link of this set still works the chip sits beside Podium and Luisteren; a set without one keeps
    Lesbrief under ⋯ only. Read from the set's own GET (only for who may make lesbrieven). */
 const briefs = new Map<number, { n: number; until: number } | null>();
+const briefFailed = failGate();
 function briefChip(c: SetDoc): string {
   if (!app.me || !may('lesbrief') || !c.id) return '';
-  if (!briefs.has(c.id)) { void loadBrief(c.id); return '' }
+  if (!briefs.has(c.id)) { if (briefFailed.mayTry(String(c.id))) void loadBrief(c.id); return '' }
   const b = briefs.get(c.id);
   if (!b) return '';
   const until = new Date(b.until * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
@@ -657,7 +659,9 @@ function briefChip(c: SetDoc): string {
 async function loadBrief(id: number) {
   briefs.set(id, null);
   const r = await api<{ lesbrief?: { n: number; until: number } }>('GET', `/api/setlists/${id}`, undefined, true);
-  if (!r.ok) { briefs.delete(id); return }
+  // ROB-0: a failed read waits a while; drawMain asks again only after the backoff.
+  if (!r.ok) { briefs.delete(id); briefFailed.fail(String(id)); return }
+  briefFailed.ok(String(id));
   briefs.set(id, r.j.lesbrief ?? null);
   const slot = document.getElementById('lBrief');
   if (slot && cur?.id === id) slot.innerHTML = briefChip(cur);
@@ -1568,6 +1572,7 @@ const PHONE_CSS = `
 .setl.trying #lItems{outline:3px solid color-mix(in srgb,#d9a400 55%,transparent);outline-offset:2px;border-radius:10px}
 .litems>li.tryadd{background:color-mix(in srgb,#d9a400 14%,var(--card));box-shadow:inset 4px 0 0 #d9a400}
 @media(max-width:600px){#lTry{gap:6px;padding:6px}#lTry .tryt{order:0;flex-basis:100%;font-size:13px;line-height:1.3}#lTry .trywhat{display:none}#lTry button{min-height:44px;padding-inline:10px;white-space:nowrap}#lTryBack{flex:0 0 auto}#lTry .pri{flex:1 1 auto}#lTry .tryRetry{white-space:normal;line-height:1.2}}
+@media (pointer:coarse){#lTry button{min-height:44px}} /* COH-12: the same targets for a finger at any width */
 .lplay .lklaar{display:none}
 /* A medley (E88): one numbered line above its songs, which hang under it on one accent bar. */
 .litems>li.lmed{display:grid;grid-template-columns:subgrid;align-items:center;column-gap:8px;background:color-mix(in srgb,var(--acc) 7%,var(--card));border-left:4px solid var(--acc);border-bottom-left-radius:0}
@@ -1686,4 +1691,5 @@ a.lgig>.ic:last-child{color:var(--mut);width:16px;height:16px}
   .setl:not(.arrange) .litems .lsub{font-size:14px}
   .setl:not(.arrange) .litems .lmeta .key{font-size:16px}
 }
+@media (pointer:coarse){.setl:has(>.objhead) a.lgig{min-height:44px}.setl:has(>.objhead) #lName{min-height:44px}.lrlist .lract button{min-height:44px}.lradd #lResAdd{min-height:44px}.litems>li.lmed{min-height:44px}} /* COH-12: the same targets for a finger at any width */
 `;

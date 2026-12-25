@@ -3564,6 +3564,7 @@ const RECORDINGS_CSS = `${CHANGES_CSS}${EDITION_CSS}${TRACKS_CSS}${KNIP_CSS}
   .rnight .malb:has([data-m=add]) .mempty{display:none}
   .rn-bar .rn-pick{flex-basis:100%}
 }
+@media (pointer:coarse){#rnBody .rbar>:is([data-a=practiceTake],[data-a=alongTake]){min-height:44px}#rnBody .rbar>.rfav{min-height:44px}} /* COH-12: the same targets for a finger at any width */
 @media (max-width:700px){#vRec.has-rec #rClose{display:none!important}#vRec.active.has-rec{grid-template-columns:minmax(0,1fr)}#vRec.active.has-rec>.rlib{display:none}#vRec.active.has-rec>.recm{display:block}#rBack{display:inline-flex;gap:4px;align-items:center;margin-bottom:8px}}
 .rtmarks{margin:6px 0 0}.rtmarks .rmks{padding-left:0}
 .rsum{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}.rsum .ic{vertical-align:-3px}.rsum-h{color:var(--mut)}

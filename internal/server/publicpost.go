@@ -203,6 +203,7 @@ var pubPostTmpl = newPubTemplate("b", `<!DOCTYPE html>
 .note{margin-top:22px;color:#4d5e59;font-size:14px}
 .foot{display:flex;gap:10px 20px;flex-wrap:wrap;align-items:center;margin-top:34px;border-top:1px solid var(--line);padding-top:14px;font-size:14px}
 .foot a{display:inline-flex;align-items:center;min-height:44px}@media(max-width:700px){.foot a{justify-content:center;min-width:44px}}
+@media (pointer:coarse){.foot a{min-width:44px}} /* COH-12: the same targets for a finger at any width */
 `+langCSS+`</style></head>
 <body><main class="wrap">
 <article id="post">

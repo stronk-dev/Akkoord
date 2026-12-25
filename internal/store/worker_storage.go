@@ -136,6 +136,12 @@ func (s *Store) LogRemoteOnly(ctx context.Context, a Actor, on bool) error {
 	return s.logTx(ctx, nil, a, "storage_remote_only", "worker", detail)
 }
 
+// LogEncryption records an admin switching encryption of new objects for
+// a store ("machine on", "s3 off"). Never a key or key id.
+func (s *Store) LogEncryption(ctx context.Context, a Actor, detail string) error {
+	return s.logTx(ctx, nil, a, "storage_encryption", "storage", detail)
+}
+
 // RemoteOnlyInUse: the server default or a band keeps originals only on
 // the remote target.
 func (s *Store) RemoteOnlyInUse(ctx context.Context) (bool, error) {

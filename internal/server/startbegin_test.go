@@ -59,14 +59,14 @@ func TestBeginRowsPerRole(t *testing.T) {
 	}{
 		// §8.2 Oprichter.
 		{"founder on day 45 without members: the whole list", empty(), func(f *store.BeginFacts) {},
-			"founder 0/6:begin_songs,begin_invite,roles,begin_plan,begin_setlist,begin_record"},
+			"founder 0/6:begin_invite,begin_songs,roles,begin_plan,begin_setlist,begin_record"},
 		{"founder: sample songs do not count", empty(), func(f *store.BeginFacts) { f.Songs, f.OwnSongs = 8, 4 },
-			"founder 0/6:begin_songs,begin_invite,roles,begin_plan,begin_setlist,begin_record"},
+			"founder 0/6:begin_invite,begin_songs,roles,begin_plan,begin_setlist,begin_record"},
 		{"founder: songs, a member, roles, a date in; ticked at the bottom", empty(), func(f *store.BeginFacts) {
 			f.OwnSongs, f.Others, f.HasRoles, f.Events = 5, 1, true, 1
-		}, "founder 4/6:begin_setlist,begin_record,+begin_songs,+begin_invite,+roles,+begin_plan"},
+		}, "founder 4/6:begin_setlist,begin_record,+begin_invite,+begin_songs,+roles,+begin_plan"},
 		{"founder: a recording of anyone counts", empty(), func(f *store.BeginFacts) { f.Recordings, f.Setlists = 1, 2 },
-			"founder 2/6:begin_songs,begin_invite,roles,begin_plan,+begin_setlist,+begin_record"},
+			"founder 2/6:begin_invite,begin_songs,roles,begin_plan,+begin_setlist,+begin_record"},
 		// §8.3 Lid in een volle band.
 		{"lid in a full band", full(), func(f *store.BeginFacts) {},
 			"lid 0/6:begin_planner,begin_set,begin_take,roles,begin_work,recovery"},
@@ -275,7 +275,7 @@ func TestComposeBegin(t *testing.T) {
 	if strings.Contains(all, "account") {
 		t.Fatalf("recovery appears twice: %s", all)
 	}
-	if out.Kop.Title != "Welkom in De Demoband" || out.Kop.Text != "Vijf dingen om mee te beginnen." {
+	if out.Kop.Title != "Welkom in De Demoband" || out.Kop.Text != "Vier dingen om mee te beginnen, en je leerlijst." {
 		t.Fatalf("newcomer Kop = %+v", out.Kop)
 	}
 
@@ -307,7 +307,7 @@ func TestStartBegin(t *testing.T) {
 	st.DB.Exec(`UPDATE workspaces SET created_at = created_at - 45*86400 WHERE id = ?`, ws)
 	st.DB.Exec(`UPDATE members SET created_at = created_at - 45*86400 WHERE workspace_id = ?`, ws)
 	v, raw := startOf(t, sanne, slug)
-	if got := beginOf(t, v); got != "founder 0/6:begin_songs,begin_invite,roles,begin_plan,begin_setlist,begin_record" || !strings.Contains(v.ids(), "begin,") {
+	if got := beginOf(t, v); got != "founder 0/6:begin_invite,begin_songs,roles,begin_plan,begin_setlist,begin_record" || !strings.Contains(v.ids(), "begin,") {
 		t.Fatalf("founder on day 45: %s in %s (%s)", got, v.ids(), raw)
 	}
 
@@ -316,7 +316,7 @@ func TestStartBegin(t *testing.T) {
 	want(t, sanne.do("POST", "/api/setlists", map[string]any{"name": "Winter", "items": []any{map[string]any{"song": song}}}, &sl), 201)
 	gigDay := time.Now().AddDate(0, 0, 6).Format("2006-01-02")
 	want(t, sanne.do("POST", "/api/planner/events", map[string]any{"day": gigDay, "part": "avond", "kind": "optreden", "state": "bevestigd", "setlist": sl.ID}, nil), 201)
-	if v, _ := startOf(t, sanne, slug); beginOf(t, v) != "founder 2/6:begin_songs,begin_invite,roles,begin_record,+begin_plan,+begin_setlist" {
+	if v, _ := startOf(t, sanne, slug); beginOf(t, v) != "founder 2/6:begin_invite,begin_songs,roles,begin_record,+begin_plan,+begin_setlist" {
 		t.Fatalf("founder after a setlist and a gig: %s", beginOf(t, v))
 	}
 

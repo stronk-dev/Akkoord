@@ -34,7 +34,7 @@ import { t as titleText } from './i18n.ts';
 import { showGear, initGear } from './gear.ts';
 import { showNeedsProfile } from './needs.ts';
 import { refreshReclaims, redrawReclaims, startReclaim, refreshOtherSeats, redrawOtherSeats } from './reclaim.ts';
-import { startSeatClaim } from './seatclaim.ts';
+import { startSeatClaim, addSeat } from './seatclaim.ts';
 import { secListHtml, secBackHtml, setSums, secPhone, type SecRow } from './seclist.ts';
 import { $, esc, api, app, emit, toast, on, arm, copy, onCtx, inspector, nav, bp, tier, tierPill, tierLabel, TIER_NAME, TIER_HINT, full, fitTabs, closeInspector, inspectorOpen, type Tier, type TierLabel, type CtxItem, may } from './core.ts';
 import { initAccess, enterCode, refreshAccess, openApprovals, setSecondLid, redrawJoined } from './links.ts';
@@ -500,6 +500,7 @@ function ledenPane(me: NonNullable<typeof app.me>) {
         <input id="invFor" maxlength="40" autocomplete="off" enterkeyhint="go" placeholder="${uiAttribute('personal.forPlaceholder')}">
         <button class="pri sm" data-b="inv">${icon('link')} ${uiText('gigsub.link')}</button></div>
       <p class="small" id="invForHint">${uiText('personal.forHint')}</p>
+      <p class="small lnseat" id="lnSeat"><button type="button" class="lnk" data-b="seat">${icon('user')} ${uiText('seat.addAction')}</button> ${uiText('seat.addHint')}</p>
       <p class="small" id="invHint">${esc(TIER_CHOICES.find(([x]) => x === preset)?.[1] ?? '')}</p>
       ${band?.kind === 'solo' ? `<p class="small" id="invSolo">${uiText('small.inviteSolo')}</p>` : ''}
       <div id="invUntil" class="invuntil"${preset === 'invaller' ? '' : ' hidden'}>
@@ -1008,6 +1009,7 @@ export function initBand() {
     if (card) { const m = members.find(x => x.id === +card.dataset.mid!); if (m) memberPanel(m); return }
     const a = t.closest<HTMLElement>('[data-b]')?.dataset.b;
     if (a === 'stats') { goStats(); return }
+    if (a === 'seat') { void addSeat(() => { void refreshMembers(true) }); return }
   });
   root.addEventListener('submit', async e => {
     const f = e.target as HTMLFormElement;

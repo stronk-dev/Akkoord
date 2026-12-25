@@ -10,6 +10,78 @@
     ]
   },
   {
+    "id": "2026-12-25-inloggen-en-uitnodiging",
+    "date": "2026-12-25",
+    "title": "Inloggen, de uitnodiging en wie geen app heeft",
+    "items": [
+      "Inloggen begint met wat je hebt: je passkey, dan Koppel dit apparaat als je op een ander apparaat al bent ingelogd, dan je wachtwoord. Codes staan onder Ik heb een code.",
+      "Een uitnodiging zegt eerst wie je uitnodigt, voor welke band en wat je daar ziet. Je kiest er ook je taal.",
+      "Begin je een band, dan staat Nodig je band uit bovenaan, en Akkoord vraagt pas na je eerste antwoord hoe je er weer in komt.",
+      "Speelt iemand mee die geen app wil? Zet diegene bij Band → Leden onder Iemand zonder account. Jullie vullen voor diegene in, en die telt mee zodra er een antwoord is. Wil diegene later zelf meedoen, dan neemt die de plek over met een eigen link."
+    ]
+  },
+  {
+    "id": "2026-12-25-meedoen-en-beginnen",
+    "date": "2026-12-25",
+    "title": "Meedoen en beginnen",
+    "items": [
+      "Tik je op een uitnodiging op Meedoen, dan maak je in dezelfde tik je passkey, met je gezicht of vingerafdruk. Wil je dat niet, tik dan op Zonder passkey. Dan vraagt Akkoord pas na je eerste antwoord hoe je er weer in komt, en de twaalf woorden staan meteen in dat blad.",
+      "Een band die je in Akkoord begint, laat de eerste week iedereen met de groepslink meteen binnen. Jullie zien wie erbij kwam en kunnen die persoon 24 uur lang toch weigeren. Daarna laat een lid weer binnen wie erom vraagt.",
+      "Vraag je een band aan, dan kun je hem al klaarzetten terwijl de beheerder kijkt: liedjes, een set en de eerste datum. Niemand anders ziet hem. Uitnodigen, delen en de bandpagina werken zodra de beheerder hem goedkeurt."
+    ]
+  },
+  {
+    "id": "2026-12-25-briefing-en-podium-offline",
+    "date": "2026-12-25",
+    "title": "De opbouw in de briefing, je eigen regels, en offline je klank",
+    "items": [
+      "De opbouw bovenaan de briefing van een invaller is dezelfde als in Vorm: in de volgorde van Order:, met herhalingen zoals Intro ×2, het aantal maten en hits en stops.",
+      "Zingt de invaller mee, dan staan de eigen regels en de aanwijzing van de invaller in de briefing vet en gemarkeerd, net als op je eigen blad.",
+      "Je eigen klank bij een toetsenaanwijzing en de opmerkingen op het blad blijven op het podium zichtbaar, ook zonder bereik."
+    ]
+  },
+  {
+    "id": "2026-12-25-verwijderd-terwijl-je-bewerkt",
+    "date": "2026-12-25",
+    "title": "Een liedje dat verdwijnt terwijl je het bewerkt",
+    "items": [
+      "Verwijdert een bandgenoot het liedje dat jij aan het bewerken bent, dan zegt Akkoord dat het liedje weg is en wie het verwijderde. Je tekst blijft staan: sla hem op als nieuw liedje, bewaar hem op dit apparaat of kopieer hem.",
+      "Een wijziging die je offline maakte aan een liedje dat intussen verwijderd is, gaat niet verloren: je vindt hem terug onder Op dit apparaat.",
+      "Zonder bereik blijft de app rustig: wat even niet te laden is, wordt pas na een tijdje opnieuw gevraagd, zodat je telefoon niet vastloopt.",
+      "Ik neem over, een gedeelde kostenpost accepteren en een gage accepteren gebeuren nu in één keer. Valt de verbinding weg, dan staat er niets half, en nog eens tikken boekt niets dubbel.",
+      "Een account verwijderen laat de rest van de server niet meer wachten."
+    ]
+  },
+  {
+    "id": "2026-12-25-eerste-keer",
+    "date": "2026-12-25",
+    "title": "Uitnodigen en meedoen zonder stille wachttijd",
+    "items": [
+      "Vraagt iemand met de link voor de groep om erbij te komen, dan zien de leden dat meteen bij hun meldingen, en met push of e-mail als ze dat aan hebben. Niet pas na een dag. Wie wacht, leest dat de leden het nu zien.",
+      "Een nieuwe uitnodigingslink heeft Delen, met een kant-en-klare zin voor de groepsapp, en een QR-code voor in het repetitiehok. In de groepsapp heet de link Uitnodiging voor jullie band.",
+      "Tik je in Het hoognodige Kan op de echte volgende datum, dan staat je antwoord erin. Je hoeft het niet nog een keer te doen. Is de band nog leeg, dan biedt de regel op Vandaag Het hoognodige niet aan.",
+      "Een oude uitnodigingslink zegt nu wat er is gebeurd: verlopen, al gebruikt of ingetrokken. Vraag wie je hem stuurde om een nieuwe, of log in als je al meedeed."
+    ]
+  },
+  {
+    "id": "2026-12-25-verhuisd-oude-links",
+    "date": "2026-12-25",
+    "title": "Oude links volgen de band na een verhuizing",
+    "items": [
+      "Verhuist je band naar een andere server en laat je oude openbare links doorwijzen, dan brengt de oude bandpagina fans nu echt naar het nieuwe adres. Daar zien ze de bandpagina zodra jullie hem op de nieuwe server aanzetten; de nieuwsfeed, de agenda en de perskit wijzen elk naar hun eigen plek.",
+      "Geheime luisterlinks werken na de verhuizing niet meer, net als de andere links van de band."
+    ]
+  },
+  {
+    "id": "2026-12-25-wat-de-band-van-je-ziet",
+    "date": "2026-12-25",
+    "title": "Je eigen opnames blijven van jou",
+    "items": [
+      "Open je een opname die je nog niet met de band deelde, dan zien je bandgenoten bij de stipjes alleen dat je in Opnames bent, niet welke opname en niet of je luistert.",
+      "Iemand die je gebruikersnaam kent, kan je niet meer buitensluiten door steeds een verkeerd wachtwoord te typen. Jij logt gewoon in vanaf je eigen telefoon."
+    ]
+  },
+  {
     "id": "2026-12-25-tekst-niet-in-linkvoorbeeld",
     "date": "2026-12-25",
     "title": "De songtekst van een invaller blijft uit linkvoorbeelden, en drukte geeft een nette pagina",
@@ -21,13 +93,20 @@
     ]
   },
   {
-    "id": "2026-12-25-briefing-en-podium-offline",
+    "id": "2026-12-25-server-belt-beheer",
     "date": "2026-12-25",
-    "title": "De opbouw in de briefing, je eigen regels, en offline je klank",
+    "title": "De server zegt het als een back-up of dienst hapert",
     "items": [
-      "De opbouw bovenaan de briefing van een invaller is dezelfde als in Vorm: in de volgorde van Order:, met herhalingen zoals Intro ×2, het aantal maten en hits en stops.",
-      "Zingt de invaller mee, dan staan de eigen regels en de aanwijzing van de invaller in de briefing vet en gemarkeerd, net als op je eigen blad.",
-      "Je eigen klank bij een toetsenaanwijzing en de opmerkingen op het blad blijven op het podium zichtbaar, ook zonder bereik."
+      "Beheerders krijgen een melding als de hersteltest van de back-up mislukt of nog nooit gedaan is, als de mailserver weigert, als Frameworks, de catalogus, de sleutels van Spotify of de S3-opslag het niet doen, of als een opslag bijna vol is. Eén melding per keer, niet elke minuut opnieuw.",
+      "Het herstelblad en de Back-up-kaart leggen nu uit hoe je echt terugzet op een nieuwe server: via de pagina /herstel, op de opdrachtregel of in Docker."
+    ]
+  },
+  {
+    "id": "2026-12-25-versleuteling-opslag",
+    "date": "2026-12-25",
+    "title": "Versleuteling van de opslag aan en uit",
+    "items": [
+      "Opnames, Partijen en foto’s die op een machine of in S3-opslag staan, worden standaard versleuteld; voor S3 is dat nieuw. De beheerder zet het bij Machines → Opslag van opnames uit of weer aan, voor nieuwe bestanden, en ziet hoeveel bestanden versleuteld zijn."
     ]
   },
   {

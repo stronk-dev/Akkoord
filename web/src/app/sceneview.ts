@@ -106,6 +106,7 @@ const CSS = `
 @media(max-width:700px){
   #scTabs>a{flex:1 0 auto;padding-inline:3px;font-size:13px;min-width:44px;min-height:44px}
 }
+@media (pointer:coarse){#scTabs>a{min-width:44px;min-height:44px}} /* COH-12: the same targets for a finger at any width */
 @media(max-width:420px){
   #scTabs{margin-inline:-6px;gap:0}
 }

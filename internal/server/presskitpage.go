@@ -82,7 +82,7 @@ audio{display:block;width:100%;height:44px;margin-top:4px}
 .plotsec .stage{margin-top:6px}
 .plotsec .note{margin-top:4px}
 .clip{margin-bottom:clamp(28px,4vw,44px);max-width:640px}.clip p{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}
-.clip p a,.clip p b{font-weight:700;font-size:18px}.clip p a{display:inline-flex;align-items:center;min-height:44px}
+.clip .watch{margin:6px 0 10px}.clip .watch a.btn{font-size:16px}.clip .btn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}.clip p a,.clip p b{font-weight:700;font-size:18px}.clip p a{display:inline-flex;align-items:center;min-height:44px}
 .empty{padding:20px;border:1px dashed var(--line);border-radius:14px}
 .printurl{display:none}
 .foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding-block:12px 34px;font-size:14px;border-top:1px solid var(--line);margin-top:28px}

@@ -176,12 +176,12 @@ try {
         return Response.json(h);
       }
       if(path!='/api/admin/storage' ||(options?.method||'GET')!=='GET'||!r.ok) return r;
-      const data=await r.json();return Response.json({...data,worker:window.workerSample});
+      const data=await r.json();const w=window.workerSample;return Response.json({...data,worker:w,encryption:{...(data.encryption||{store:'machine',counted:false,running:false,sealed:0,plain:0,failed:0}),on:w.encrypted}});
     }`);
   const refreshStorage=()=>p.click('#admStorage [data-refresh]');
   await refreshStorage();
   check(await p.until(`const root=document.querySelector('#admStorage');return root.querySelector('[data-storage-state]')?.textContent==='zolder · Verbonden'&&
-    root.querySelector('[data-protection]')?.textContent.includes('Akkoord versleutelt de bestanden vóór verzending')&&!root.querySelector('[name=policy],:disabled')&&
+    root.querySelector('[data-seal] [data-seal-line]')?.textContent.includes('Akkoord versleutelt nieuwe bestanden voordat ze naar zolder gaan')&&!root.querySelector('[name=policy],:disabled')&&
     root.textContent.includes('kies je bij Opnames op de kaart van zolder')`),'app encrypts before sending; the choice lives on zolder\'s card, not here');
   // The Sporen state is in the Sporen row of kelder's card.
   const partsRow=`[data-machine="${machine.id}"] [data-row="job:parts"]`;
@@ -242,7 +242,7 @@ try {
   await p.ev(`Object.assign(window.workerSample,{healthy:false,connected:false,ready:false,encrypted:false})`);
   await refreshStorage();
   check(await p.until(`const box=document.querySelector('#admStorage');return box.querySelector('[data-storage-state]')?.textContent==='zolder · Contact verlopen'&&
-    box.querySelector('[data-protection]')?.textContent.includes('beluisteren')`),'offline: the box explains plaintext access');
+    box.querySelector('[data-seal] [data-seal-line]')?.textContent.includes('beluisteren')&&box.querySelector('[data-seal] [data-seal-switch]')?.textContent==='Aanzetten'`),'offline: the box explains plaintext access');
   await p.ev(`window.fetch=window.vaultFetch;delete window.vaultFetch;delete window.workerSample`);
   await refreshStorage();
   check(await p.until(`return document.querySelector('#admStorage [data-storage-state]')?.textContent==='Geen machine'`),'without a machine holding recordings the real view is restored');

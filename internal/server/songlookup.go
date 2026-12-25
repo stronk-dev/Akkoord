@@ -158,6 +158,7 @@ func (s *server) songLookupRoutes(mux *http.ServeMux) {
 	if s.lookupHTTP == nil {
 		s.lookupHTTP = &lookupClient{}
 	}
+	s.lookupHTTP.spotifyApp = s.spotifyAppAnswer
 	providers := s.lookupHTTP
 	// Members see which services this server can search and the YouTube
 	// budget left today, never a credential.

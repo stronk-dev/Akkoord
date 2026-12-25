@@ -181,8 +181,18 @@ func TestMediaPlacement(t *testing.T) {
 	policy("local+s3")
 	until("dual copy", func() bool { p := place(); return p.Remote && p.Local })
 	objects := bucket.all()
-	if len(objects) != 1 || !bytes.Equal(objects[place().Key], local) {
-		t.Fatalf("bucket holds %d objects", len(objects))
+	// The bucket holds the photo sealed (W90); read through the codec it
+	// is the cleaned local original.
+	if len(objects) != 1 || string(objects[place().Key][:8]) != "AKVLT001" {
+		t.Fatalf("bucket holds %d objects, not one sealed copy", len(objects))
+	}
+	if f, err := s.remote.Get(ctx, place().Key); err != nil {
+		t.Fatal(err)
+	} else if b, _ := io.ReadAll(f); !bytes.Equal(b, local) {
+		f.Close()
+		t.Fatal("the sealed copy does not read back as the original")
+	} else {
+		f.Close()
 	}
 	for _, b := range objects {
 		if bytes.Contains(b, []byte("GPS")) || bytes.Contains(b, []byte("Utrecht")) {

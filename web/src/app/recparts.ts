@@ -9,6 +9,7 @@ import { icon } from './icons.ts';
 import { onLive, onLiveOpen } from './live.ts';
 import * as P from './recplayer.ts';
 import { PARTS, PRESETS, singleFile, withoutMe, meNote, type PartPreset } from '../music/parts.ts';
+import { failGate } from './failgate.ts';
 
 interface Status {
   state: 'deferred' | 'queued' | 'running' | 'ready' | 'failed';
@@ -18,6 +19,8 @@ const states = new Map<number, Status>();
 let progressChanged: (id: number) => void = () => {};
 export const partsProgress = (id: number) => allowed() ? partsStep(states.get(id)) : undefined;
 const pending = new Map<number, symbol>();
+// ROB-0: a failed status read (offline, 5xx, gone) waits a while before the next draw asks again.
+const failed = failGate();
 const path = (id: number) => `/api/recordings/${id}/parts`;
 const allowed = () => !!app.me && full();
 let dialog: HTMLDialogElement | null = null;
@@ -75,6 +78,7 @@ async function refresh(id: number) {
   if (token !== pending.get(id)) return;
   pending.delete(id);
   if (!allowed()) return;
+  if (r.ok) failed.ok(String(id)); else failed.fail(String(id));
   if (r.ok) {
     const last = states.get(id);
     states.set(id, r.j);
@@ -94,13 +98,13 @@ function reset(id: number, revoked = false) {
   else P.selectPartPreset('all', false);
 }
 export function checkParts(id:number) {
-  if (!states.has(id) && !pending.has(id)) void refresh(id);
+  if (!states.has(id) && !pending.has(id) && failed.mayTry(String(id))) void refresh(id);
 }
 export const partsReady = (id: number) => states.get(id)?.state === 'ready';
 export function partsSlot(id: number, where: 'rParts' | 'npParts' | 'pfParts' | 'tmParts') {
   if (!allowed() || id <= 0) return '';
   const s = states.get(id), html = button(id, s);
-  if (!s && !pending.has(id)) void refresh(id);
+  if (!s && !pending.has(id) && failed.mayTry(String(id))) void refresh(id);
   return `<span id="${where}" data-parts-id="${id}" class="small"${html ? '' : ' hidden'}>${html}</span>`;
 }
 

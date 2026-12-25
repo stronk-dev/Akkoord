@@ -608,4 +608,4 @@ export const COMMENT_CSS = ROLELANE_CSS + `
 .rcb{flex:1;display:grid;gap:2px}.rcb p{margin:0;overflow-wrap:anywhere}
 .rch{display:flex;gap:8px;align-items:baseline}
 .rca{display:flex;gap:10px}.lnk{border:0;background:none;padding:0;min-height:0;color:var(--sup);font-size:13px;cursor:pointer}
-.rcf{display:grid;gap:6px;max-width:820px}.rcfs{color:var(--ink)}.rcfs:empty{display:none}.rcf textarea{width:100%;min-height:54px;resize:vertical;border:1px solid var(--line);border-radius:9px;padding:6px 8px;background:var(--bg)}`;
+.rcf{display:grid;gap:6px;max-width:820px}.rcfs{color:var(--ink)}.rcfs:empty{display:none}.rcf textarea{width:100%;min-height:54px;resize:vertical;border:1px solid var(--field);border-radius:9px;padding:6px 8px;background:var(--bg)}`;

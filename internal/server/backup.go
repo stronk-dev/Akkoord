@@ -155,9 +155,15 @@ func (s *server) backupPoolID() string {
 func (s *server) backupFiles() []dbbackup.File {
 	data, _ := s.backupPaths()
 	out := []dbbackup.File{{Name: "provider.key", Path: filepath.Join(data, "provider.key")}}
+	dir := ""
 	if s.vault != nil && s.vault.dir != "" {
-		out = append(out, dbbackup.File{Name: "storage/config.json", Path: filepath.Join(s.vault.dir, "config.json")})
-		keys, _ := filepath.Glob(filepath.Join(s.vault.dir, "keys", "*.key"))
+		dir = s.vault.dir
+	} else if s.s3seal != nil {
+		dir = s.s3seal.dir // the keys of the S3 originals
+	}
+	if dir != "" {
+		out = append(out, dbbackup.File{Name: "storage/config.json", Path: filepath.Join(dir, "config.json")})
+		keys, _ := filepath.Glob(filepath.Join(dir, "keys", "*.key"))
 		for _, k := range keys {
 			out = append(out, dbbackup.File{Name: "storage/keys/" + filepath.Base(k), Path: k})
 		}

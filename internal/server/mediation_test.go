@@ -390,11 +390,32 @@ func TestMediatedEvening(t *testing.T) {
 		t.Fatalf("gage proposals: %+v", gp)
 	}
 	var acc struct{ Entry store.PotEntry }
+	// ROB-3: the decision fails after the entry was written: nothing is booked, the gage still waits.
+	gageEntries := func() (n int) {
+		w.st.DB.QueryRow(`SELECT count(*) FROM pot_entries WHERE category = 'gage' AND description LIKE 'Gage via bemiddeling%'`).Scan(&n)
+		return
+	}
+	if _, err := w.st.DB.Exec(`CREATE TRIGGER rob3_gage BEFORE UPDATE OF fee_state ON evening_asks WHEN NEW.fee_state = 'geaccepteerd' BEGIN SELECT RAISE(ABORT, 'dropped'); END`); err != nil {
+		t.Fatal(err)
+	}
+	want(t, w.kees.do("POST", "/api/pot/gage/"+itoa(w.request), map[string]bool{"accept": true}, nil), 500)
+	want(t, w.kees.do("GET", "/api/pot/gage", nil, &gp), 200)
+	if n := gageEntries(); n != 0 || len(gp) != 1 {
+		t.Fatalf("half a gage decision: %d entries, proposals %+v", n, gp)
+	}
+	w.st.DB.Exec(`DROP TRIGGER rob3_gage`)
 	want(t, w.kees.do("POST", "/api/pot/gage/"+itoa(w.request), map[string]bool{"accept": true}, &acc), 200)
 	if acc.Entry.Category != "gage" || acc.Entry.Amount != 45000 || acc.Entry.Event != kraaienEvent {
 		t.Fatalf("entry: %+v", acc.Entry)
 	}
-	want(t, w.kees.do("POST", "/api/pot/gage/"+itoa(w.request), map[string]bool{"accept": true}, nil), 409)
+	// The same tap again: the same entry, never a second one. Declining now is too late.
+	first := acc.Entry.ID
+	acc.Entry = store.PotEntry{}
+	want(t, w.kees.do("POST", "/api/pot/gage/"+itoa(w.request), map[string]bool{"accept": true}, &acc), 200)
+	if acc.Entry.ID != first || gageEntries() != 1 {
+		t.Fatalf("retry entry = %d (want %d), %d entries", acc.Entry.ID, first, gageEntries())
+	}
+	want(t, w.kees.do("POST", "/api/pot/gage/"+itoa(w.request), map[string]bool{"accept": false}, nil), 409)
 
 	// 10. Kraaien cancels late: struck, Vervanging nodig, the reservelijst asked again.
 	bc.Card = store.EveningCard{}

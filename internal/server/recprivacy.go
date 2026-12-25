@@ -61,7 +61,15 @@ func (s *server) audienceOf(ctx context.Context, ws int64, rec store.Recording) 
 // recAudience sets this request's live audience to rec's.
 func (s *server) recAudience(w http.ResponseWriter, r *http.Request, rec store.Recording) {
 	liveAudience(w, s.audienceOf(r.Context(), member(r).Workspace.ID, rec))
+	if forAanhang(rec) {
+		liveToAanhang(w)
+	}
 }
+
+// forAanhang: aanhang may hear live events about rec, a published take of
+// the band marked for them (never a condensed version, an upload or a
+// private round); every other recording event stays with the players.
+func forAanhang(rec store.Recording) bool { return rec.Parent == 0 && rec.ForAanhangOK() }
 
 func (s *server) shareRecording(w http.ResponseWriter, r *http.Request) {
 	var q struct {
@@ -116,6 +124,9 @@ func (s *server) shareRecording(w http.ResponseWriter, r *http.Request) {
 		s.recAudience(w, r, rec) // release masters stay with the lids
 	} else {
 		liveAudience(w, before) // those who could see it drop it
+		if forAanhang(rec) {
+			liveToAanhang(w)
+		}
 	}
 	s.writeRecording(w, r, rec.ID)
 }

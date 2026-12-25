@@ -41,7 +41,7 @@ func TestMovedFollowersLastMail(t *testing.T) {
 	quiet, _ := e.st.CreateWorkspace(ctx, "De Stillen")
 	follow(quiet, "stil@example.org", "nl", true)
 
-	release := func(ws int64, move string, redirect, public bool) {
+	release := func(ws int64, move string, redirect bool) {
 		t.Helper()
 		if _, err := e.st.FenceForMove(ctx, ws, move, "https://nieuw.example", redirect); err != nil {
 			t.Fatal(err)
@@ -49,13 +49,13 @@ func TestMovedFollowersLastMail(t *testing.T) {
 		if err := e.st.PackMove(ctx, move, `{"offer":1}`, nil); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := e.st.ReleaseMove(ctx, storeRelease(move, public)); err != nil {
+		if _, err := e.st.ReleaseMove(ctx, storeRelease(move)); err != nil {
 			t.Fatal(err)
 		}
 	}
 	move := strings.Repeat("ab", 16)
 	n := len(e.box.all())
-	release(ws, move, true, false) // public redirects ticked; the page is not public there yet (an import starts off)
+	release(ws, move, true) // public redirects ticked; the page is not public there yet (an import starts off)
 	var left, queued int
 	e.st.DB.QueryRow(`SELECT count(*) FROM mail_follows WHERE workspace_id = ?`, ws).Scan(&left)
 	e.st.DB.QueryRow(`SELECT count(*) FROM mail_follow_moved`).Scan(&queued)
@@ -103,7 +103,7 @@ func TestMovedFollowersLastMail(t *testing.T) {
 	// own public pages (the tombstone names no target).
 	n = len(e.box.all())
 	quietMove := strings.Repeat("cd", 16)
-	release(quiet, quietMove, false, false)
+	release(quiet, quietMove, false)
 	e.m.round(ctx)
 	m := e.box.wait(t, n+1)[n].msg
 	quietLink := "https://nieuw.example/verhuisd/" + quietMove + "/page/0"
@@ -118,6 +118,6 @@ func TestMovedFollowersLastMail(t *testing.T) {
 	}
 }
 
-func storeRelease(move string, public bool) store.MoveRelease {
-	return store.MoveRelease{Move: move, Receipt: `{"r":1}`, Release: `{"v":1}`, PeerKey: "k", PeerPub: []byte("p"), PublicPage: public, ReleasedAt: time.Now().Unix()}
+func storeRelease(move string) store.MoveRelease {
+	return store.MoveRelease{Move: move, Receipt: `{"r":1}`, Release: `{"v":1}`, PeerKey: "k", PeerPub: []byte("p"), ReleasedAt: time.Now().Unix()}
 }

@@ -9,7 +9,7 @@ mapped to areas in `test/e2e/map.txt`. Unit tests sit next to their module as
 
 | Path | Responsibility |
 |---|---|
-| `cmd/akkoord` | The server, the admin CLI (`akkoord admin …`), `akkoord machine` (a linked operator machine, DESIGN §9 *Machines*), flags, health check. Partijen run on a machine with the duty `job:parts`, which drives the Python engine in `tools/stems` ([STEMS](STEMS.md)). |
+| `cmd/akkoord` | The server, the admin CLI (`akkoord admin …`), `akkoord machine` (a linked machine, the operator's own or lent, DESIGN §9 *Machines*), flags, health check. Partijen run on a machine with the duty `job:parts`, which drives the Python engine in `tools/stems` ([STEMS](STEMS.md)). |
 | `internal/procworker` | Processing on a linked machine (Partijen, waveform, listening copy, renders) over the jobs lane (DESIGN §9). |
 | `cmd/webbuild` | Bundles the frontend into `web/dist` with esbuild's Go API. |
 | `cmd/notices` | Writes the licence texts served at `/licenties` and the contributors list. |

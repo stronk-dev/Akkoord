@@ -31,10 +31,11 @@ import { avatar, rememberAvatars } from './avatar.ts';
 import { examplesOn } from './tourmock.ts';
 import { t } from './i18n.ts';
 import { spotOf, presenceLine, stateLine, goTarget, DOING_ORDER, deviceView, streamMode, retryDelay, type Activity, type Spot, type TabState } from './presencepure.ts';
+import { failGate } from './failgate.ts';
 
 export interface LiveEvent {
   type: 'changed' | 'presence' | 'relay' | 'job' | 'stage' | 'session' | 'away';
-  topic?: string; path?: string; by?: string; member?: number; client?: string;
+  topic?: string; path?: string; by?: string; member?: number; client?: string; deleted?: boolean;
   /** state: '' a visible page, 'away' a hidden one, 'left' net nog hier (no client). */
   data?: any; here?: { client: string; member: number; name: string; where?: string; doing?: string; state?: 'away' | 'left' }[];
 }
@@ -170,7 +171,7 @@ function connect(m: string, where: string) {
   const q = m === 'vis' ? (where ? `&where=${encodeURIComponent(where)}` : '') : m === 'bg' ? '&bg=1' : `&away=${m.slice(5)}`;
   const src = es = new EventSource(bp(`/api/live?client=${clientId}${q}`));
   sentKey = ''; if (device().doing) sendWhere(); // a reconnect while recording or editing
-  src.onopen = () => { fails = 0; for (const f of openSubs) f(); post({ t: 'open' }) };
+  src.onopen = () => { fails = 0; lookFailed.clear(); for (const f of openSubs) f(); post({ t: 'open' }) };
   src.onmessage = e => { handle(e.data); post({ t: 'ev', d: e.data }) };
   src.onerror = () => {
     if (src !== es || src.readyState !== 2) return; // the browser retries by itself (after the server's spread retry delay)
@@ -241,6 +242,7 @@ export function whereChanged() { if (role === 'follower') post({ t: 'reopen' });
 const TOPIC_KIND: Record<string, Spot['kind']> = { songs: 'song', setlists: 'set', recordings: 'rec' };
 const titles = new Map<string, { t: string | null; at: number }>();
 const looking = new Set<string>();
+const lookFailed = failGate();
 const TTL = 5 * 60_000;
 function forget(kind: Spot['kind']) { for (const k of [...titles.keys()]) if (k.startsWith(kind + ':')) titles.delete(k) }
 async function lookup(kind: NonNullable<Spot['kind']>, id: number): Promise<string | null | undefined> {
@@ -261,9 +263,15 @@ function titleFor(where?: string): string | null | undefined {
   if (!s?.kind || !s.id || !app.me || app.me.tier === 'aanhang' || app.me.tier === 'wacht') return null;
   const k = `${s.kind}:${s.id}`, c = titles.get(k);
   if (c && Date.now() - c.at < TTL) return c.t;
-  if (!looking.has(k)) {
+  if (!looking.has(k) && lookFailed.mayTry(k)) {
     looking.add(k);
-    lookup(s.kind, s.id).then(t => { if (t !== undefined) titles.set(k, { t, at: Date.now() }) }).catch(() => {}).finally(() => { looking.delete(k); drawPresence() });
+    // ROB-0: redraw only when a title arrived. Offline, a 5xx or a throw is remembered for a
+    // while (lookFailed), so drawPresence → titleFor → lookup → drawPresence cannot loop.
+    lookup(s.kind, s.id).then(t => {
+      looking.delete(k);
+      if (t === undefined) { lookFailed.fail(k); return }
+      lookFailed.ok(k); titles.set(k, { t, at: Date.now() }); drawPresence();
+    }, () => { looking.delete(k); lookFailed.fail(k) });
   }
   return c?.t;
 }

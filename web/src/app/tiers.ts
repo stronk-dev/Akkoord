@@ -288,7 +288,7 @@ async function showBandAgenda(tick?: Set<string>) {
     const period = periodFor(e.day,today);
     if (period === current) return content;
     current = period;
-    const title = period === 'this' ? t('agenda.thisWeek') : period === 'next' ? t('agenda.nextWeek') : month.format(new Date(e.day+'T12:00'));
+    const title = period === 'this' ? t('agenda.weekThis') : period === 'next' ? t('agenda.nextWeek') : month.format(new Date(e.day+'T12:00'));
     return `<li class="agperiod" role="presentation"><h3>${esc(title)}</h3></li>` + content;
   });
   if (others.length) rows.push(`<li class="agperiod" role="presentation"><h3>${esc(t('agenda.alsoBand'))}</h3></li>`,...others.map(e => row(e,true)));

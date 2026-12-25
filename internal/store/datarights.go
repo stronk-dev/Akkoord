@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -505,6 +506,9 @@ type Deleted struct {
 	// Media: the account's photos and videos without a band, deleted with
 	// it; the caller removes their files.
 	Media []int64
+	// Pending: the account is gone, but the purge of its own rows stopped
+	// (ROB-10); the hourly maintenance finishes it (ResumeAccountPurges).
+	Pending error
 }
 
 // Farewell choices at Account verwijderen (U15, DESIGN §10.2b): per band,
@@ -619,6 +623,11 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, o De
 	if len(last) > 0 && !o.OrphanOK {
 		return d, ErrLastLidBands
 	}
+	// ROB-10: one short write transaction makes the account gone (no sign-in, no
+	// membership, the farewells and the audit line) and leaves a purge marker. The
+	// heavy cleanup of the person's own rows then runs in small transactions, so no
+	// other band waits seconds on SQLite's single writer. Interrupted (a crash, a
+	// restart), the marker stays and ResumeAccountPurges finishes it.
 	err = s.tx(ctx, func(tx *sql.Tx) error {
 		var gone sql.NullInt64
 		if err := tx.QueryRowContext(ctx, `SELECT deleted_at FROM accounts WHERE id = ?`, acct).Scan(&gone); err != nil || gone.Valid {
@@ -645,108 +654,11 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, o De
 		if _, err := tx.ExecContext(ctx, `UPDATE members SET removed_at = coalesce(removed_at, ?), recovery_hash = NULL WHERE account_id = ?`, at, acct); err != nil {
 			return err
 		}
-		// Own notes (ownnotes.go): the person took their export before
-		// deleting; nothing of them stays, not in a band, a takeaway or
-		// own_notes_left.
-		for _, q := range []string{
-			`DELETE FROM ink_private WHERE member_id IN ` + mine,
-			`DELETE FROM margin_notes WHERE member_id IN ` + mine,
-			`DELETE FROM own_sounds WHERE member_id IN ` + mine,
-			`DELETE FROM own_notes_left WHERE account_id = ?`,
-			`UPDATE departures SET takeaway = json_remove(takeaway, '$.eigen_inkt', '$.kanttekeningen') WHERE member_id IN ` + mine + ` AND json_valid(takeaway)`,
-		} {
+		// Every way in stops now: sessions, passkeys, pairings, links, tokens.
+		for _, q := range accountKeysGone {
 			if _, err := tx.ExecContext(ctx, q, acct); err != nil {
 				return err
 			}
-		}
-		// Own recordings on the Muzikantkaart (cardrec.go): no band keeps
-		// them; their remote copies are retired, the server sweeps the files.
-		if err := retireCardCopies(ctx, tx, `account_id = ?`, acct); err != nil {
-			return err
-		}
-		// The band's material stays. Personal recordings and unshared
-		// tray items go with the account, across all bands.
-		var err error
-		if d.Media, err = dropOwnTx(ctx, tx, acct); err != nil {
-			return err
-		}
-		for _, q := range []string{
-			// As when a lid removes a member: their invite links and picture go.
-			`DELETE FROM invites WHERE member_id IN ` + mine + ` OR created_by IN ` + mine,
-			`DELETE FROM member_avatars WHERE member_id IN ` + mine,
-			// The days a quiet spell of mine was told (drift.go): mine only.
-			`DELETE FROM quiet_told WHERE member_id IN ` + mine,
-			// The kladblok (pad.go): lines for Alleen ik go; band lines stay with the name.
-			`DELETE FROM pad_lines WHERE scope = 'me' AND author_id IN ` + mine,
-			`DELETE FROM push_subscriptions WHERE account_id = ?`,
-			// The personal agenda feed (agendafeed.go): its link stops.
-			`DELETE FROM account_feeds WHERE account_id = ?`,
-			`DELETE FROM release_saves WHERE account_id=?`,
-			`DELETE FROM release_listeners WHERE account_id=?`,
-			`DELETE FROM musician_cards WHERE account_id = ?`,
-			`DELETE FROM card_follows WHERE account_id = ?`,
-			`DELETE FROM events WHERE owner_account = ?`,
-			`DELETE FROM invaller_requests WHERE owner_account = ?`,
-			`DELETE FROM event_rsvps WHERE account_id = ? AND member_id IS NULL`,
-			`UPDATE scene_people SET name='Oud-lid',account_id=NULL WHERE account_id=?`,
-			// A linked Spotify account and the playlist ids it made (spotify.go).
-			`DELETE FROM spotify_slots WHERE account_id = ?`,
-			`DELETE FROM server_settings WHERE key = 'spotify_refused:' || ?`,
-			`DELETE FROM provider_links WHERE account_id = ?`,
-			`DELETE FROM provider_playlists WHERE account_id = ?`,
-			// The prikbord: my own person posts and saved searches go; a band post stays the band's.
-			`DELETE FROM prikbord_posts WHERE account_id = ? AND workspace_id IS NULL`,
-			`DELETE FROM prikbord_searches WHERE account_id = ?`,
-			// The invallerlijst (invaller.go): my opt-in and every ask and answer of mine.
-			`DELETE FROM invaller_optin WHERE account_id = ?`,
-			`DELETE FROM dep_jobs WHERE account_id = ?`, // Invalwerk (invalwerk.go)
-			`DELETE FROM invaller_instruments WHERE account_id = ?`,
-			`DELETE FROM invaller_free WHERE account_id = ?`,
-			`DELETE FROM invaller_asks WHERE account_id = ?`,
-			`DELETE FROM scene_notices WHERE kind = 'inval' AND (account_id = ? OR about_account = ?)`,
-			// Nummers die ik ken (repertoire.go): my list and its snapshot.
-			`DELETE FROM tunebook WHERE account_id = ?`,
-			`DELETE FROM tunebook_snap WHERE account_id = ?`,
-			`DELETE FROM tunebook_snap_at WHERE account_id = ?`,
-			`DELETE FROM jam_comparisons WHERE account_id = ?`,
-			`UPDATE prikbord_reactions SET state = 'withdrawn' WHERE account_id = ? AND state = 'open'`,
-			`DELETE FROM push_marks WHERE account_id = ?`,
-			// E-mail (mail.go): the address, its links, watermark and send log.
-			`DELETE FROM mail_tokens WHERE account_id = ?`,
-			`DELETE FROM mail_addresses WHERE account_id = ?`,
-			`DELETE FROM mail_marks WHERE account_id = ?`,
-			`DELETE FROM mail_sent WHERE account_id = ?`,
-			`DELETE FROM sessions WHERE account_id = ?`,
-			`DELETE FROM passkeys WHERE account_id = ?`,
-			`DELETE FROM pairings WHERE account_id = ?`,
-			`DELETE FROM webauthn_challenges WHERE account_id = ?`,
-			`DELETE FROM account_alerts WHERE account_id = ?`,
-			`DELETE FROM account_settings WHERE account_id = ?`,
-			`DELETE FROM server_settings WHERE key GLOB 'machine_status:*' AND value=CAST(? AS TEXT)`,
-			`DELETE FROM join_requests WHERE account_id = ?`,
-			// "Nog eens samen spelen" (samen.go): ticks both ways, pairs,
-			// matches, and the bell notices about this person.
-			`DELETE FROM samen_ticks WHERE from_account = ? OR to_account = ?`,
-			`DELETE FROM samen_pairs WHERE a = ? OR b = ?`,
-			`DELETE FROM samen_matches WHERE a = ? OR b = ?`,
-			`DELETE FROM scene_notices WHERE kind = 'samen' AND (account_id = ? OR about_account = ?)`,
-			// Moment cards (moments.go): what was shown, the mutes, the switch.
-			momentsGone[0], momentsGone[1], momentsGone[2],
-			// The tour (tour.go): progress and the places seen.
-			tourGone[0], tourGone[1], tourGone[2],
-		} {
-			args := []any{acct}
-			if strings.Count(q, "?") == 2 {
-				args = append(args, acct)
-			}
-			if _, err := tx.ExecContext(ctx, q, args...); err != nil {
-				return err
-			}
-		}
-		// 1-on-1s (gesprekken.go): no band keeps them, so the person's own
-		// messages there are removed and the other keeps a closed conversation.
-		if err := directAccountGone(ctx, tx, acct); err != nil {
-			return err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE reclaims SET state = 'cancelled', ended_at = ?, ended_by = 'het account is verwijderd', ended_how = 'deleted'
 			WHERE (old_account = ? OR new_account = ?) AND state IN ('approving', 'code', 'waiting')`, at, acct, acct); err != nil {
@@ -759,6 +671,9 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, o De
 			password_hash = NULL, password_at = NULL, webauthn_handle = NULL, admin_at = NULL, iban = NULL, iban_name = '', iban_at = NULL, deleted_at = ? WHERE id = ?`, at, acct); err != nil {
 			return err
 		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO server_settings(key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING`, purgeKey(acct), strconv.FormatInt(at, 10)); err != nil {
+			return err
+		}
 		if o.Kin != nil && o.Inactive {
 			return s.logTx(ctx, tx, a, "account_delete_inactive", fmt.Sprintf("%s (account %d)", name, acct), clip(o.Note, 300))
 		}
@@ -767,8 +682,190 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, o De
 		}
 		return s.logTx(ctx, tx, a, "account_delete", fmt.Sprintf("%s (account %d)", name, acct), fmt.Sprintf("%d lidmaatschap(pen) beëindigd", len(d.Members)))
 	})
-	return d, err
+	if err != nil {
+		return d, err
+	}
+	// The person asked; a dropped connection does not stop the cleanup halfway.
+	// Stopped halfway, the account is still gone: the caller answers as done and
+	// the marker lets the hourly maintenance finish the purge.
+	d.Media, d.Pending = s.purgeAccount(context.WithoutCancel(ctx), acct)
+	return d, nil
 }
+
+// accountKeysGone: what lets the account in or reach it, removed in the short
+// transaction of DeleteAccount (ROB-10).
+var accountKeysGone = []string{
+	`DELETE FROM sessions WHERE account_id = ?`,
+	`DELETE FROM passkeys WHERE account_id = ?`,
+	`DELETE FROM pairings WHERE account_id = ?`,
+	`DELETE FROM webauthn_challenges WHERE account_id = ?`,
+	`DELETE FROM push_subscriptions WHERE account_id = ?`,
+	// The personal agenda feed (agendafeed.go): its link stops.
+	`DELETE FROM account_feeds WHERE account_id = ?`,
+	`DELETE FROM mail_tokens WHERE account_id = ?`,
+	// A linked Spotify account (spotify.go): its tokens.
+	`DELETE FROM provider_links WHERE account_id = ?`,
+}
+
+const purgeKeyPrefix = "account_purge:"
+
+func purgeKey(acct int64) string { return purgeKeyPrefix + strconv.FormatInt(acct, 10) }
+
+// purgeBatch: rows per delete in the account purge, small enough that each
+// transaction holds the writer for milliseconds.
+var purgeBatch = 500
+
+// ResumeAccountPurges finishes the cleanup of every account whose deletion was
+// interrupted after its short transaction (ROB-10). It returns the media ids
+// whose files the server removes.
+func (s *Store) ResumeAccountPurges(ctx context.Context) ([]int64, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT key FROM server_settings WHERE key GLOB ?`, purgeKeyPrefix+"*")
+	if err != nil {
+		return nil, err
+	}
+	var accts []int64
+	for rows.Next() {
+		var k string
+		if rows.Scan(&k) == nil {
+			if id, err := strconv.ParseInt(strings.TrimPrefix(k, purgeKeyPrefix), 10, 64); err == nil && id > 0 {
+				accts = append(accts, id)
+			}
+		}
+	}
+	rows.Close()
+	var media []int64
+	for _, a := range accts {
+		m, err := s.purgeAccount(ctx, a)
+		media = append(media, m...)
+		if err != nil {
+			return media, err
+		}
+	}
+	return media, nil
+}
+
+// purgeAccount removes a deleted account's own rows in small transactions.
+// Every step is idempotent, so running it again after an interruption is
+// safe; the marker goes in the last one.
+func (s *Store) purgeAccount(ctx context.Context, acct int64) ([]int64, error) {
+	var media []int64
+	steps := []func(*sql.Tx) error{
+		// Own recordings on the Muzikantkaart (cardrec.go): no band keeps
+		// them; their remote copies are retired, the server sweeps the files.
+		func(tx *sql.Tx) error { return retireCardCopies(ctx, tx, `account_id = ?`, acct) },
+		// The band's material stays. Personal recordings and unshared
+		// tray items go with the account, across all bands.
+		func(tx *sql.Tx) error { m, err := dropOwnTx(ctx, tx, acct); media = append(media, m...); return err },
+		// 1-on-1s (gesprekken.go): no band keeps them, so the person's own
+		// messages there are removed and the other keeps a closed conversation.
+		func(tx *sql.Tx) error { return directAccountGone(ctx, tx, acct) },
+	}
+	for _, step := range steps {
+		if err := s.tx(ctx, step); err != nil {
+			return media, err
+		}
+	}
+	for _, q := range accountRowsGone {
+		if err := s.purgeRows(ctx, q, acct); err != nil {
+			return media, err
+		}
+	}
+	_, err := s.DB.ExecContext(ctx, `DELETE FROM server_settings WHERE key = ?`, purgeKey(acct))
+	return media, err
+}
+
+// purgeRows runs one cleanup statement for acct. A DELETE runs in batches of
+// purgeBatch rows, each its own transaction; a table without a rowid, or an
+// UPDATE, runs as one statement.
+func (s *Store) purgeRows(ctx context.Context, q string, acct int64) error {
+	args := []any{acct}
+	if strings.Count(q, "?") == 2 {
+		args = append(args, acct)
+	}
+	if m := purgeDelete.FindStringSubmatch(q); m != nil {
+		batched := fmt.Sprintf(`DELETE FROM %s WHERE rowid IN (SELECT rowid FROM %s WHERE %s LIMIT %d)`, m[1], m[1], m[2], purgeBatch)
+		for {
+			res, err := s.DB.ExecContext(ctx, batched, args...)
+			if err != nil {
+				if strings.Contains(err.Error(), "rowid") {
+					break // WITHOUT ROWID: one statement below
+				}
+				return err
+			}
+			if n, _ := res.RowsAffected(); n < int64(purgeBatch) {
+				return nil
+			}
+		}
+	}
+	_, err := s.DB.ExecContext(ctx, q, args...)
+	return err
+}
+
+var purgeDelete = regexp.MustCompile(`(?s)^DELETE FROM ([a-z_]+) WHERE (.+)$`)
+
+// accountRowsGone: the account's own rows, removed after the short transaction
+// of DeleteAccount (ROB-10). The first statements read the members of the
+// account (mine), which stay, so the order does not matter for correctness.
+var accountRowsGone = append([]string{
+	// Own notes (ownnotes.go): the person took their export before
+	// deleting; nothing of them stays, not in a band, a takeaway or
+	// own_notes_left.
+	`DELETE FROM ink_private WHERE member_id IN ` + mine,
+	`DELETE FROM margin_notes WHERE member_id IN ` + mine,
+	`DELETE FROM own_sounds WHERE member_id IN ` + mine,
+	`DELETE FROM own_notes_left WHERE account_id = ?`,
+	`UPDATE departures SET takeaway = json_remove(takeaway, '$.eigen_inkt', '$.kanttekeningen') WHERE member_id IN ` + mine + ` AND json_valid(takeaway)`,
+	// As when a lid removes a member: their invite links and picture go.
+	`DELETE FROM invites WHERE member_id IN ` + mine + ` OR created_by IN ` + mine,
+	`DELETE FROM member_avatars WHERE member_id IN ` + mine,
+	// The days a quiet spell of mine was told (drift.go): mine only.
+	`DELETE FROM quiet_told WHERE member_id IN ` + mine,
+	// The kladblok (pad.go): lines for Alleen ik go; band lines stay with the name.
+	`DELETE FROM pad_lines WHERE scope = 'me' AND author_id IN ` + mine,
+	`DELETE FROM release_saves WHERE account_id=?`,
+	`DELETE FROM release_listeners WHERE account_id=?`,
+	`DELETE FROM musician_cards WHERE account_id = ?`,
+	`DELETE FROM card_follows WHERE account_id = ?`,
+	`DELETE FROM events WHERE owner_account = ?`,
+	`DELETE FROM invaller_requests WHERE owner_account = ?`,
+	`DELETE FROM event_rsvps WHERE account_id = ? AND member_id IS NULL`,
+	`UPDATE scene_people SET name='Oud-lid',account_id=NULL WHERE account_id=?`,
+	// The Spotify slots, refusal and the playlist ids it made (spotify.go).
+	`DELETE FROM spotify_slots WHERE account_id = ?`,
+	`DELETE FROM server_settings WHERE key = 'spotify_refused:' || ?`,
+	`DELETE FROM provider_playlists WHERE account_id = ?`,
+	// The prikbord: my own person posts and saved searches go; a band post stays the band's.
+	`DELETE FROM prikbord_posts WHERE account_id = ? AND workspace_id IS NULL`,
+	`DELETE FROM prikbord_searches WHERE account_id = ?`,
+	// The invallerlijst (invaller.go): my opt-in and every ask and answer of mine.
+	`DELETE FROM invaller_optin WHERE account_id = ?`,
+	`DELETE FROM dep_jobs WHERE account_id = ?`, // Invalwerk (invalwerk.go)
+	`DELETE FROM invaller_instruments WHERE account_id = ?`,
+	`DELETE FROM invaller_free WHERE account_id = ?`,
+	`DELETE FROM invaller_asks WHERE account_id = ?`,
+	`DELETE FROM scene_notices WHERE kind = 'inval' AND (account_id = ? OR about_account = ?)`,
+	// Nummers die ik ken (repertoire.go): my list and its snapshot.
+	`DELETE FROM tunebook WHERE account_id = ?`,
+	`DELETE FROM tunebook_snap WHERE account_id = ?`,
+	`DELETE FROM tunebook_snap_at WHERE account_id = ?`,
+	`DELETE FROM jam_comparisons WHERE account_id = ?`,
+	`UPDATE prikbord_reactions SET state = 'withdrawn' WHERE account_id = ? AND state = 'open'`,
+	`DELETE FROM push_marks WHERE account_id = ?`,
+	// E-mail (mail.go): the address, its watermark and send log.
+	`DELETE FROM mail_addresses WHERE account_id = ?`,
+	`DELETE FROM mail_marks WHERE account_id = ?`,
+	`DELETE FROM mail_sent WHERE account_id = ?`,
+	`DELETE FROM account_alerts WHERE account_id = ?`,
+	`DELETE FROM account_settings WHERE account_id = ?`,
+	`DELETE FROM server_settings WHERE key GLOB 'machine_status:*' AND value=CAST(? AS TEXT)`,
+	`DELETE FROM join_requests WHERE account_id = ?`,
+	// "Nog eens samen spelen" (samen.go): ticks both ways, pairs,
+	// matches, and the bell notices about this person.
+	`DELETE FROM samen_ticks WHERE from_account = ? OR to_account = ?`,
+	`DELETE FROM samen_pairs WHERE a = ? OR b = ?`,
+	`DELETE FROM samen_matches WHERE a = ? OR b = ?`,
+	`DELETE FROM scene_notices WHERE kind = 'samen' AND (account_id = ? OR about_account = ?)`,
+}, append(momentsGone, tourGone...)...)
 
 // farewellAll ends every current membership of acct (gone: member → band)
 // with the person's choices; see DeleteAccount.

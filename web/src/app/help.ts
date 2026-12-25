@@ -422,7 +422,8 @@ main .view:has(.helpbox[data-user]:not([data-mode=closed])) .momc{display:none}
 #vIk .pagewrap:has(>.helpbox[data-mode=closed]+#ikOverview:not([hidden])){position:relative}
 #vIk .helpbox[data-mode=closed]:has(+#ikOverview:not([hidden])){position:absolute;top:10px;right:10px;width:auto;z-index:2}
 #vIk .helpbox[data-mode=closed]:has(+#ikOverview:not([hidden])) .helpbtn span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-#vIk .helpbox[data-mode=closed]+#ikOverview:not([hidden]) .tkoptext{padding-right:44px}}`;
+#vIk .helpbox[data-mode=closed]+#ikOverview:not([hidden]) .tkoptext{padding-right:44px}}
+@media (pointer:coarse){.helpcard .row>*{min-height:44px}} /* COH-12: the same targets for a finger at any width */`;
 function css() {
   if (!document.getElementById('helpCss')) document.head.append(Object.assign(document.createElement('style'), { id: 'helpCss', textContent: CSS }));
 }
