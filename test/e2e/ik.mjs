@@ -392,8 +392,8 @@ try {
   await m54four(A, 'mijnnotities', () => A.go('/b/de-wolven/ik/aantekeningen').then(() => A.until(`return !!document.querySelector('#knPadHere li')`)));
   // Instellingen: the players heading is Spelers; Scene: the releases tab is Uitgebracht (M54, A2 COH-9).
   await A.size(1440, 900); await A.go('/b/de-wolven/ik/instellingen');
-  check(await A.until(`return [...document.querySelectorAll('#vIk h2,#vIk h3,#vIk legend')].some(h=>h.textContent.trim()==='Spelers')`), 'M54: Instellingen names the players Spelers');
-  await m54four(A, 'spelers', async () => { await A.go('/b/de-wolven/ik/instellingen'); await A.until(`return [...document.querySelectorAll('#vIk h2,#vIk h3,#vIk legend')].some(h=>h.textContent.trim()==='Spelers')`); await A.ev(`[...document.querySelectorAll('#vIk h2,#vIk h3,#vIk legend')].find(h=>h.textContent.trim()==='Spelers').scrollIntoView({block:'start'})`) });
+  check(await A.until(`return [...document.querySelectorAll('#ikGroups .sgroup>.sgh>span')].some(h=>h.textContent.trim()==='Spelers en diensten')`), 'M54: Instellingen names the players group Spelers en diensten');
+  await m54four(A, 'spelers', async () => { await A.go('/b/de-wolven/ik/instellingen'); await A.until(`return [...document.querySelectorAll('#ikGroups .sgroup>.sgh>span')].some(h=>h.textContent.trim()==='Spelers en diensten')`); await A.ev(`[...document.querySelectorAll('#ikGroups .sgroup>.sgh>span')].find(h=>h.textContent.trim()==='Spelers en diensten')?.closest('.sgroup')?.scrollIntoView({block:'start'})`) });
   await A.size(1440, 900); await A.go('/scene/luisteren');
   check(await A.until(`return [...document.querySelectorAll('a[href="/scene/luisteren"]')].some(a=>a.textContent.includes('Uitgebracht'))`), 'M54: the Scene tab is Uitgebracht');
   await m54four(A, 'scene', () => A.go('/scene/luisteren').then(() => A.until(`return [...document.querySelectorAll('a[href="/scene/luisteren"]')].some(a=>a.offsetWidth>0)||true`)));

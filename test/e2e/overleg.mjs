@@ -200,20 +200,20 @@ try {
   await B.until(`return document.querySelector('#inspB .cvl')?.textContent.includes('proberen')`);
   // M54 (A2 COH-2): the composer says who reads it, and the field is described by that line.
   check(await B.ev(`const ta=document.querySelector('#inspB .cvf textarea'),p=document.getElementById(ta?.getAttribute('aria-describedby')||'-');return !!p&&p.classList.contains('cvaud')&&p.textContent.includes('De band leest dit')`), 'M54: a band thread\'s composer says De band leest dit');
-  if (SHOTS) {
-    const url = await B.ev('return location.pathname+location.search');
-    for (const [w, h] of [[1440, 900], [390, 844]]) for (const dark of [false, true]) {
-      await B.size(w, h); await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(500);
-      await B.ev(`document.querySelector('.cvaud')?.scrollIntoView({block:'center'})`); await sleep(150);
-      await B.shot(`${SHOTS}/m54-composer-${w}-${dark ? 'dark' : 'light'}.png`);
-    }
-    await B.send('Emulation.setEmulatedMedia', { features: [] }); await B.size(1440, 900); await B.go(url); await B.until(`return !!document.querySelector('#inspB .cvf textarea')`);
-  }
   await B.type('#inspB .cvf textarea', 'Goed plan');
   await B.ev(`document.querySelector('#inspB .cvf').requestSubmit()`);
   check(await B.until(`return document.querySelector('#inspB .cvl')?.textContent.includes('Goed plan')&&!document.querySelector('#bTalk .tkrow.unread')`), 'band thread: B reads and replies');
   await A.send('Page.bringToFront');
   check(await A.until(`return document.querySelector('#inspB .cvl')?.textContent.includes('Goed plan')`), 'live: the reply reaches A');
+  if (SHOTS) { // M54 visual review: the composer's who-reads line
+    const [w0, h0] = await A.ev('return [innerWidth, innerHeight]');
+    for (const [w, h] of [[1440, 900], [390, 844]]) for (const dark of [false, true]) {
+      await A.size(w, h); await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(500);
+      await A.ev(`document.querySelector('.cvaud')?.scrollIntoView({block:'center'})`); await sleep(150);
+      await A.shot(`${SHOTS}/m54-composer-${w}-${dark ? 'dark' : 'light'}.png`);
+    }
+    await A.send('Emulation.setEmulatedMedia', { features: [] }); await A.size(w0, h0); await sleep(300);
+  }
 
   // Kiezen (K38): one route. B proposes from Overleg with the same form as in
   // Liedjes; the proposal is a song on Suggestie at once, with its vote on the song.
