@@ -3,6 +3,7 @@ package vaultcodec
 import (
 	"bufio"
 	"context"
+	"errors"
 	"io"
 	"os"
 	"strconv"
@@ -23,6 +24,9 @@ type reader struct {
 	pos, index int64
 	data       []byte
 	pin        *entry
+	// plain is a legacy object without the header (Config.AllowPlain),
+	// handed out as it is; format is then unset except Size.
+	plain io.ReadSeekCloser
 }
 
 // Get always checks the remote header and exact encoded size. The cache
@@ -38,6 +42,9 @@ func (s *Storage) GetUncached(ctx context.Context, k string) (io.ReadSeekCloser,
 	if err != nil {
 		return nil, err
 	}
+	if r.plain != nil {
+		return r.plain, nil
+	}
 	r.bulk = bufio.NewReaderSize(r.raw, 1<<20)
 	r.nextOffset = -1
 	return r, nil
@@ -47,6 +54,9 @@ func (s *Storage) readStream(ctx context.Context, k string, c *cache) (io.ReadSe
 	r, err := s.get(ctx, k, c)
 	if err != nil {
 		return nil, err
+	}
+	if r.plain != nil {
+		return r.plain, nil
 	}
 	return r, nil
 }
@@ -66,7 +76,27 @@ func (s *Storage) get(ctx context.Context, k string, c *cache) (*reader, error) 
 		return nil, err
 	}
 	f := new(format)
-	if err = readExact(raw, f.header[:]); err == nil {
+	n, err := io.ReadFull(raw, f.header[:])
+	if s.cfg.AllowPlain && (err == nil || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)) && (n < len(version) || string(f.header[:len(version)]) != version) {
+		// An original from before the codec: hand it out as it is. The
+		// handle stays registered, so Delete still revokes it.
+		size, err := raw.Seek(0, io.SeekEnd)
+		if err == nil {
+			_, err = raw.Seek(0, io.SeekStart)
+		}
+		if err != nil {
+			r.detach()
+			raw.Close()
+			return nil, err
+		}
+		f.Info = Info{Size: size}
+		r.plain, r.format = plainReader{raw, r}, f
+		return r, nil
+	}
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		err = ErrIntegrity
+	}
+	if err == nil {
 		err = s.bind(f, k, false)
 	}
 	if err == nil {
@@ -88,10 +118,15 @@ func (s *Storage) get(ctx context.Context, k string, c *cache) (*reader, error) 
 	return r, nil
 }
 
+// Inspect reads an object's header: its size and key id. A legacy plain
+// object (AllowPlain) reports an empty Format and KeyID.
 func (s *Storage) Inspect(ctx context.Context, k string) (Info, error) {
 	r, err := s.get(ctx, k, nil)
 	if err != nil {
 		return Info{}, err
+	}
+	if r.plain != nil {
+		return Info{Size: r.Size}, r.plain.Close()
 	}
 	return r.Info, r.Close()
 }
@@ -99,6 +134,19 @@ func (s *Storage) Inspect(ctx context.Context, k string) (Info, error) {
 func (s *Storage) Stat(ctx context.Context, k string) (int64, error) {
 	info, err := s.Inspect(ctx, k)
 	return info.Size, err
+}
+
+// plainReader is a legacy object handed out as it is; closing it
+// unregisters the stream.
+type plainReader struct {
+	io.ReadSeekCloser
+	r *reader
+}
+
+func (p plainReader) Close() error {
+	err := p.ReadSeekCloser.Close()
+	p.r.detach()
+	return err
 }
 
 func (r *reader) release() {

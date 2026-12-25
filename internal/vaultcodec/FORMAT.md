@@ -8,6 +8,8 @@ Back up the original target identity, exact object names, database, versioned da
 
 A recovery needs the same target identity and `integrity.key`, even in plaintext mode. Supply all historical encryption keys under their original names. Verify a complete `GetUncached` read against the size and plaintext SHA-256 in the restored database. `Inspect` and `Stat` authenticate the header and check total length. Only reading the payload authenticates its contents.
 
+A store that held raw objects before it was wrapped (the S3 bucket) sets `AllowPlain`: an object without the `AKVLT001` magic is read as it is, unauthenticated by the codec, and the caller checks it against its recorded size and digest. `SetActiveKey` changes the key for new writes at runtime (empty: plaintext).
+
 To rotate encryption keys, install and back up a fresh key under a new ID, check recovery independently, then change `ActiveKey` for new writes. Empty selects plaintext. Existing files carry their own settings. Missing or wrong keys fail closed. Keep old keys through the lifetime of copies and backups. Never change `integrity.key` in place. Migrating old copies requires a fresh object name, verified copy, transactional pointer switch and retention of the old copy for rollback.
 
 ## Byte layout

@@ -440,7 +440,7 @@ Recording originals, Partijen and media originals can go to one private S3-compa
 1. Set `AKKOORD_S3_ENDPOINT` (an HTTPS origin), `AKKOORD_S3_BUCKET` and `AKKOORD_S3_REGION`, or the `-s3-…` flags, and the keys `AKKOORD_S3_ACCESS_KEY` and `AKKOORD_S3_SECRET_KEY` only in the service environment. They are never stored in the database or in exports.
 2. Allow GET, HEAD, PUT and DELETE on objects under `akkoord/originals/` and listing that prefix.
 3. Restart. Beheer → Machines (`/beheer?tab=machines`) then shows the storage choice: keep everything here, keep a copy in the bucket, or keep originals only there. Each copy is read back and checked before a local original is removed.
-4. Tell your bands: the provider holds the original audio, private uploads included.
+4. Akkoord encrypts what it puts in the bucket by default, with keys in the `storage/` folder next to the database (they go into every backup; keep that folder with the database). Beheer → Machines → Opslag van opnames → *Versleuteling* switches it off or on for new files and counts what the bucket holds; files already there stay as they are. With it off, tell your bands: the provider can listen to the original audio, private uploads included.
 
 S3 and a [machine with the duty Opnames bewaren](#optional-recordings-on-a-machine) are alternatives; choose one. A database backup alone cannot restore objects in a bucket; a backup folder or a machine with the duty Back-ups also keeps a sealed copy of every original that lives only there ([Backups](#backups)).
 

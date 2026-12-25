@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 )
 
 var validID = regexp.MustCompile("^[0-9a-f]{32}$")
@@ -108,6 +109,60 @@ func InitConfig(dir string) (Config, error) {
 	}
 	return c, os.Rename(tmp, filepath.Join(dir, "config.json"))
 }
+
+// EncryptionKey returns the key id to seal new objects with when an admin
+// switches encryption on: the most recent encryption key already in the
+// folder (switching off never deletes one, older objects need it), or a
+// fresh one. The key itself never leaves the folder.
+func EncryptionKey(dir string) (string, error) {
+	keys := filepath.Join(dir, "keys")
+	names, _ := filepath.Glob(filepath.Join(keys, "*.key"))
+	best, bestAt := "", int64(0)
+	for _, n := range names {
+		id := strings.TrimSuffix(filepath.Base(n), ".key")
+		st, err := os.Lstat(n)
+		if id == "integrity" || err != nil || !st.Mode().IsRegular() || st.Size() != 32 || st.Mode().Perm()&0o077 != 0 || !validKeyID.MatchString(id) {
+			continue
+		}
+		if at := st.ModTime().UnixNano(); best == "" || at > bestAt {
+			best, bestAt = id, at
+		}
+	}
+	if best != "" {
+		return best, nil
+	}
+	if err := os.MkdirAll(keys, 0o700); err != nil {
+		return "", err
+	}
+	var id [12]byte
+	rand.Read(id[:])
+	name := hex.EncodeToString(id[:])
+	var k [32]byte
+	rand.Read(k[:])
+	f, err := os.OpenFile(filepath.Join(keys, name+".key"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return "", err
+	}
+	_, err = f.Write(k[:])
+	if e := f.Close(); err == nil {
+		err = e
+	}
+	if err == nil {
+		err = syncDir(keys)
+	}
+	return name, err
+}
+
+func syncDir(dir string) error {
+	d, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	return d.Sync()
+}
+
+var validKeyID = regexp.MustCompile("^[a-zA-Z0-9_-]{1,48}$")
 
 // WriteConfig replaces config.json atomically (an admin switched "only on
 // the machine" in Beheer). The id and keys never change here.

@@ -20,6 +20,7 @@ import { onLive } from './live.ts';
 import { badgePills, bandStateText, type Badge } from './badges.ts';
 import { workerCSS, partsState, storageState, type StorageWorker, type PlacementBand, type PlacementReport } from './adminworkers.ts';
 import { drawRuns, runsCSS } from './adminruns.ts';
+import { sealBlock, bindSeal, sealCSS } from './adminseal.ts';
 import { paintMove, drawMachineCards, linkedCSS, machinesLayout, showCard } from './adminmachines.ts';
 import type { OvMachine, Overview as MachinesOverview } from './machinesview.ts';
 import { bytes } from './units.ts';
@@ -111,6 +112,7 @@ ${listStyle}
 ${dashboardStyle}
 ${stemLoadCSS}
 ${workerCSS}
+${sealCSS}
 ${linkedCSS}
 ${runsCSS}
 ${partPolicyCSS}
@@ -1684,7 +1686,7 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false, report?:(p:Plac
   const [stLabel,stHint,stWarn]=storageState(data);
   box.innerHTML=`<div class="admrow"><h3 class="grow">${icon('wave')} ${uiText('uiBeheer.opslagVanOpnames')}</h3>${fixed?'':`<span class="admpill${stWarn?' warn':''}" data-storage-state>${esc(worker?.name&&worker.machine?worker.name+' · ':'')}${esc(stLabel)}</span>`}<button class="sm" data-refresh>${uiText('uiLiedjes.vernieuwen')}</button></div>
     ${!fixed&&stHint?`<p class="small admworkerhint${stWarn?' warn':''}" data-storage-hint>${stHint}</p>`:''}
-    ${!fixed&&worker?.machine?`<p class="small" data-protection>${storageProtection(worker)}</p>`:''}
+    ${!fixed&&data.encryption?sealBlock(data.encryption,worker?.name||uiText('adminMsg.storage')):!fixed&&worker?.machine?`<p class="small" data-protection>${storageProtection(worker)}</p>`:''}
     ${!fixed?`<p class="small" data-durable><b>${esc(labels[data.default]||uiText('uiOverleg.opDezeServer'))}</b> · ${storageSize(totals('LocalBytes'))} ${uiText('uiBeheer.aanOpnamesEn')} ${storageSize(totals('LocalPartBytes'))} ${uiText('uiBeheer.aanSporenLokaal')} ${worker?.machine?`${uiText('adminMsg.cache', {used:storageSize(worker.cache),max:storageSize(worker.limit)})}`:''}</p>`:''}
     <p class="small" data-space>${space.known?uiText('beheer.free',{size:size(space.free)}):uiText('ov.noFree')} · ${uiText('beheer.reserve',{size:size(space.reserve)})} · ${size(space.pending)} ${uiText('uiBeheer.voorLopendeUploads')}</p>
     ${space.paused?`<p role="alert">${uiText('uiBeheer.weinigSchijfruimteVerwerkingWachtTot')}</p>`:''}
@@ -1710,6 +1712,7 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false, report?:(p:Plac
         :data.s3?'':`${uiText('uiBeheer.opslagVanDezeBand')} <b>${uiText('uiLiedjes.opDezeServer')}</b>. ${link('Machines','machines')}`})()}</p>${data.s3&&!onCard?`<form class="admpl"><div></div><div></div>${save}</form>`:''}`:''}
     <p class="small" role="status"></p><p class="small admderived" data-derived></p>`;
   bindStorageAudit(box);
+  if(!fixed)bindSeal(box,data.encryption,worker?.session,()=>void drawStorage(box,current(),fixed,report));
   const forms=[...box.querySelectorAll<HTMLFormElement>('form')];
   const global=forms.find(f=>!f.querySelector('[name=band]')&&f.querySelector('[name=policy]'));
   const one=forms.find(f=>f.querySelector('[name=band]'))||(fixed?forms[forms.length-1]:undefined);
