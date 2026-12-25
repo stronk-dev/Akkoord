@@ -268,7 +268,8 @@ const CSS = `
   #vToday .tkop.long .tksum{font-size:20px}
   .tiled>.tile[data-sd=strip]:not(.tlist){display:grid}
   .tiled>.tile[data-sp=strip]:not(.tlist){display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-  .tiled>.tile[data-sp=strip] .tmain{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;flex:1}
+  .tiled>.tile[data-sp=strip] .tmain{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;flex:1 1 12em}
+  .tiled>.tile[data-sp=strip] .tlines{flex-basis:100%}
   .tiled>.tile[data-sp=strip] .tv{font-size:18px}
   .tquick [data-q=record]{order:0}
 }
