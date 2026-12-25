@@ -12,7 +12,7 @@ import { staleWorkKeys, workOwners } from '../music/workedits.ts';
 import { onLive } from './live.ts';
 import { isoLocal } from './quorum.ts';
 import {
-  selection, keepPaths, evictions, needsOfSet, needsOfEvent, missing, relPath, reasonText, BASE, plannerPath, songPaths, ownPath, remarkPath,
+  selection, keepPaths, evictions, needsOfSet, needsOfEvent, missing, relPath, reasonText, BASE, plannerPath, songPaths, ownPath, remarkPath, keptPdfs, pdfPath, type PdfRead,
   keptVersions, type Keep, type PEvent, type PSet, type Head,
 } from './offlineplan.ts';
 
@@ -38,11 +38,12 @@ const canKeep = () => 'serviceWorker' in navigator && /^https:|^http:\/\/(localh
 
 type Why = '' | 'storage' | 'network';
 /** One fetch for the cache (the owner header lets the service worker store it). */
-async function getFor(who: string, p: string, opts: { download?: boolean; keep?: boolean } = {}): Promise<{ j: any; why: Why }> {
+async function getFor(who: string, p: string, opts: { download?: boolean; keep?: boolean; raw?: boolean } = {}): Promise<{ j: any; why: Why }> {
   try {
     const r = await fetch(p, { headers: { 'X-Akkoord': '1', ...(opts.keep === false ? {} : { 'X-Akkoord-Owner': who }), ...(opts.download ? { 'X-Akkoord-Download': '1' } : {}) }, credentials: 'same-origin' });
     if (r.headers.get('X-Akkoord-Offline')) return { j: null, why: 'network' };
     if (r.headers.get('X-Akkoord-Cache-Failed')) return { j: null, why: 'storage' };
+    if (r.ok && opts.raw) { await r.arrayBuffer(); return { j: true, why: '' } } // a PDF (M29): kept by the worker, not read here
     return r.ok ? { j: await r.json(), why: '' } : { j: null, why: r.status >= 500 ? 'network' : '' };
   } catch { return { j: null, why: 'network' } }
 }
@@ -51,7 +52,7 @@ let generation = 0;
 // Only ids, revision stamps, counts and dates in localStorage. The service
 // worker owns all private content and checks the owner on every cache hit.
 interface Stamp extends Head { versions: boolean; semis?: number; capo?: number | null }
-interface Saved { keep: Keep; sets: PSet[]; extra: number[]; why: Why; stamps: Record<number,Stamp>; pending: string[] }
+interface Saved { keep: Keep; sets: PSet[]; extra: number[]; why: Why; stamps: Record<number,Stamp>; pending: string[]; pdfs?: PdfRead[] }
 interface OfflineIndex { songs: Head[]; events: PEvent[] }
 type View = { song: number; semis: number; capo: number | null };
 let capacity = '', persistInfo = '', requested = false;
@@ -104,10 +105,10 @@ async function verify(who: string, settle = true) {
   // A song with no confirmed timing or no open remark has no such cache
   // entry. Retain optional entries through eviction without requiring one for every song.
   const optional=(p:string)=>p.endsWith('/alignments')||p.endsWith('/comments');
-  const required=[...keepPaths(saved.keep,saved.extra)].filter(p=>!optional(p));
+  const required=[...keepPaths(saved.keep,saved.extra,saved.pdfs)].filter(p=>!optional(p));
   ready.set('all', missing([...required,...saved.pending.filter(optional)], have));
-  for (const id of saved.keep.sets) ready.set('set:' + id, missing(needsOfSet(id, saved.sets.find(s => s.id === id)), have));
-  for (const e of saved.keep.events) ready.set('ev:' + e.id, missing(needsOfEvent(e, saved.sets), have));
+  for (const id of saved.keep.sets) ready.set('set:' + id, missing(needsOfSet(id, saved.sets.find(s => s.id === id), saved.pdfs), have));
+  for (const e of saved.keep.events) ready.set('ev:' + e.id, missing(needsOfEvent(e, saved.sets, saved.pdfs), have));
   if (settle) phase = [...ready.values()].every(m => !m.total) ? 'klaar' : 'deels';
 }
 /** Could not refresh: say what is here, and why the rest is not. */
@@ -169,9 +170,9 @@ async function keepBand(b: MyBand, stale: () => boolean) {
   const key = nextKey(b.slug, who), prev = loadSaved(key);
   let why: Why = '';
   const pending = new Set<string>();
-  const get = async (p: string, download = false) => {
+  const get = async (p: string, download = false, raw = false) => {
     if (stale()) return null;
-    const r = await getFor(who, '/api/b/'+b.slug+p.slice(4), {download});
+    const r = await getFor(who, '/api/b/'+b.slug+p.slice(4), {download, raw});
     if (r.why && why !== 'storage') why = r.why;
     if (r.j == null) pending.add(p);
     return r.j;
@@ -181,8 +182,8 @@ async function keepBand(b: MyBand, stale: () => boolean) {
     if (!m || m.id !== b.member || m.workspace.id !== b.id || !['lid','invaller'].includes(m.tier!)) return;
   }
   const today = isoLocal(new Date());
-  const [index, sets, views]: [OfflineIndex, PSet[], View[]] = await Promise.all([
-    get('/api/offline?from='+today), get('/api/setlists'), get('/api/myviews')
+  const [index, sets, views, reads]: [OfflineIndex, PSet[], View[], PdfRead[] | null] = await Promise.all([
+    get('/api/offline?from='+today), get('/api/setlists'), get('/api/myviews'), get('/api/readings')
   ]);
   if (stale()) return;
   if (!index || !Array.isArray(sets) || !Array.isArray(views)) {
@@ -193,10 +194,12 @@ async function keepBand(b: MyBand, stale: () => boolean) {
   const extra = keptVersions(index.songs, sets);
   const keptSets = sets.map(s => ({id:s.id, items:s.items.map(it => ({ song:it.song, version:it.version }))}));
   const stamps: Record<number,Stamp> = {};
-  const result = (): Saved => ({ keep, sets:keptSets, extra, stamps, why, pending:[...pending] });
+  // The PDFs this member reads the kept songs as (M29), kept like the songs.
+  const pdfs = keptPdfs(keep, Array.isArray(reads) ? reads.map(r => ({ song: r.song, file: r.file, rev: r.rev })) : prev?.pdfs ?? []);
+  const result = (): Saved => ({ keep, sets:keptSets, extra, stamps, why, pending:[...pending], pdfs });
   if (active) { saved = result(); await verify(who,false); paint() }
   const cache = await cachedPaths(who);
-  const fixed = [...BASE.filter(p => p !== '/api/myviews' && p !== '/api/setlists'), ...keep.months.map(plannerPath),
+  const fixed = [...BASE.filter(p => p !== '/api/myviews' && p !== '/api/setlists' && p !== '/api/readings'), ...keep.months.map(plannerPath),
     ...keep.sets.flatMap(id => [`/api/setlists/${id}`,`/api/songroles?set=${id}`]), ...keep.events.map(e=>`/api/songroles?event=${e.id}`), ...keep.events.filter(e => e.kind === 'repetitie').map(e => `/api/agenda/${e.id}`)];
   await batch(fixed, p => get(p), stale);
 
@@ -231,7 +234,13 @@ async function keepBand(b: MyBand, stale: () => boolean) {
     stamps[h.id] = stamp;
   }, stale);
   if (stale()) return;
-  const keepSet = keepPaths(keep, extra);
+  const keptRev = new Map((prev?.pdfs ?? []).map(r => [pdfPath(r), r.rev]));
+  await batch(pdfs, async r => {
+    const p = pdfPath(r);
+    if (!cache.has(p) || keptRev.get(p) !== r.rev || prev?.pending.includes(p)) await get(p, false, true);
+  }, stale);
+  if (stale()) return;
+  const keepSet = keepPaths(keep, extra, pdfs);
   const c = await caches.open(bucket(who));
   for (const p of evictions([...cache.keys()], keepSet)) {
     if (stale()) return;

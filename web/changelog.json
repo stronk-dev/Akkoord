@@ -1,5 +1,18 @@
 [
   {
+    "id": "2026-12-25-pdf-op-het-podium",
+    "date": "2026-12-25",
+    "title": "Een PDF lezen op het Podium",
+    "items": [
+      "Lees je een nummer liever van de PDF van de arrangeur? Voeg hem toe bij Bronnen, tik op de PDF en kies Lezen op het Podium. Alleen jij leest dan die PDF; de rest van de band houdt de tekst.",
+      "Op het Podium en in de set zijn de pagina's van de PDF de pagina's van het nummer. Je pedaal bladert ze om en gaat na de laatste naar het volgende nummer. Bij Samen volg je het nummer, je pagina's blijven van jou.",
+      "Klopt de PDF vanavond niet, kies dan bij Dit liedje Bandtekst lezen. Een nieuwere versie zet je erin met Vervangen; wie hem leest, leest dan die.",
+      "De PDF's van de nummers voor je volgende afspraken staan ook offline op je apparaat.",
+      "Teken met je pen op de pagina's van je PDF, net als op het blad. Die aantekeningen zie alleen jij, ook offline. Vervang je de PDF door een versie met evenveel pagina's, dan blijven ze staan; anders staan ze opzij en kun je ze wissen.",
+      "Verhuizen naar Akkoord leest nu ook Word- en LibreOffice-bestanden (.docx en .odt) en PDF's met tekst: akkoorden blijven boven de goede woorden staan, je ziet eerst een voorbeeld, en het originele bestand blijft bij het liedje."
+    ]
+  },
+  {
     "id": "2026-12-25-snelle-tik",
     "date": "2026-12-25",
     "title": "Een snelle tweede tik telt",

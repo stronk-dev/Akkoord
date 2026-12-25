@@ -1245,6 +1245,9 @@ func mergeMemberTx(ctx context.Context, tx *sql.Tx, from, into int64) error {
 		// Own keys sounds (W80): the remaining member's own win.
 		`INSERT OR IGNORE INTO own_sounds(member_id, song_id, cue, patch, updated_at)
 			SELECT ?2, song_id, cue, patch, updated_at FROM own_sounds WHERE member_id = ?1`,
+		// PDF reading views (M29): the remaining member's own win.
+		`INSERT OR IGNORE INTO song_readings(member_id, song_id, file_id, updated_at)
+			SELECT ?2, song_id, file_id, updated_at FROM song_readings WHERE member_id = ?1`,
 		// Personal collecties belong to the account (moved below when it goes).
 		`UPDATE voicing_sheets SET owner_id = ?2 WHERE owner_id = ?1`,
 		`DELETE FROM work_items WHERE member_id = ?1 AND done_at IS NULL AND EXISTS (SELECT 1 FROM work_items o
