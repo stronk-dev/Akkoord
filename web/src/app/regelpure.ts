@@ -6,6 +6,8 @@ export interface Regel {
   slug: string; band?: string; event: number; day: string; part: string; kind: string; state: string; start?: string; rev: number;
   n: number; names?: string[]; kan: number; maybe: number; niet: number;
   remind?: boolean; reminded?: boolean; confirm?: boolean;
+  /** The line-up is played while someone is still silent (M38): Bevestigen goes beside Herinner. */
+  complete?: boolean;
   /** Whose standing answer for the date is older than six weeks (M22): asked again through the group link. */
   reask?: string[];
   /** The later dates of the same evening this line also stands for (foldEvenings). */
@@ -21,6 +23,22 @@ export function regelAction(r: Regel): 'remind' | 'reminded' | 'reask' | 'confir
   if (r.n > 0) return r.remind ? (r.reminded ? 'reminded' : 'remind') : '';
   if (r.reask?.length) return 'reask';
   return r.confirm ? 'confirm' : '';
+}
+
+export type RegelAct = 'confirm' | 'remind' | 'reminded' | 'share' | 'reask';
+/** The line's buttons (M38, A2 BC-5): while answers are open, Herinner (once per dagdeel and day) and Delen,
+ *  the date's group link that reaches the member who ignores the app (I21); Bevestigen first once the line-up is
+ *  complete, on a line for one date. Old standing answers: Opnieuw vragen. Everyone answered a voorstel: Bevestigen. */
+export function regelActions(r: Regel): RegelAct[] {
+  if (r.n > 0) {
+    const out: RegelAct[] = [];
+    if (r.confirm && !r.also?.length) out.push('confirm');
+    if (r.remind) out.push(r.reminded ? 'reminded' : 'remind');
+    out.push('share');
+    return out;
+  }
+  if (r.reask?.length) return ['reask'];
+  return r.confirm ? ['confirm'] : [];
 }
 
 /** The lines to draw and how many more wait in Komend. Wie antwoordt nog (W55) names the next gig the viewer may

@@ -249,6 +249,39 @@ try {
   }
   await dark(J, false); await J.size(390, 844);
 
+  // ---------- M38: Bevestigen once the line-up is complete, Delen beside Herinner ----------
+  // Jo's gig offer needs guitar (Jo) and bass (Pim); both say kan, Noor stays silent. Silence never counts (I21):
+  // the line offers Bevestigen and names Noor; Herinner and Delen sit beside it; Herinner says it reaches no one
+  // outside the app here (nobody turned notices on), Delen hands the chat the date's group link.
+  const M38 = ahead(5), joId = (await call(J, 'GET', '/api/me')).j.id;
+  const offer = (await call(J, 'POST', '/api/planner/events', { day: M38, part: 'avond', kind: 'optreden', state: 'voorstel', start: '21:00', place: 'Het Paard' })).j;
+  check((await call(J, 'PUT', `/api/planner/events/${offer.id}/lineup`, { slots: [{ role: 'gitaar', member: joId }, { role: 'bas', member: pimId }] })).status < 300, 'setup M38: guitar Jo, bass Pim');
+  for (const p of [J, P]) await call(p, 'PUT', '/api/planner/availability', { day: M38, part: 'avond', answer: 'kan' });
+  sql(`UPDATE reminder_days SET day='${ahead(-1)}'`);
+  await J.size(390, 844);
+  await J.go(`/b/${W}/`);
+  await J.until(`return document.getElementById('vToday')?.classList.contains('active')&&!!document.querySelector('#vToday .tkop')`, 9000);
+  const m38 = await J.until(`const r=document.querySelector('#tStraks [data-regel="${offer.id}"]');return r?{t:r.textContent.replace(/\\s+/g,' ').trim(),b:[...r.querySelectorAll('button')].map(b=>b.textContent.trim())}:null`, 9000);
+  check(!!m38 && /^Voorstel .*· compleet/.test(m38.t) && /nog geen antwoord: Noor/.test(m38.t) && m38.b.join('|') === 'Bevestigen|Herinner|Delen', 'M38: the complete offer: Voorstel … · compleet, names Noor, Bevestigen with Herinner and Delen', m38);
+  check(await J.ev(`const r=document.querySelector('#tStraks [data-regel="${offer.id}"]');return [...r.querySelectorAll('a,button')].every(b=>{const x=b.getBoundingClientRect();return x.height>=44&&x.right<=innerWidth+1&&x.left>=0})&&document.documentElement.scrollWidth<=innerWidth+1`), 'M38 (390): the line and its three buttons are 44 px targets, nothing sideways');
+  if (SHOTS) for (const [w, h] of [[390, 844], [1440, 900]]) for (const dk of [false, true]) {
+    await J.size(w, h); await dark(J, dk); await sleep(300);
+    await J.ev(`document.querySelector('#tStraks [data-regel="${offer.id}"]')?.scrollIntoView({block:'center'})`); await sleep(150);
+    await J.shot(`${SHOTS}/groepslink-m38-regel-${w}${dk ? '-dark' : ''}.png`);
+  }
+  await dark(J, false); await J.size(390, 844);
+  await J.ev(`window.__shared=[];navigator.share=async d=>{window.__shared.push(d)}`);
+  await J.click(`#tStraks [data-regel-share="${offer.id}"]`);
+  const m38Shared = await J.until(`return window.__shared[0]?.text||null`, 8000);
+  check(new RegExp(`/prik/a${offer.id}-`).test(m38Shared || ''), 'M38: Delen hands the group chat the date\'s own group link', m38Shared);
+  await J.click(`#tStraks [data-regel-remind="${offer.id}"]`);
+  const m38Toast = await J.until(`const t=document.getElementById('toast');return t&&!t.hidden&&t.textContent.includes('Noor')?t.textContent:null`, 8000);
+  check(/Geen melding voor Noor/.test(m38Toast || '') && /groep/.test(m38Toast || ''), 'M38: Herinner says honestly it does not reach Noor outside the app', m38Toast);
+  if (SHOTS) await J.shot(`${SHOTS}/groepslink-m38-herinner-390.png`);
+  const m38Rev = (await call(J, 'GET', `/api/planner/events/${offer.id}`)).j?.rev;
+  await J.click(`#tStraks [data-regel-confirm="${offer.id}"]`);
+  check(await J.until(`return !document.querySelector('#tStraks [data-regel="${offer.id}"]')`, 9000) && sql(`SELECT state FROM events WHERE id=${offer.id}`) === 'bevestigd', 'M38: Bevestigen in place while Noor is silent; the line goes', m38Rev);
+
   // ---------- read-only band, and a cancelled date ----------
   const ws = (await call(J, 'GET', '/api/me')).j.workspace.id;
   cli('band', '-id', String(ws), '-pause');

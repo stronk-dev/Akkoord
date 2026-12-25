@@ -30,7 +30,7 @@ import { euro } from './potmoney.ts';
 import { spoor, type Loop } from './spoor.ts';
 import { beginTile, bindBegin, answerKom, readOnly, type BeginList } from './beginhier.ts';
 import { coversLine } from './coverline.ts';
-import { regelAction, regelRows, regelStanding, type Regel } from './regelpure.ts';
+import { regelActions, regelRows, regelStanding, type Regel } from './regelpure.ts';
 import { sendReminder } from './reminders.ts';
 
 type Shape = 'full' | 'aanhang' | 'home' | 'mixed' | 'wacht';
@@ -168,17 +168,23 @@ export function regelLine(r: Regel, w55 = false): string {
   // The date leads (the regelaar scans the week by day); on a phone the kind and names give way first.
   // Old standing answers (M22) are named like the silent ones: the regelaar asks them again.
   const reask = r.n > 0 ? [] : r.reask ?? [];
-  const head = `${when} · ${r.n > 0 ? tn('firstday.noAnswerYet', r.n) : reask.length ? tn('firstday.reaskHead', reask.length) : st.all ? tr('firstday.allCan') : tn('firstday.canOf', st.kan, { total: st.total })}`;
+  const acts = regelActions(r), complete = acts.includes('confirm') && r.n > 0;
+  // Compleet while someone is silent (M38, I21: silence never counts): the line says so and names who is silent.
+  const head = `${when} · ${complete ? tr('firstday.lineupComplete') : r.n > 0 ? tn('firstday.noAnswerYet', r.n) : reask.length ? tn('firstday.reaskHead', reask.length) : st.all ? tr('firstday.allCan') : tn('firstday.canOf', st.kan, { total: st.total })}`;
   // Another band's date names its band (R6 runs dates in two bands).
   const other = r.slug !== band() ? r.band ?? '' : '';
-  const rest = r.n > 0 ? [kind, other, names] : reask.length ? [kind, other, reask.slice(0, 3).join(', ')] : [kind, other];
-  const act = regelAction(r), aria = head;
-  const btn = act === 'remind' ? `<button type="button" class="sm" data-regel-remind="${r.event}" data-slug="${esc(r.slug)}" data-day="${esc(r.day)}" data-part="${esc(r.part)}" aria-label="${esc(tr('firstday.remind') + ': ' + aria)}">${icon('bell')} ${esc(tr('firstday.remind'))}</button>`
+  const rest = complete ? [kind, other, tr('firstday.silentList', { names })] : r.n > 0 ? [kind, other, names] : reask.length ? [kind, other, reask.slice(0, 3).join(', ')] : [kind, other];
+  const aria = head, data = `data-slug="${esc(r.slug)}" data-day="${esc(r.day)}" data-part="${esc(r.part)}"`;
+  const date = `data-kind="${esc(r.kind)}" data-start="${esc(r.start ?? '')}" data-state="${esc(r.state)}"`;
+  const button = (act: string) => act === 'remind' ? `<button type="button" class="sm" data-regel-remind="${r.event}" ${data} data-names="${esc(JSON.stringify(r.names ?? []))}" aria-label="${esc(tr('firstday.remind') + ': ' + aria)}">${icon('bell')} ${esc(tr('firstday.remind'))}</button>`
     : act === 'reminded' ? `<span class="small tregeldone" data-tip="${esc(tr('firstday.remindedToday'))}">${icon('check')} ${esc(tr('firstday.remindedShort'))}</span>`
-    : act === 'reask' ? `<button type="button" class="sm" data-regel-reask="${r.event}" data-slug="${esc(r.slug)}" data-day="${esc(r.day)}" data-part="${esc(r.part)}" data-kind="${esc(r.kind)}" data-start="${esc(r.start ?? '')}" data-state="${esc(r.state)}" aria-label="${esc(tr('firstday.reask') + ': ' + aria)}" data-tip="${esc(tr('firstday.reaskTip'))}">${icon('share')} ${esc(tr('firstday.reask'))}</button>`
+    : act === 'reask' ? `<button type="button" class="sm" data-regel-reask="${r.event}" ${data} ${date} aria-label="${esc(tr('firstday.reask') + ': ' + aria)}" data-tip="${esc(tr('firstday.reaskTip'))}">${icon('share')} ${esc(tr('firstday.reask'))}</button>`
+    // Delen beside Herinner (M38): the date's group link reaches who ignores the app's notices.
+    : act === 'share' ? `<button type="button" class="sm" data-regel-share="${r.event}" ${data} ${date} aria-label="${esc(tr('delen.askWho') + ': ' + aria)}" data-tip="${esc(tr('firstday.shareTip'))}">${icon('share')} ${esc(tr('delen.label'))}</button>`
     : act === 'confirm' ? `<button type="button" class="sm pri" data-regel-confirm="${r.event}" data-slug="${esc(r.slug)}" data-rev="${r.rev}" aria-label="${esc(tr('agenda.confirmAria', { what: `${kind} ${when}` }))}">${icon('check')} ${esc(tr('agenda.confirm'))}</button>` : '';
+  const btn = acts.map(button).join('');
   const hook = w55 ? `id="tWaiting" data-wait="${r.event}"` : `data-regel-open="${r.event}"`;
-  return `<div class="tkomrow tregel" data-regel="${r.event}"><a class="tline${w55 ? ' twait' : ''}" ${hook} href="/b/${esc(r.slug)}${afspraakPath(r.event)}?kom=1" data-band-link data-day="${esc(r.day)}" data-slug="${esc(r.slug)}">
+  return `<div class="tkomrow tregel${acts.length > 1 ? ' acts' : ''}" data-regel="${r.event}"><a class="tline${w55 ? ' twait' : ''}" ${hook} href="/b/${esc(r.slug)}${afspraakPath(r.event)}?kom=1" data-band-link data-day="${esc(r.day)}" data-slug="${esc(r.slug)}">
     <b>${esc(head)}</b> <span>${esc(rest.filter(Boolean).join(' · '))}</span>${btn ? '' : icon('right')}</a>${btn ? `<span class="tkans">${btn}</span>` : ''}</div>`;
 }
 /** S96 B5: the line under Kom je?'s Kan / Kan niet that names the dates of the dagdeel it covers. */
@@ -770,7 +776,12 @@ function bind(root: HTMLElement, s: Start, active: () => boolean) {
     void import('./planner.ts').then(m => m.openKomSheet(+a.dataset.regelOpen!, a.dataset.day!));
   }));
   root.querySelectorAll<HTMLButtonElement>('#tStraks [data-regel-remind]').forEach(b => b.onclick = () =>
-    void sendReminder(b, { event: +b.dataset.regelRemind!, day: b.dataset.day!, part: b.dataset.part! }, b.dataset.slug));
+    void sendReminder(b, { event: +b.dataset.regelRemind!, day: b.dataset.day!, part: b.dataset.part! }, b.dataset.slug, JSON.parse(b.dataset.names || '[]')));
+  // Delen beside Herinner (M38): the date's group link into the band's chat.
+  root.querySelectorAll<HTMLButtonElement>('#tStraks [data-regel-share]').forEach(b => b.onclick = () => {
+    const d = b.dataset;
+    void import('./groepslink.ts').then(m => m.shareDate({ id: +d.regelShare!, kind: d.kind!, day: d.day!, part: d.part, start: d.start || undefined, state: d.state }, isoLocal(new Date()), tr('delen.askWho'), d.slug));
+  });
   // Old standing answers (M22): the date's group link into the band's chat, never a push or mail.
   root.querySelectorAll<HTMLButtonElement>('#tStraks [data-regel-reask]').forEach(b => b.onclick = () => {
     const d = b.dataset;
