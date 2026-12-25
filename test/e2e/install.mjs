@@ -36,6 +36,7 @@ try {
   check(await a.ev(card), 'iPhone offers installation above songs');
   await shot(a, 'phone');
   await a.click('#sInstallGo');
+  await a.until(`return !!document.querySelector('${dialog}')`); // the steps wait for the account check on an iPhone (A2 M47)
   await shot(a, 'steps');
   check((await a.text(dialog)).includes('Zet op beginscherm') && (await a.text(dialog)).includes('Wat er komt offline'), 'Safari steps explain offline status');
   check(await a.ev('const d=document.querySelector("dialog[open]"); return d.scrollWidth<=d.clientWidth+1 && d.getBoundingClientRect().right<=innerWidth+1'), 'instructions fit phone width');
@@ -49,6 +50,7 @@ try {
   await a.go('/ik/instellingen');
   check(await a.ev(`return document.querySelector('[data-ios-offline]')?.textContent.includes('zeven dagen')`), 'Safari storage advice');
   await a.click('[data-ios-offline] [data-ik=install]');
+  await a.until(`return !!document.querySelector('${dialog}')`);
   check((await a.text(dialog)).includes('Safari'), 'settings still offers installation');
   await a.ev("localStorage.removeItem('akkoord.install.hidden')");
   await a.size(1024, 820);
