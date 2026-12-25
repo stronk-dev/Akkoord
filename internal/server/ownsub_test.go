@@ -60,6 +60,16 @@ func TestOwnRegularSubFirst(t *testing.T) {
 	if !onDrums || asks(vid) != 1 {
 		t.Fatalf("Vraag Vera: lineup %+v asks %d", res.Lineup, asks(vid))
 	}
+	// Vera finds the question in her bell.
+	var bell []store.Notice
+	want(t, vera.do("GET", "/api/notices", nil, &bell), 200)
+	inBell := false
+	for _, n := range bell {
+		inBell = inBell || n.Kind == "reminder" && n.Event == ev.ID
+	}
+	if !inBell {
+		t.Fatalf("Vera's bell: %+v", bell)
+	}
 	// The part is no longer open: a second ask is refused, and nothing rings twice.
 	want(t, noor.do("POST", ask, map[string]any{"role": "drums", "member": iid}, nil), 409)
 	// Putting Kees on the date through the line-up asks him once; saving again asks nobody again.

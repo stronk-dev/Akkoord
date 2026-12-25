@@ -118,6 +118,8 @@ try {
   // this date and asks her once; a later save of the line-up asks nobody again.
   const sql=q=>execFileSync('sqlite3',[db,'.timeout 3000',q],{encoding:'utf8'}).trim();
   const gig2=(await api(N,'POST','/api/planner/events',{day:day(8),part:'avond',kind:'optreden',state:'bevestigd',start:'20:30',place:'Zaal Noord'})).j;
+  await api(V,'PUT','/api/planner/roles',{roles:['basgitaar']}); // the voice fixture above rewrote the roles table
+  check((await api(N,'PUT',`/api/planner/events/${gig2.id}/lineup`,{slots:[{role:'zang',member:noor,own_part:true},{role:'bas',member:bram,own_part:true}]})).ok,'setup M37: Bram on bass for this gig');
   await api(B,'PUT','/api/planner/availability',{day:gig2.day,part:'avond',answer:'niet'});
   const row2=`#vAfspraak [data-b=kom] .plslot[data-member="${bram}"]`;
   for (const dark of [false,true]) for (const [w,h] of [[1440,900],[390,844]]) {
@@ -130,12 +132,13 @@ try {
   }
   await N.send('Emulation.setEmulatedMedia',{features:[]});
   await N.click(`${row2} [data-a=asksub]`);
-  check(await N.until(`return document.querySelector('#vAfspraak .plslot[data-role=bas]')?.textContent.includes('Vera')&&[...document.querySelectorAll('.toast')].some(t=>/Vera staat op bas/.test(t.textContent))`,9000),'M37: one tap puts Vera on the bass for this date');
+  check(await N.until(`return document.querySelector('#vAfspraak .plslot[data-role=bas]')?.textContent.includes('Vera')&&/Vera staat op bas/.test(document.getElementById('toast')?.textContent||'')`,9000),'M37: one tap puts Vera on the bass for this date',[await slot(N,'bas'),await N.ev(`return document.getElementById('toast')?.textContent`)]);
   const asked=()=>+sql(`SELECT count(*) FROM notices WHERE member_id=${vera} AND kind='reminder' AND event_id=${gig2.id}`);
   check(asked()===1,'M37: Vera is asked once',asked());
-  const cur=(await api(N,'GET',`/api/planner/events/${gig2.id}`)).j;
-  await api(N,'PUT',`/api/planner/events/${gig2.id}/lineup`,{slots:cur.lineup});
+  const lineup2=(await plan(N)).events.find(e=>e.id===gig2.id).lineup;
+  check(lineup2.some(s=>s.role==='bas'&&s.member===vera),'M37: the date\'s own line-up has Vera on bass',lineup2);
+  await api(N,'PUT',`/api/planner/events/${gig2.id}/lineup`,{slots:lineup2});
   check(asked()===1,'M37: saving the line-up again asks nobody twice',asked());
-  check(await V.until(`return (await (await fetch('/api/notices')).json()).some(n=>n.kind==='reminder'&&n.event===${gig2.id})`,8000),'M37: Vera finds the question in her bell');
+  check(await V.until(`return (await (await fetch('/api/notices')).json()).some(n=>n.kind==='reminder'&&n.event===${gig2.id})`,8000),'M37: Vera finds the question in her bell',[await V.ev(`return JSON.stringify(await (await fetch('/api/notices')).json()).slice(0,600)`),sql(`SELECT id,kind,event_id,day,what,by_member FROM notices WHERE member_id=${vera} ORDER BY id DESC LIMIT 3`)]);
 } catch (e) { console.error(e); check(false, 'threw: ' + e.message) }
 finish();
