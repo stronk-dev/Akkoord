@@ -126,7 +126,8 @@ try {
   await p.ev(`localStorage.setItem('akkoord.songs.view', JSON.stringify({sheet:'paper',edit:true,prev:true,list:true,strip:true}))`);
   await p.go('/liedjes/' + id);
   const note = await p.until("const b=document.getElementById('edNote');return b&&b.offsetWidth&&b.textContent.trim()", 8000);
-  check(note === '+ Aanwijzing', 'the editor adds an Aanwijzing above the line', note);
+  // Its caret marks the menu (affordance); it takes the place of the plus, the desktop bar has no room for both (integ-97).
+  check(note === 'Aanwijzing ▾', 'the editor adds an Aanwijzing above the line', note);
   for (const dark of [false, true]) { await theme(p, dark); await shot(p, `editor-1440-${dark ? 'dark' : 'light'}`) }
   await p.ev(`localStorage.removeItem('akkoord.songs.view')`);
   finish();
