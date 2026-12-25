@@ -1021,6 +1021,17 @@ async function entries(from = 0): Promise<SetEntry[]> {
 }
 
 interface MyView { song: number; semis: number; capo: number | null }
+/** The evening's Achter de hand for the printed set (W84): by title as under the set, each song in the band's version with my own view, no gig key. */
+async function reserveEntries(c: SetDoc): Promise<Extract<SetEntry, { kind: 'song' }>[]> {
+  const ids = app.me && c.id ? reserveRows(c).map(r => r.song) : [];
+  if (!ids.length) return [];
+  const [, my] = await Promise.all([loadDocs(ids), api<MyView[]>('GET', '/api/myviews', undefined, true)]);
+  const mine = new Map((my.ok ? my.j ?? [] : []).map(v => [v.song, { semis: v.semis, capo: v.capo ?? null }]));
+  return ids.flatMap(id => {
+    const d = docs.get(id);
+    return d ? [{ kind: 'song' as const, id, rev: d.rev, title: songOf(id)?.title || msg('songs.untitled'), body: d.body, chords: d.sheet?.chords ?? [], transpose: 0, capo: null, note: '', mine: mine.get(id) }] : [];
+  });
+}
 function stageEntries(c: SetDoc, from: number, docs: Map<number, SongDoc>, views: MyView[], title: (id:number) => string | undefined) {
   const mine = new Map(views.map(v => [v.song, { semis: v.semis, capo: v.capo ?? null }]));
   // A medley's songs run on from each other on stage (E88): no count-in, no wait.
@@ -1529,7 +1540,7 @@ function bind() {
         void delen(setLine({ name: c.name, ...whenPick(c), songs: c.items.filter(i => i.song).length, minutes: total ? Math.round(total / 60) : 0 }), `/setlijsten/${c.id}`, `${c.name || msg('agenda.setlist')} · Akkoord`);
       } break;
       case 'spotify': if (c.id) void openSpotifyPlaylist('setlist', c.id); break;
-      case 'print': { const [es, gig] = await Promise.all([entries(), gigOf(c)]); printSet(c.name, () => whenLine(c).filter(Boolean).join(' · '), es, c.id ?? undefined, gig); break }
+      case 'print': { const [es, gig, res] = await Promise.all([entries(), gigOf(c), reserveEntries(c)]); printSet(c.name, () => whenLine(c).filter(Boolean).join(' · '), es, c.id ?? undefined, gig, res); break }
       case 'del': arm(b, msg('setlist.really'), () => void removeSet(c)); break;
       case 'arrangedone': setArrange(false); break;
       case 'theirs': if (conflict) { removeStored(draftKey(c.id)); Object.assign(c, conflict); c.reserve = conflict.reserve; conflict = null; dirty = false; drawMain(); drawList() } break;

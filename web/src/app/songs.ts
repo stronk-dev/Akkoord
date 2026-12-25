@@ -995,7 +995,7 @@ const HERE_ONLY = new Set<string>(['screenMargin', 'stageScale', 'stageLayout', 
  * print dialog (`id` keeps their labels apart). Each choice is a setting of
  * my account, so the next print starts from it.
  */
-export function paperRowsHtml(id: string): string {
+export function paperRowsHtml(id: string, reserve = 0): string {
   // Voor wie (E33): print with a bandmate's part, key, capo and paper. Filled by fillWho.
   const who = app.me && full() ? `<div class="lg lwrap" data-pwhorow hidden><span class="ll" id="${id}Who">${uiText('chart.printFor')}<small>${uiText('chart.printForSmall')}</small></span><select data-pwho aria-labelledby="${id}Who"><option value="">${uiText('chart.printForMe')}</option></select></div><p class="small pwhohint" data-pwhohint role="status" hidden></p>` : '';
   const seg = (k: string, label: string, hint: string, opts: [string, string][], wrap = false) =>
@@ -1010,6 +1010,8 @@ export function paperRowsHtml(id: string): string {
     + seg('printAllParts',uiText('uiLiedjes.allePartijenAfdrukken'),uiText('uiLiedjes.ookDePartijenDieOp'),[['false',uiText('firstday.no')],['true',uiText('firstday.yes')]])
     + seg('printFoot', 'Onderaan', 'paginanummer, en de titel vanaf pagina 2', [['true', uiText('common.on')], ['false', uiText('firstday.off')]])
     + seg('setIndex', uiText('agenda.setlist'), uiText('uiLiedjes.eerstEenPaginaMetDe'), [['true', uiText('common.on')], ['false', uiText('firstday.off')]])
+    // Achter de hand (W84): only in the set's print dialog, and only when the evening has reserve songs.
+    + (reserve ? seg('setReserve', tr('reserve.title'), tr('reserve.printHint'), [['off', uiText('firstday.off')], ['list', tr('reserve.printList')], ['sheets', tr('reserve.printSheets')]], true) : '')
     // Meeprinten (E32): the same choice as Lagen in the pen bar, for a song and a set alike.
     + (app.me ? seg('inkPrint', uiText('set.pen'), uiText('chart.inkPrint'), [['true', uiText('common.on')], ['false', uiText('firstday.off')]]).replaceAll('data-ps="inkPrint"', 'data-pink') : '');
 }
@@ -4560,22 +4562,25 @@ export function playSet(entries: SetEntry[], i = 0, anchor?: number, source?: { 
  * gig: the gig the set is for; its times (draaiboek) go on the running order.
  * sub: the line under the title; a function formats it in the reader's language.
  */
-export async function printSet(name: string, sub: string | (() => string), entries: SetEntry[], set?: number, gig?: GigTimes | null) {
+export async function printSet(name: string, sub: string | (() => string), entries: SetEntry[], set?: number, gig?: GigTimes | null, reserve: Extract<SetEntry, { kind: 'song' }>[] = []) {
   // My paper first, the same rows as Opmaak → Papier: the binder is set up here too.
   // Voor wie starts at me every time (E33).
   setFor = null;
   const asked = modal({ title: tr('chart.setPrint'), icon: 'page', ok: tr('songs.print'),
-    note: `<span class="small">${tr('chart.paperNote')}</span><div class="laybar paperrows" id="setPaper">${paperRowsHtml('sp')}</div>` });
+    note: `<span class="small">${tr('chart.paperNote')}</span><div class="laybar paperrows" id="setPaper">${paperRowsHtml('sp', reserve.length)}</div>` });
   drawLayPrefs();
   if (!await asked) { setFor = null; return }
   const who = setFor;
   setFor = null;
-  const songs = entries.filter((e): e is Extract<SetEntry, { kind: 'song' }> => e.kind === 'song');
+  // Achter de hand (W84): the reader's choice; with Met bladen its sheets follow the set's songs.
+  const shown = asPerson(who, () => settings.setReserve);
+  const res = shown === 'off' ? [] : reserve;
+  const songs = [...entries.filter((e): e is Extract<SetEntry, { kind: 'song' }> => e.kind === 'song'), ...(shown === 'sheets' ? reserve : [])];
   if (songs.some(e => e.id && e.body.includes(':'))) await loadSetParts(set, true);
   // The band's paper for me (the gig's key and capo); for a bandmate the gig's
   // key with their own capo, their part and their paper.
   const box = $('print'), inked = new Map<number, HTMLElement[]>();
-  asReader(who, () => setPages(box, inked, name, typeof sub === 'string' ? sub : sub(), entries, songs, who, gig ?? null));
+  asReader(who, () => setPages(box, inked, name, typeof sub === 'string' ? sub : sub(), entries, songs, who, gig ?? null, res, shown === 'sheets'));
   printLang(who);
   render(); // back to this device's open song (tuning etc.)
   asPerson(who, usePaperRule); // their paper size
@@ -4603,7 +4608,21 @@ function coverTimes(gig: GigTimes | null, entries: SetEntry[]): string {
   const rows = lines.map(l => [localClock(l.at, locale()), l.what, l.sub ?? ''] as const).filter(([at]) => at);
   return rows.length ? `<dl class="times">${rows.map(([at, what, sub]) => `<dt>${esc(at)}</dt><dd>${esc(what)}${sub ? ` <span>${esc(sub)}</span>` : ''}</dd>`).join('')}</dl>` : '';
 }
-function setPages(box: HTMLElement, inked: Map<number, HTMLElement[]>, name: string, sub: string, entries: SetEntry[], songs: Extract<SetEntry, { kind: 'song' }>[], who: PrintPerson | null, gig: GigTimes | null) {
+/**
+ * The evening's Achter de hand under the running order (W84, I15 R4: on the
+ * paper set, at the bottom): by title, with key, tempo and length for a swap
+ * or a request; not numbered and not counted in the set's length.
+ */
+function coverReserve(reserve: Extract<SetEntry, { kind: 'song' }>[], sheets: boolean): string {
+  if (!reserve.length) return '';
+  const rows = reserve.map(e => {
+    const f = facts(e.body), key = (parsed.get(e.body) ?? parseSong(e.body)).meta.key;
+    const meta = [key, (e.bpm ?? f.tempo) ? `${e.bpm ?? f.tempo} bpm` : '', f.duration ? `${Math.floor(f.duration / 60)}:${String(f.duration % 60).padStart(2, '0')}` : ''].filter(Boolean).join(' · ');
+    return `<li><b>${esc(e.title || tr('songs.untitled'))}</b>${meta ? ` <span>${esc(meta)}</span>` : ''}</li>`;
+  }).join('');
+  return `<section class="res"><h2>${esc(tr('reserve.title'))} <span>· ${esc(tr('reserve.printNote'))}</span></h2><ul>${rows}</ul>${sheets ? `<p class="resnote">${esc(tr('reserve.printBack'))}</p>` : ''}</section>`;
+}
+function setPages(box: HTMLElement, inked: Map<number, HTMLElement[]>, name: string, sub: string, entries: SetEntry[], songs: Extract<SetEntry, { kind: 'song' }>[], who: PrintPerson | null, gig: GigTimes | null, reserve: Extract<SetEntry, { kind: 'song' }>[] = [], sheets = false) {
   const pp = paperPrefs();
   // Their own capo, else the gig's (the cover row says what their pages show).
   const capoAt = (e: Extract<SetEntry, { kind: 'song' }>) => (who && e.id ? who.views.get(e.id)?.capo : undefined) ?? e.capo;
@@ -4628,7 +4647,10 @@ function setPages(box: HTMLElement, inked: Map<number, HTMLElement[]>, name: str
     }).join('');
     const pad = `padding:${fr0.margin}pt ${fr0.width - pageLeft(fr0, 0) - contentWidth(fr0)}pt ${fr0.margin}pt ${pageLeft(fr0, 0)}pt`;
     const forLine = who ? `<p class="for">${esc(tr('chart.printForCover', { name: who.name }))}</p>` : '';
-    html += `<div class="ak-page ak-cover" style="width:${fr0.width}pt;height:${fr0.height}pt;${pad}"><h1>${esc(name || uiText('agenda.setlist'))}</h1><p>${esc(sub)}</p>${forLine}${coverTimes(gig, entries)}<ol>${rows}</ol></div>`;
+    const times = coverTimes(gig, entries), res = coverReserve(reserve, sheets);
+    // A long set with its reserve and times reads smaller, so the cover stays one page.
+    const dense = entries.length * 28.5 + (reserve.length ? 44 + Math.ceil(reserve.length / 2) * 17.6 : 0) + (times.match(/<dt>/g)?.length ?? 0) * 16.5 > fr0.height - 2 * fr0.margin - 110;
+    html += `<div class="ak-page ak-cover${dense ? ' dense' : ''}" style="width:${fr0.width}pt;height:${fr0.height}pt;${pad}"><h1>${esc(name || uiText('agenda.setlist'))}</h1><p>${esc(sub)}</p>${forLine}${times}<ol>${rows}</ol>${res}</div>`;
     if (blankAfter[k++]) html += blank;
   }
   // Each song with its own layout (Opmaak), so every song keeps its own fit.
