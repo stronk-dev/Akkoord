@@ -159,6 +159,19 @@ func TestAanhangNeeStaysOnTheServer(t *testing.T) {
 	if q := asked(); q != "" {
 		t.Fatalf("Nee did not stay: %q", q)
 	}
+	// Begin hier's *Zeg of je komt* is answered by a Nee as much as by a Ja.
+	var begin struct {
+		Begin *startBegin `json:"begin"`
+	}
+	want(t, joris.do("GET", "/api/me/start", nil, &begin), 200)
+	if begin.Begin == nil {
+		t.Fatal("no Begin hier for the aanhang")
+	}
+	for _, r := range begin.Begin.Rows {
+		if r.Kind == "begin_rsvp" && !r.Done {
+			t.Fatal("Begin hier still asks Zeg of je komt after Nee")
+		}
+	}
 	count := func(q string) (n int) {
 		t.Helper()
 		if err := f.st.DB.QueryRow(q, gig.ID).Scan(&n); err != nil {

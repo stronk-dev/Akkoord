@@ -45,7 +45,7 @@ type BeginFacts struct {
 	SecondWay   bool // set by the caller: a way in without this device (store.SecondWay)
 	GigPage     *BeginGig
 	FanGig      *BeginGig // aanhang: the next gig they may say Ja, ik kom to
-	FanAnswered bool      // aanhang: said Ja, ik kom to a gig of this band
+	FanAnswered bool      // aanhang: answered a gig of this band (Ja, ik kom or Nee)
 	FanTakes    bool      // aanhang: a recording the band shares with aanhang
 	GigNotices  bool      // notices for gigs on a device or by e-mail
 	// Coach (DESIGN §10.2 "Coach", design I20 §8.8): an invaller with the label.
@@ -200,7 +200,8 @@ func (s *Store) Begin(ctx context.Context, ws, member, acct int64, today string)
 		{`SELECT EXISTS(SELECT 1 FROM learn_lists WHERE member_id = ?)`, []any{member}, &f.Learn},
 		{`SELECT EXISTS(SELECT 1 FROM work_items WHERE member_id = ? AND learn_list IS NOT NULL AND done_at IS NOT NULL)`, []any{member}, &f.LearnSeen},
 		{`SELECT count(*) FROM work_items WHERE member_id = ? AND learn_list IS NOT NULL`, []any{member}, &f.LearnSongs},
-		{`SELECT EXISTS(SELECT 1 FROM event_rsvps r JOIN events e ON e.id = r.event_id WHERE r.account_id = ? AND e.workspace_id = ?)`, []any{acct, ws}, &f.FanAnswered},
+		{`SELECT EXISTS(SELECT 1 FROM event_rsvps r JOIN events e ON e.id = r.event_id WHERE r.account_id = ?1 AND e.workspace_id = ?2)
+			OR EXISTS(SELECT 1 FROM event_rsvp_declines d JOIN events e ON e.id = d.event_id WHERE d.account_id = ?1 AND e.workspace_id = ?2)`, []any{acct, ws}, &f.FanAnswered},
 		{`SELECT EXISTS(SELECT 1 FROM recordings r WHERE r.workspace_id = ?1 AND r.state != 'uploading' AND r.parent_id IS NULL AND ` + visibleSQL("?2") + `)`, []any{ws, member}, &f.FanTakes},
 		{`SELECT EXISTS(SELECT 1 FROM push_subscriptions WHERE account_id = ?1 AND ',' || kinds || ',' LIKE '%,events,%')
 			OR EXISTS(SELECT 1 FROM mail_addresses WHERE account_id = ?1 AND verified_at IS NOT NULL AND ',' || kinds || ',' LIKE '%,events,%')`, []any{acct}, &f.GigNotices},
