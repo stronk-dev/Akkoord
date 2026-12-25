@@ -95,6 +95,9 @@ type startDetails struct {
 	Ready int    `json:"ready,omitempty"`
 	// Covers: on Zeg of je komt, the dates of the day part its answer covers (S96 B5).
 	Covers []store.Covered `json:"covers,omitempty"`
+	// Until: on Nodig je band uit, the end of the founding week (unix s, M20):
+	// until then the group link lets people in at once.
+	Until int64 `json:"until,omitempty"`
 }
 
 type startStateLine struct {
@@ -186,7 +189,13 @@ func beginRows(f store.BeginFacts, b store.MyBand, now time.Time) (*startBegin, 
 	switch role {
 	case "founder":
 		add(beginRow("begin_songs", "note", "Zet jullie liedjes erin", "Een hele lijst in één keer, of één voor één", "/liedjes", 2, "liedjes", f.OwnSongs >= bandSongsFew))
-		add(beginRow("begin_invite", "users", "Nodig je band uit", "Eén link voor jullie groepsapp", "/band/leden#uitnodigen", 11, "leden", f.Others > 0))
+		// M20: the hint says how the group link admits now (at once in the founding week, else a lid lets people in).
+		invite := beginRow("begin_invite", "users", "Nodig je band uit", "Eén link voor jullie groepsapp. Wie hem opent, vraagt erbij te komen en een lid laat hem binnen", "/band/leden#uitnodigen", 11, "leden", f.Others > 0)
+		if !f.FoundingUntil.IsZero() {
+			invite.Hint = "Eén link voor jullie groepsapp. Deze eerste week is iedereen met de link meteen binnen; jullie kunnen 24 uur toch weigeren"
+			invite.Details = &startDetails{Until: f.FoundingUntil.Unix()}
+		}
+		add(invite)
 		add(roles)
 		add(beginRow("begin_plan", "calendar", "Plan de eerste repetitie", "Kies een dag; de band laat weten wie kan", "/planner", 8, "agenda", f.Events > 0))
 		add(beginRow("begin_setlist", "list", "Maak de eerste setlijst", "Voor de repetitie of het eerste optreden", "/setlijsten", 6, "setlijsten", f.Setlists > 0))

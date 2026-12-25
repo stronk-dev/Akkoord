@@ -13,7 +13,10 @@ import (
 type BeginFacts struct {
 	Joined      time.Time // the membership's start
 	BandCreated time.Time
-	Tier        string
+	// FoundingUntil: the end of the founding week (M20), while it runs: the
+	// band's group links admit at once until then. Zero otherwise.
+	FoundingUntil time.Time
+	Tier          string
 	Founder     bool // the account that made the band, else its first member
 	HasRoles    bool
 	Others      int  // other people in the band (any tier but oud-lid)
@@ -119,6 +122,9 @@ func (s *Store) Begin(ctx context.Context, ws, member, acct int64, today string)
 	f.Joined, f.BandCreated = time.Unix(joined, 0), time.Unix(created, 0)
 	if by != 0 {
 		f.Founder = by == acct
+		if end := created + int64(FoundingWeek/time.Second); end > s.clock() {
+			f.FoundingUntil = time.Unix(end, 0)
+		}
 	}
 	s.DB.QueryRowContext(ctx, `SELECT count(*) FROM members WHERE workspace_id = ? AND id != ? AND removed_at IS NULL AND tier != 'oud-lid'`, ws, member).Scan(&f.Others)
 	s.DB.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(status = 'klaar'), 0) FROM songs

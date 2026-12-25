@@ -129,7 +129,25 @@ type InviteInfo struct {
 	// A seat claim (seatclaim.go): the name of the seat it takes over; Tier
 	// and Coach are then the seat's own.
 	Seat string `json:"seat,omitempty"`
+	// Founding: a group invite in the band's founding week (M20): it admits
+	// at once (Approval false), and the lids may refuse for 24 hours.
+	Founding bool `json:"founding,omitempty"`
 }
+
+// FoundingWeek: how long after a band was founded in the app its group
+// invites admit at once (M20; band leader's decision 25 Dec 2026, "Eerste
+// week meteen binnen").
+const FoundingWeek = 7 * 24 * time.Hour
+
+// foundingBand: band fw was founded in the app (Band aanvragen or Band
+// beginnen: created_by_account) and its founding week still runs. A band an
+// admin made on the command line has no founding week: its group links ask.
+const foundingBand = `fw.created_by_account IS NOT NULL AND fw.created_at > unixepoch() - 604800`
+
+// foundingInvite: invite i is a group invite (no person, device or seat) of
+// a band in its founding week.
+const foundingInvite = `(i.approval=1 AND i.personal_for='' AND i.member_id IS NULL AND i.seat_id IS NULL
+ AND EXISTS(SELECT 1 FROM workspaces fw WHERE fw.id=i.workspace_id AND ` + foundingBand + `))`
 
 // inviteAlive: not expired, not used up, its device owner still in the band.
 const inviteAlive = `(i.expires_at IS NULL OR i.expires_at>unixepoch())
@@ -169,9 +187,12 @@ func (s *Store) Invite(ctx context.Context, token string) (InviteInfo, error) {
 	var seatCoach bool
 	err := s.DB.QueryRowContext(ctx, `SELECT w.id,w.name,coalesce(m.display_name,''),i.approval,i.member_id IS NOT NULL,i.tier,
  CASE WHEN i.tier='invaller' THEN coalesce(i.invaller_until,'') ELSE '' END,i.invaller_after,i.personal_for,i.coach,
- coalesce(st.display_name,''),coalesce(st.tier,''),coalesce(st.coach,0)
+ coalesce(st.display_name,''),coalesce(st.tier,''),coalesce(st.coach,0),`+foundingInvite+`
  FROM invites i JOIN workspaces w ON w.id=i.workspace_id LEFT JOIN members m ON m.id=i.member_id LEFT JOIN members st ON st.id=i.seat_id
- WHERE i.token_hash=? AND `+validInvite, HashToken(token)).Scan(&in.Workspace.ID, &in.Workspace.Name, &in.Member, &in.Approval, &in.Device, &in.Tier, &in.Until, &in.After, &in.For, &in.Coach, &in.Seat, &seatTier, &seatCoach)
+ WHERE i.token_hash=? AND `+validInvite, HashToken(token)).Scan(&in.Workspace.ID, &in.Workspace.Name, &in.Member, &in.Approval, &in.Device, &in.Tier, &in.Until, &in.After, &in.For, &in.Coach, &in.Seat, &seatTier, &seatCoach, &in.Founding)
+	if in.Founding {
+		in.Approval = false
+	}
 	if in.Seat != "" {
 		in.Tier, in.Coach, in.For, in.Until = seatTier, seatCoach, "", ""
 	}
@@ -227,7 +248,7 @@ func (s *Store) Join(ctx context.Context, token, name string, acct int64, age16 
 	}
 	hash := HashToken(token)
 	if !info.Approval {
-		session, id, err := s.redeem(ctx, hash, name, nil, acct)
+		session, id, err := s.redeem(ctx, hash, name, nil, acct, info.Founding)
 		return session, id, nil, err
 	}
 	tx, err := s.DB.BeginTx(ctx, nil)
@@ -295,7 +316,7 @@ func (s *Store) Claim(ctx context.Context, ticket string, acct int64) (string, i
 	if !ready {
 		return "", 0, ErrWaiting
 	}
-	return s.redeem(ctx, nil, "", h, acct)
+	return s.redeem(ctx, nil, "", h, acct, false)
 }
 
 // ErrAlreadyMember: the signed-in account is already in that band.
@@ -304,7 +325,9 @@ var ErrAlreadyMember = errors.New("already a member")
 // Atomically consume the approved ticket, count the use and open the
 // session. Never trust a client-supplied member, workspace or approval.
 // acct (signed in) gets a member in the band and no new session.
-func (s *Store) redeem(ctx context.Context, hash []byte, name string, ticket []byte, acct int64) (string, int64, error) {
+// founding: a group invite in the band's founding week (M20), which admits
+// at once; the week is checked again in the same write.
+func (s *Store) redeem(ctx context.Context, hash []byte, name string, ticket []byte, acct int64, founding bool) (string, int64, error) {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return "", 0, err
@@ -340,7 +363,7 @@ func (s *Store) redeem(ctx context.Context, hash []byte, name string, ticket []b
 	var coach bool      // an invaller invite as coach (DESIGN §10.2 "Coach")
 	var seat int64      // a seat claim (seatclaim.go): the seat it binds
 	err = tx.QueryRowContext(ctx, `UPDATE invites AS i SET uses=uses+1
- WHERE token_hash=? AND approval=? AND `+alive+` RETURNING workspace_id,member_id,tier,created_by,invaller_until,invaller_after,coalesce(event_id,0),event_role,personal_for,coach,coalesce(seat_id,0)`, hash, ticket != nil).Scan(&ws, &bound, &tier, &creator, &until, &after, &date.event, &date.role, &personal, &coach, &seat)
+ WHERE token_hash=? AND (approval=? OR (? AND `+foundingInvite+`)) AND `+alive+` RETURNING workspace_id,member_id,tier,created_by,invaller_until,invaller_after,coalesce(event_id,0),event_role,personal_for,coach,coalesce(seat_id,0)`, hash, ticket != nil, founding && ticket == nil).Scan(&ws, &bound, &tier, &creator, &until, &after, &date.event, &date.role, &personal, &coach, &seat)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", 0, ErrNotFound
 	}
@@ -388,10 +411,10 @@ func (s *Store) redeem(ctx context.Context, hash []byte, name string, ticket []b
 		if err := copyAvatar(ctx, tx, acct, id); err != nil {
 			return "", 0, err
 		}
-		if err := placeTier(ctx, tx, ws, id, tier, coach, creator.Int64, approver.Int64, ticket != nil || personal != ""); err != nil {
+		if err := placeTier(ctx, tx, ws, id, tier, coach, creator.Int64, approver.Int64, ticket != nil || personal != "" || founding); err != nil {
 			return "", 0, err
 		}
-		if err := admitPersonal(ctx, tx, ws, id, creator.Int64, personal); err != nil {
+		if err := admitAtOnce(ctx, tx, ws, id, creator.Int64, personal, founding && ticket == nil); err != nil {
 			return "", 0, err
 		}
 		if err := setJoinEnd(ctx, tx, id, tier, until, after); err != nil {
@@ -418,10 +441,10 @@ func (s *Store) redeem(ctx context.Context, hash []byte, name string, ticket []b
 		return "", 0, err
 	}
 	id, _ = res.LastInsertId()
-	if err := placeTier(ctx, tx, ws, id, tier, coach, creator.Int64, approver.Int64, ticket != nil || personal != ""); err != nil {
+	if err := placeTier(ctx, tx, ws, id, tier, coach, creator.Int64, approver.Int64, ticket != nil || personal != "" || founding); err != nil {
 		return "", 0, err
 	}
-	if err := admitPersonal(ctx, tx, ws, id, creator.Int64, personal); err != nil {
+	if err := admitAtOnce(ctx, tx, ws, id, creator.Int64, personal, founding && ticket == nil); err != nil {
 		return "", 0, err
 	}
 	if err := setJoinEnd(ctx, tx, id, tier, until, after); err != nil {

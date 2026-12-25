@@ -5236,7 +5236,9 @@ opened once.
   that cannot be done (nothing to answer yet, a first date someone else
   already planned) is left out and does not count. The rows:
   - founder: *Zet jullie liedjes erin* (five songs), *Nodig je band uit*
-    (someone joined), *Zet je eigen instrumenten*, *Plan de eerste
+    (someone joined; its hint says how the group link admits: in the
+    founding week *Tot {datum} is iedereen met de link meteen binnen*,
+    after it *een lid laat hem binnen*, A2 M20), *Zet je eigen instrumenten*, *Plan de eerste
     repetitie*, *Maak de eerste setlijst*, *Neem een repetitie op*;
   - lid: *Zeg of je komt: repetitie wo 23 dec* with *Kan* and *Kan niet*
     on the row itself, as the push carries them (leader's decision 23 Dec

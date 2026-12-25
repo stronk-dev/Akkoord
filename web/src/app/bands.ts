@@ -209,10 +209,20 @@ export function bandGone(slug: string) {
   location.replace('/liedjes'); // bare: the server picks a band of mine (or none)
 }
 
+/** M20: Toch weigeren after a personal or founding group link let this person in: one line, once on this device. */
+function refusedLine() {
+  const r = app.me?.refused;
+  if (!r) return;
+  const key = 'akkoord.refusedSeen', mark = r.band + '@' + r.at;
+  try { if (localStorage.getItem(key) === mark) return; localStorage.setItem(key, mark) } catch { /* private mode: say it each visit */ }
+  toast(uiText('refused.line', { band: r.band }), 12000);
+}
+
 /** Shows a message left by the page before a band switch. */
 export function hello() {
   const m = sessionStorage.getItem('akkoord.hello');
   if (m) { sessionStorage.removeItem('akkoord.hello'); toast(m, 7000, 'nod') }
+  else refusedLine();
   // Just joined or started a band: ask once for a second way in (secondway.ts).
   if (sessionStorage.getItem('akkoord.joined') && app.me) { sessionStorage.removeItem('akkoord.joined'); void afterJoin() }
 }

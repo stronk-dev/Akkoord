@@ -33,6 +33,8 @@ export interface Me { id: number; name: string; workspace: { id: number; name: s
   may?: TierRule[];
   /** A coach in this band (DESIGN §10.2 "Coach"): an invaller who reads and comments; no votes, money or line-up. */
   coach?: boolean;
+  /** M20: a band refused this person after a personal or founding group link let them in (the last 7 days): said once, in one line. */
+  refused?: { band: string; at: number };
   /** In no band (tier geen): ever let in, so the whole home stays (Muzikantkaart, Scene, invallerlijst, pleinen; ownership step 4). */
   home?: boolean;
   /** Not lid or invaller in this band, but a musician account-wide (lid or invaller in another band, or the Muzikantkaart on): the Scene's Pleinen, Prikbord and Muzikanten are theirs (server: store.Musician). */
