@@ -60,6 +60,28 @@ try {
     await sleep(300);
   }
 
+  // A context menu (right click on the row) stays too: its row is drawn anew.
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await A.size(w, h);
+    await A.go('/liedjes');
+    await A.until(`return !!document.querySelector('#sList [data-k="b${ids.Havenlicht}"]')`);
+    await A.ev(`const b=document.querySelector('#sList [data-k="b${ids.Havenlicht}"]');b.scrollIntoView({block:'center'});window.__row=b;
+      const r=b.getBoundingClientRect();b.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+20,clientY:r.top+10,button:2}))`);
+    check(await A.until(`${MENU}return !!m`), `${w}: right click on a row opens its context menu`);
+    let redrew = false;
+    for (let k = 0; k < 3 && !redrew; k++) {
+      const title = 'Nieuwkomer ' + (++n);
+      await B.ev(req('POST', '/api/songs', { body: song(title, 'E') }));
+      redrew = !!await A.until(`return [...document.querySelectorAll('#sList li')].some(li=>li.textContent.includes(${JSON.stringify(title)}))&&!window.__row.isConnected`, 6000);
+    }
+    check(redrew, `${w}: context menu: the list redrew live`);
+    await A.ev(`dispatchEvent(new Event('scroll'));document.dispatchEvent(new Event('scroll',{bubbles:true}))`);
+    await sleep(1500);
+    check(await A.ev(`${MENU}return !!m`), `${w}: the context menu is still open after the live redraw`);
+    await A.ev(`document.querySelector('.pop.ctx')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+    await sleep(300);
+  }
+
   // The song itself goes: its menu closes once the list no longer has it.
   await A.size(1440, 900);
   await A.go('/liedjes');
