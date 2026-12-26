@@ -114,6 +114,12 @@ try{
     check(await shown(b,'#jdCatchup a[data-since=date][href*="antwoord=avond"]'),'W31: the date that waits for my answer, at '+w);
     check(await b.ev(`const h=[...document.querySelectorAll('#jdCatchup .jdsub')].map(x=>x.textContent);return h[0]==='Wacht op je antwoord'&&h.includes('Opmerkingen voor jouw partij')&&document.querySelector('#jdCatchup h3').textContent==='Sinds je laatste keer'`),'W31: one card, dates first, at '+w);
   }
+  // The lines stay open while the band works on: a change elsewhere redraws Vandaag (live), and
+  // the song Pim is reading keeps its open Wat is er anders.
+  await b.ev(`document.querySelector('#jdCatchup .jhead').dataset.before='1'`);
+  await call(a,'POST',`/api/songs/${song}/comments`,{text:'Iets later beginnen'});
+  check(await b.until(`return !document.querySelector('#jdCatchup .jhead[data-before]')&&!!document.querySelector('#jdCatchup .jhead')`,15000),'W31: a bandmate\'s change redraws Vandaag');
+  check(await b.until(`return !!document.querySelector('${songRow} .jddiff:not([hidden]) .hdiff .d-chg')&&document.querySelector('${songRow} [data-diff]').getAttribute('aria-expanded')==='true'`,5000),'W31: the open lines stay open through that redraw');
   await shots(b,'since','#jdCatchup');
   // Visual review: the card at 390 and 1440, light and dark, the song's lines open.
   if (process.env.CATCHUP_SHOTS) for (const dark of [false,true]) for (const [w,h] of [[1440,900],[390,844]]) {
