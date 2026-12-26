@@ -145,8 +145,10 @@ try {
   // and Tab still reaches each one with its tip saying why. Space changes
   // nothing and shows the tip again.
   const bram = (await B.ev(`return (await (await fetch('/api/me')).json()).id`));
+  await B.ev('window.__beforeTier = 1'); // Bram's open page reloads itself into the new tier (tiers.ts recheck): wait for it, or it races the next navigation
   check((await M.ev(`return (await fetch('/api/members/${bram}/tier',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({tier:'invaller'})})).status`)) < 300, 'Bandpagina: Bram is an invaller of the band');
   check((await M.ev(`return (await fetch('/api/band/page',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({region:'amsterdam',public:{on:true,bio:true}})})).status`)) === 200, 'Bandpagina: the band page is public');
+  await B.until(`return !window.__beforeTier&&document.body.dataset.ready==='1'`, 10000);
   await B.go('/band/bandpagina');
   check(await B.until(`return !!document.querySelector('.view.active .bpvis input')`, 10000), 'Bandpagina: the invaller sees the page',
     await B.ev(`return {path:location.pathname,view:document.querySelector('.view.active')?.id,tier:(await (await fetch('/api/me')).json()).tier,dlg:[...document.querySelectorAll('dialog[open]')].map(d=>d.id),tour:!!document.querySelector('#appTour'),text:document.querySelector('.view.active')?.textContent.slice(0,200)}`));

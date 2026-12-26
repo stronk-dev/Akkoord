@@ -342,6 +342,8 @@ try {
   // E70: Wie schreef me stays on for everyone with new messages; each person can switch it off (its ⋯ menu),
   // the page foot keeps the way back, the server leaves it out too (the phone and the laptop agree).
   const menuItem = re => `[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(b=>${re}.test(b.textContent))`;
+  // Leave the conversation first: a message that arrives while it is open on screen is read at once (by design).
+  await B.go('/b/de-wolven/vandaag'); await ready(B);
   check((await call(V,'POST',`/api/b/de-wolven/convs/${dm}/messages`,{text:'Nog een vraag over donderdag.'})).status===201,'player sends another message');
   await B.go('/b/de-wolven/vandaag'); await ready(B);
   check(await B.until(`const b=document.querySelector('#jdChat #jdChatMenu');if(!b)return false;const r=b.getBoundingClientRect();return r.width>=24&&r.height>=24&&b.getAttribute('aria-haspopup')==='menu'`, 15000), 'chat tile: on with a new message, its ⋯ menu in reach'); // Vandaag reloads a provider that missed its deadline (late) on a busy server
