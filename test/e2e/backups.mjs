@@ -612,7 +612,7 @@ try {
     'backup.key and media/.urlkey in place, the marker written, no staging folder left');
   // The new host starts on the restored data, with its machine listener elsewhere.
   const freePort = () => new Promise(res => { const s = createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => res(port)) }) });
-  const [web2, mach2, web3, mach3] = [await freePort(), await freePort(), await freePort(), await freePort()];
+  const [web2, mach2] = [await freePort(), await freePort()];
   const servers = [];
   const startServer = async (port, args) => {
     const sp = spawn(bin, ['-addr', `127.0.0.1:${port}`, ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
@@ -697,7 +697,10 @@ try {
   // ---- E21: a fresh server's first start page restores only ----
   const host3 = temp(), db3 = join(host3, 'data', 'akkoord.db');
   mkdirSync(dirname(db3), { recursive: true });
-  const s3 = await startServer(web3, ['-data', db3, '-machines-listen', `127.0.0.1:${mach3}`]);
+  // Its machine listener takes a free port itself (port 0): a port picked minutes earlier can be taken by another
+  // lane by now, and the listener then stays closed (the restore page says so). The restore code names the bound port.
+  const web3 = await freePort();
+  const s3 = await startServer(web3, ['-data', db3, '-machines-listen', '127.0.0.1:0']);
   const codeFile3 = join(dirname(db3), 'herstel-code.txt');
   const code3 = existsSync(codeFile3) ? (readFileSync(codeFile3, 'utf8').match(/^([0-9A-Z]{4}-[0-9A-Z]{4})\n$/) || [])[1] : undefined;
   check(!!code3 && s3.log.includes('/herstel') && s3.log.includes('herstel-code.txt') && !s3.log.includes(code3), 'a fresh server writes a one-time code for its first start page next to its database, never into its log', s3.log.slice(-600));
@@ -773,7 +776,7 @@ try {
   await submit('[data-from=machine]');
   const restoreCmd = await r3.ev(`return document.querySelector('[data-restore-command]')?.textContent||''`);
   const akr = (restoreCmd.match(/-code (AKR1-[A-Z2-7-]+)/) || [])[1];
-  check(!!akr && await r3.ev(`return !!document.querySelector('[data-machine-wait]')&&!document.querySelector('[name=key]')&&!!document.querySelector('meta[http-equiv=refresh]')`), 'Van een machine: a restore code and the one command, waiting for the machine', restoreCmd);
+  check(!!akr && await r3.ev(`return !!document.querySelector('[data-machine-wait]')&&!document.querySelector('[name=key]')&&!!document.querySelector('meta[http-equiv=refresh]')`), 'Van een machine: a restore code and the one command, waiting for the machine', restoreCmd || s3.log.split('\n').filter(l => /machine/i.test(l)).slice(-4).join(' / '));
   await shots('machine-wait');
   let sendLog = '';
   const sender = spawn(bin, ['machine', 'send-backups', '-code', akr, '-store', pool], { stdio: ['ignore', 'pipe', 'pipe'] });
