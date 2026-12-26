@@ -115,6 +115,7 @@ const JOBS = {
   reserveoveral:  { est: 45, setup: c => [c.newBand('Coverband'), c.direct(1), c.direct(1)] },
   // A set's draft after the page went away mid-save (M74): Afspelen saves it first; a save that reached the band is no conflict.
   setdraft:       { est: 20, setup: c => [c.newBand('Coverband')] },
+  redrawmenu:     { est: 25, setup: c => [c.newBand('Coverband'), c.direct(1)] },
   // Achter de hand on paper and on the personal brief (W84).
   reserveprint:   { est: 20, setup: c => [c.newBand('Coverband')] },
   programmatelt:  { est: 30, setup: c => [c.newBand('Repetitieband')] },
