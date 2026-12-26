@@ -124,7 +124,7 @@ export async function bandPlanPane(el: HTMLElement): Promise<BandPlan | null> {
     <div class="bplbars">${bar(uiText('bandtab.leden'), p.members, p.max_members, false)}${bar(uiText('ov.storage'), p.storage, p.storage_max)}${bar(uiText('adminMsg.media'), p.media, p.media_max)}</div>
     ${full ? `<p class="bplnote" data-full>${icon('warn')} ${uiText('uiBand.deOpslagIsVolNieuwe')}</p>`
       : near ? `<p class="bplnote" data-near>${icon('warn')} ${uiText('uiBand.bijnaVolMeerNodigVraag')}</p>` : ''}
-    <p class="small" style="margin:0">${uiText('uiBand.opslagTeltOpnamesSporenEn')}${p.max_file_mb ? ` Per bestand hoogstens ${p.max_file_mb} MB.` : ''}</p>
+    <p class="small" style="margin:0">${uiText('uiBand.opslagTeltOpnamesPartijenEn')}${p.max_file_mb ? ` Per bestand hoogstens ${p.max_file_mb} MB.` : ''}</p>
     ${features(p)}
     ${request(p)}
   </section>`;

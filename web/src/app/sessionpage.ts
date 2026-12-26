@@ -254,7 +254,7 @@ export async function processSource(id: number, current: () => boolean, bytes: (
     note: `<b>${esc(p.name || uiText('uiOpnames.heleOpname'))}</b> · ${bytes(p.bytes)} · ${uiText(p.shared ? 'sessionPage.sharedWithBand' : 'sessionPage.ownRound')}<br><br>
       <b id="keptTakes">${uiText('uiAgenda.blijftBewaard')}</b><br><span role="list" aria-labelledby="keptTakes">${kept.map(name => `<span role="listitem">${name}</span>`).join('<br>')}</span><br>
       ${uiText('sessionPage.takesKeep')}<br><br>
-      <strong>${uiText('uiAgenda.gaatDefinitiefWeg')}</strong><br>${uiText('uiAgenda.deHeleBronopname')} ${loss}.${missing} ${uiText('uiAgenda.ookLuisterkopieenEnSporenVan')}<br><br>
+      <strong>${uiText('uiAgenda.gaatDefinitiefWeg')}</strong><br>${uiText('uiAgenda.deHeleBronopname')} ${loss}.${missing} ${uiText('uiAgenda.ookLuisterkopieenEnPartijenVan')}<br><br>
       ${uiText('sessionPage.noMoreCuts')}`,
   });
   if (!accepted || !current()) return;

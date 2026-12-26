@@ -25,19 +25,19 @@ export interface Overview { video?:VideoReport; listener:'on'|'off'|'failed'; li
 
 /** Overview rows (merged kinds), as titles. */
 export const subjectTitles:Record<string,string> = uiTable(() => ({
-  db:uiText('uiBeheer.databaseEnSleutels'), recordings:uiText('uiBeheer.opnamesEnSporen'), media:uiText('journeyAdmin.workerPhotos'), video_original:uiText('journeyAdmin.workerVideos'), catalogue:uiText('journeyAdmin.workerCat'), backups:uiText('uiBeheer.backUpsDuty'),
-  audio:uiText('journeyAdmin.workerAudio'), renders:uiText('journeyAdmin.workerRenders'), parts:uiText('uiBeheer.sporen'), video:uiText('journeyAdmin.workerVideo'),
+  db:uiText('uiBeheer.databaseEnSleutels'), recordings:uiText('uiBeheer.opnamesEnPartijen'), media:uiText('journeyAdmin.workerPhotos'), video_original:uiText('journeyAdmin.workerVideos'), catalogue:uiText('journeyAdmin.workerCat'), backups:uiText('uiBeheer.backUpsDuty'),
+  audio:uiText('journeyAdmin.workerAudio'), renders:uiText('journeyAdmin.workerRenders'), parts:uiText('uiBeheer.partijen'), video:uiText('journeyAdmin.workerVideo'),
   align:uiText('uiBeheer.timingEnZangUitlijnen'), mprep:uiText('uiBeheer.fotoSEnVideoS2'), mclean:uiText('uiBeheer.locatieWeghalen'), probe:uiText('uiBeheer.duurEnFormaatLezen'),
 }));
 // The same subjects inside a sentence.
 const subjectWords:Record<string,string> = uiTable(() => ({
   db:uiText('journeyAdmin.workerDatabase'), recordings:uiText('uiBeheer.kopieenVanOpnames'), media:uiText('journeyAdmin.workerPics'), video_original:uiText('journeyAdmin.workerVids'), catalogue:uiText('journeyAdmin.workerCatalogue'), backups:uiText('uiBeheer.backUpsDuty').toLowerCase(),
-  audio:uiText('journeyAdmin.workerAudios'), renders:uiText('journeyAdmin.workerTakes'), parts:uiText('uiBeheer.sporen'), video:uiText('journeyAdmin.workerCopies'),
+  audio:uiText('journeyAdmin.workerAudios'), renders:uiText('journeyAdmin.workerTakes'), parts:uiText('uiBeheer.partijen'), video:uiText('journeyAdmin.workerCopies'),
   align:'timing', mprep:uiText('journeyAdmin.workerMedia'), mclean:uiText('journeyAdmin.workerRemove'), probe:uiText('journeyAdmin.workerDuration'),
 }));
 // One kind inside a sentence.
 const kindWords:Record<string,string> = uiTable(() => ({ peaks:uiText('journeyAdmin.workerWaves'), proxy:uiText('journeyAdmin.workerListening'), rlow:uiText('journeyAdmin.workerLow'), short:uiText('journeyAdmin.workerShort'), chapter:uiText('journeyAdmin.workerChapters'), publish:'takes',
-  parts:uiText('uiBeheer.sporen'), mstream:uiText('journeyAdmin.workerCopies'), align:'timing', 'align-vocal':uiText('journeyAdmin.workerAlign'), mprep:uiText('journeyAdmin.workerMedia'), mclean:uiText('journeyAdmin.workerRemove'), probe:uiText('journeyAdmin.workerDuration') }));
+  parts:uiText('uiBeheer.partijen'), mstream:uiText('journeyAdmin.workerCopies'), align:'timing', 'align-vocal':uiText('journeyAdmin.workerAlign'), mprep:uiText('journeyAdmin.workerMedia'), mclean:uiText('journeyAdmin.workerRemove'), probe:uiText('journeyAdmin.workerDuration') }));
 /** A subject ("audio", "recordings") or one kind ("job:peaks") inside a sentence. */
 const words = (x:string) => x.startsWith('job:') ? kindWords[x.slice(4)]||x.slice(4) : x.startsWith('class:') ? subjectWords[x.slice(6)]||x.slice(6) : subjectWords[x]||x;
 
@@ -47,10 +47,10 @@ export const subjectTitle = (sub:string) => subjectTitles[sub] || rowTitle({subj
 /** A checklist row's title. */
 export function rowTitle(r:Pick<OvRow,'subject'>, builtin:boolean) {
   const t:Record<string,string> = {
-    'class:db':uiText('uiBeheer.databaseEnSleutels'), 'class:recordings':builtin?uiText('uiBeheer.originelenVanOpnamesEnSporen'):uiText('uiBeheer.kopieVanOpnamesEnSporen'),
+    'class:db':uiText('uiBeheer.databaseEnSleutels'), 'class:recordings':builtin?uiText('uiBeheer.originelenVanOpnamesEnPartijen'):uiText('uiBeheer.kopieVanOpnamesEnPartijen'),
     'class:media':builtin?uiText('journeyAdmin.workerPhotos'):uiText('uiBeheer.kopieVanFotoS'), 'class:video':uiText('journeyAdmin.workerVideos'), 'class:catalogue':uiText('journeyAdmin.workerCat'), 'class:backups':uiText('uiBeheer.backUpsDuty'),
     'job:peaks':uiText('journeyAdmin.workerWaveTitle'), 'job:proxy':uiText('journeyAdmin.workerListenTitle'), 'job:rlow':uiText('uiBeheer.zuinigeLuisterkopieen'), 'job:short':uiText('uiBeheer.ingekorteVersies'), 'job:chapter':uiText('uiBeheer.hoofdstukkenOmTeDownloaden'),
-    'job:publish':uiText('landing.hTakes'), 'job:parts':uiText('uiBeheer.sporen'), 'job:mstream':uiText('journeyAdmin.workerVideo'), 'job:align':uiText('uiBeheer.timingSchatten'), 'job:align-vocal':uiText('uiBeheer.zangUitlijnen'),
+    'job:publish':uiText('landing.hTakes'), 'job:parts':uiText('uiBeheer.partijen'), 'job:mstream':uiText('journeyAdmin.workerVideo'), 'job:align':uiText('uiBeheer.timingSchatten'), 'job:align-vocal':uiText('uiBeheer.zangUitlijnen'),
     'job:mprep':uiText('journeyAdmin.workerPrep'), 'job:mclean':uiText('uiBeheer.locatieWeghalen'), 'job:probe':uiText('uiBeheer.duurEnFormaatLezen'),
   };
   return t[r.subject] || r.subject;
@@ -71,7 +71,7 @@ export function whyText(why:string|undefined, subject:string, name:string) {
     case 'move_below': return uiText('uiBeheer.verhuizenKiesJeBijCatalogus');
     case 'upload': return uiText('uiBeheer.altijdHierLeestEenNieuwe');
     case 'location': return uiText('uiBeheer.altijdHierHaaltLocatiegegevensUit');
-    case 'no_model': return uiText('uiBeheer.kanNietGeenSporenModel');
+    case 'no_model': return uiText('uiBeheer.kanNietGeenPartijenModel');
     case 'no_ffmpeg': return uiText('uiBeheer.kanNietGeenFfmpegOp');
     case 'no_folder': return subject==='class:catalogue'
       ? `${uiText('uiBeheer.kanNiet')} ${uiText('journeyAdmin.workerNoCat',{name})}`

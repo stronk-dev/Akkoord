@@ -9,7 +9,7 @@ export const tabs = [
 export type Tab = typeof tabs[number][0];
 export const views: Partial<Record<Tab, string[][]>> = uiTable(() => ({
   bewaken: [['status',t('beheerRoute.statusBackups')],['taken',t('beheerRoute.jobs')],['problemen',t('beheerRoute.problems')]],
-  inrichten: [['liedjes',t('beheerRoute.songs')],['spotify','Spotify'],['partijen',t('uiBeheer.sporen')],['meldingen',t('beheerRoute.notices')],['email',t('beheerRoute.email')],['video',t('uiBeheer.videoEnLive')],['overdragen',t('terms.lifecycle')]],
+  inrichten: [['liedjes',t('beheerRoute.songs')],['spotify','Spotify'],['partijen',t('uiBeheer.partijen')],['meldingen',t('beheerRoute.notices')],['email',t('beheerRoute.email')],['video',t('uiBeheer.videoEnLive')],['overdragen',t('terms.lifecycle')]],
   publiek: [['informatie',t('beheerRoute.serverSupport')],['agenda',t('beheerRoute.agenda')],['luisteren',t('beheerRoute.listening')],['covers',t('uiBeheer.coversUitbrengen')],['beleid',t('beheerRoute.policy')]],
   mensen: [['accounts',t('beheerRoute.accounts')],['keten',t('beheer.chain')]],
   moderatie: [['meldingen',t('beheerRoute.reports')],['pleinen',t('talk.pleinen')],['geschiedenis',t('beheerRoute.history')]],

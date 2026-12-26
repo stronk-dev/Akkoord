@@ -119,7 +119,7 @@ function slotsHtml(slots: Slot[]): string {
   const open = slots.filter(s => !s.by || s.tentative).length;
   const by: Record<string, string> = { band: 'band', organisator: 'organisator', productie: 'productie' };
   return `<div class="medslots" id="medSlots" aria-label="${uiAttribute('uiScene.plekkenVanDeAvond')}">
-    <p class="small medslotsum">${open ? `${uiText('uiOpnames.nog')} ${open} ${uiText('uiBand.van')} ${slots.length} plekken open` : `${uiText('songs.all')} ${slots.length} plekken gevuld`}</p>
+    <p class="small medslotsum">${open ? tn('uiScene.nogTeRegelen', slots.length, { open }) : tn('uiScene.allesGeregeld', slots.length)}</p>
     <ul>${slots.map(s => `<li class="medslot${s.by && !s.tentative ? ' fill' : s.tentative ? ' maybe' : ''}" data-slot-key="${s.key}">
       <span class="medslotl">${esc(s.label)}</span>
       ${s.by ? `<b>${s.tentative ? '' : icon('check') + ' '}${esc(s.by)}</b>` : `<b class="medslotopen">${uiText('talk.openVotes')}</b>`}

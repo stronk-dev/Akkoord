@@ -476,7 +476,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         }else el('ModeLabel').hidden=mode.hidden=false;
         el('Stats').textContent = [data.format, data.title, data.artist, data.cues.length ? tn('importer.lines',data.cues.length) : '',data.cues.some(c=>c.words?.length)?uiText('importer.wordTimesCap'):''].filter(Boolean).join(' · ');
         el('Hint').textContent = merge ? (planner?.existing?`${uiText('uiLiedjes.deGekozenZangregelsWordenVervangen')} `:'')+uiText('uiLiedjes.controleerDeGeschatteIndelingEn') : why;
-        if (timingOnly) el('Hint').textContent=`${uiText('songs.all')} `+data.cues.length+` ${uiText('uiLiedjes.zangregelsKomenOvereenAlleenDe')}`;
+        if (timingOnly) el('Hint').textContent=tn('uiLiedjes.zangregelsKomenOvereen', data.cues.length);
         else if (timing && mode.value==='new') el('Hint').textContent+=` ${uiText('uiLiedjes.jeKuntOokAlleenDe')}`;
         if (timingOnly && current?.meta['word times'] && !hasWords)
           el('Hint').textContent+=` ${uiText('uiLiedjes.bijDeNieuweRegeltijdenVervallen')}`;

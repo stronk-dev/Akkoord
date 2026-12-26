@@ -268,10 +268,10 @@ export function journeys(f:SetupFacts):Journey[] {
   const w = h?.stems_worker;
   const partsOn = f.parts.available && f.parts.online && !w?.stale && w?.model !== 'missing' && w?.model !== 'failed';
   const parts:SetupItem[] = [
-    {label:uiText('uiBeheer.machineVoorSporen'), on:partsOn, need:'machine', to:TO.compute, action:f.parts.available ? uiText('uiBeheer.machineControleren') : uiText('uiBeheer.machineKoppelen'),
+    {label:uiText('uiBeheer.machineVoorPartijen'), on:partsOn, need:'machine', to:TO.compute, action:f.parts.available ? uiText('uiBeheer.machineControleren') : uiText('uiBeheer.machineKoppelen'),
       note:!f.parts.available ? uiText('uiBeheer.nodigEenGekoppeldeMachineMet')
         : w?.stale ? uiText('uiBeheer.contactVerlopen2') : w?.model === 'missing' ? uiText('uiBeheer.modelOntbreekt') : w?.model === 'failed' ? uiText('uiBeheer.modelcontroleMislukt3')
-        : f.parts.online ? uiText('uiBeheer.verbondenSplitstOpnamesInSporen') : uiText('journeyAdmin.offline')},
+        : f.parts.online ? uiText('uiBeheer.verbondenSplitstOpnamesInPartijen') : uiText('journeyAdmin.offline')},
   ];
   const adv = f.advanced ?? {machines:true, video:true};
   return [

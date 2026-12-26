@@ -638,7 +638,7 @@ function sessMeta(g: LibGroup, k: string) {
   if (k === LOOSE) {
     const rs = rowsBy.get(k) ?? [], by = new Map<string, number>();
     for (const r of rs) { const s = r.origin==='studio'&&r.kind==='home'?uiText('uiOpnames.studio'):KIND_SHORT[(r.kind || 'home') as Kind]; by.set(s, (by.get(s) ?? 0) + 1) }
-    return [plural(g.count, 'opname', 'opnames'), uiText('uiOpnames.thuisopnamesEnSporenVanLiedjes'), [...by].map(([s, n]) => `${n} ${s.toLowerCase()}`).join(', ')].filter(Boolean).join(' · ');
+    return [plural(g.count, 'opname', 'opnames'), uiText('uiOpnames.thuisopnamesEnPartijenVanLiedjes'), [...by].map(([s, n]) => `${n} ${s.toLowerCase()}`).join(', ')].filter(Boolean).join(' · ');
   }
   const sample = !!g.recordings?.length && g.recordings.every(r => r.sample);
   const parts = [g.takes ? plural(g.takes, 'take', 'takes') : sample ? g.recordings!.map(r => r.name).join(', ') : (g.recordings?.length ? plural(g.recordings.length, 'opname', 'opnames') : ''), g.takes && g.duration ? host.clock(g.duration) : ''];

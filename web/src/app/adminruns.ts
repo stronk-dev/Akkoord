@@ -31,7 +31,7 @@ export function placeOptions(ms:{id:string;name:string;state:string}[]) {
 
 export const jobLabels:Record<string,string> = uiTable(() => ({
   align: uiText('uiBeheer.timingSchatten'), 'align-vocal':uiText('uiBeheer.zangUitlijnen'), probe: uiText('uiBeheer.duurEnFormaatLezen'), peaks: uiText('uiBeheer.golfvormMaken'), rlow: uiText('uiBeheer.zuinigeLuisterkopieMaken'), proxy: uiText('uiBeheer.luisterkopieMaken'), short: uiText('uiBeheer.ingekorteVersieMaken'),
-  chapter: uiText('uiBeheer.hoofdstukExporteren'), publish: uiText('uiBeheer.takesPubliceren'), parts: uiText('uiBeheer.sporenMaken'), storage: uiText('uiBeheer.opnameKopierenEnControleren'), mprep: uiText('uiBeheer.fotoOfVideoVerwerken'), mclean: uiText('uiBeheer.locatieWeghalen'), mstream: uiText('uiBeheer.videokopieMaken')
+  chapter: uiText('uiBeheer.hoofdstukExporteren'), publish: uiText('uiBeheer.takesPubliceren'), parts: uiText('uiBeheer.partijenMaken'), storage: uiText('uiBeheer.opnameKopierenEnControleren'), mprep: uiText('uiBeheer.fotoOfVideoVerwerken'), mclean: uiText('uiBeheer.locatieWeghalen'), mstream: uiText('uiBeheer.videokopieMaken')
 }));
 // One line per kind: what it makes and why a member would notice it.
 export const jobHelp:Record<string,string> = uiTable(() => ({
@@ -43,7 +43,7 @@ export const jobHelp:Record<string,string> = uiTable(() => ({
   publish: uiText('uiBeheer.maaktVanGekozenHoofdstukkenLosse'),
   align: uiText('uiBeheer.schatWaarDeSectiesEn'),
   'align-vocal': uiText('uiBeheer.gebruiktDeZangpartijOmDe'),
-  parts: uiText('uiBeheer.splitstEenOpnameInSporen'),
+  parts: uiText('uiBeheer.splitstEenOpnameInPartijen'),
   storage: uiText('uiBeheer.kopieertEenOpnameNaarDe'),
   mclean: uiText('uiBeheer.haaltDeLocatieUitEen'),
   mprep: uiText('uiBeheer.draaitEenFotoOfVideo'),

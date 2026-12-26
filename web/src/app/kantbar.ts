@@ -128,7 +128,7 @@ export function bindKant(h: KantHost) {
   const lines = (s: { from: number; to: number }) => {
     if (s.from < 0) return uiText('ownNotes.tapTheLine');
     const src = h.text(), { lo, hi, whole, name } = span(s);
-    if (whole) return `${uiText('uiLiedjes.bij')} ${name || uiText('uiLiedjes.dezeSectie')} (${uiText('ownNotes.wholeSection')})`;
+    if (whole) return name ? uiText('uiLiedjes.bijSectieHeel', { section: name }) : uiText('uiLiedjes.bijHeleSectie');
     const n = sheetLineCount(src, lo, hi);
     return n <= 1 ? uiText('uiLiedjes.bijDezeRegel') : `${uiText('uiLiedjes.bij')} ${n} ${uiText('ownNotes.lines')}`;
   };

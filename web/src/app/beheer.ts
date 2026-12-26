@@ -99,7 +99,7 @@ const PAUSES: [string, string, string][] = uiTable(() => ([
 const ACTION: Record<string, string> = uiTable(() => ({
   band_capabilities:uiText('uiBeheer.uitzonderingenVanBand'), public_agenda:uiText('uiScene.openbareAgenda'), public_discover:uiText('beheer.actPublicDiscover'), release_covers:uiText('beheer.actReleaseCovers'), release_secret_caps:uiText('beheer.actReleaseSecretCaps'), push:uiText('beheer.actPush'), version_check:uiText('beheer.actVersionCheck'),
   storage_revoke: uiText('uiBeheer.toegangVanOpslagmachineIngetrokken'), storage: uiText('uiBeheer.opslagkeuzeGewijzigd'),
-  job_retry: uiText('uiBeheer.verwerkingOpnieuwGestart'), parts_policy: uiText('uiBeheer.automatischeVerwerkingVanSporenGewijzigd'),
+  job_retry: uiText('uiBeheer.verwerkingOpnieuwGestart'), parts_policy: uiText('uiBeheer.automatischeVerwerkingVanPartijenGewijzigd'),
   pause: uiText('uiBeheer.pauzeAan'), unpause: uiText('uiBeheer.pauzeUit'), access: uiText('beheer.actAccess'), set: uiText('beheer.actSet'), plan: uiText('beheer.actPlan'), plan_delete: uiText('beheer.actPlanDelete'),
   band_plan: uiText('uiBeheer.planVanBand'), band_allow: uiText('beheer.actBandAllow'), band_disallow: uiText('uiBeheer.bandNietMeerToegestaan'), band_status: uiText('uiBeheer.statusVanBand'),
   band_badges: uiText('beheer.actBandBadges'), admin_grant: uiText('beheer.actAdminGrant'), admin_revoke: uiText('beheer.actAdminRevoke'), admin_claim_code: uiText('beheer.actAdminClaimCode'),
@@ -107,7 +107,7 @@ const ACTION: Record<string, string> = uiTable(() => ({
   catalogue:uiText('beheer.actCatalogue'),song_lookup:uiText('beheer.actSongLookup'),spotify_link:uiText('uiBeheer.spotifyKoppelenPerLid'),about: uiText('uiBeheer.overDezeServer'), notice: uiText('beheer.actNotice'), notice_clear: uiText('beheer.actNoticeClear'),
   'plein-create': uiText('beheer.actPleinCreate'), 'plein-open': uiText('beheer.actPleinOpen'), 'plein-afgewezen': uiText('beheer.actPleinAfgewezen'), 'plein-update': uiText('beheer.actPleinUpdate'),
   account_delete: uiText('uiBeheer.accountVerwijderdDoorZichzelf'), account_delete_kin: uiText('uiBeheer.accountVerwijderdVoorNabestaanden'), account_delete_inactive: uiText('uiBeheer.accountVerwijderdLangNietGebruikt'), band_memoriam: uiText('beheer.actBandMemoriam'), band_memoriam_undo: uiText('beheer.actBandMemoriamUndo'), band_orphaned: uiText('uiBeheer.bandZonderLidAlleenLezen'), band_closed: uiText('beheer.actBandClosed'), policy: uiText('uiBeheer.beleidGewijzigd'), policy_reset: uiText('uiBeheer.beleidTerugNaarSjabloon'),
-  problem_done: uiText('uiBeheer.meldingAfgehandeld'), problem_open: uiText('uiBeheer.meldingWeerOpen'),
+  problem_done: uiText('uiBeheer.probleemAfgehandeld'), problem_open: uiText('uiBeheer.probleemWeerOpen'),
   shutdown: uiText('beheer.actShutdown'), shutdown_cancel: uiText('beheer.actShutdownCancel'), admin_handover: uiText('uiBeheer.beheerOvergedragen'),
 }));
 
@@ -780,7 +780,7 @@ async function drawPlanRequests(box:HTMLElement) {
 }
 
 const partsText:Record<Parts,string>=uiTable(() => ({auto:uiText('set.spAuto'),request:uiText('beheer.onRequest'),off:uiText('firstday.off')}));
-const features:Record<keyof Features,string>=uiTable(() => ({parts:uiText('uiBeheer.sporen'),video:uiText('beheer.featVideo'),alignment:uiText('bandPlan.autoAlign'),live:uiText('beheer.featLive')}));
+const features:Record<keyof Features,string>=uiTable(() => ({parts:uiText('uiBeheer.partijen'),video:uiText('beheer.featVideo'),alignment:uiText('bandPlan.autoAlign'),live:uiText('beheer.featLive')}));
 const partsOptions=(key?:Parts)=>Object.entries(partsText).map(([v,label])=>`<option value="${v}"${key===v?' selected':''}>${label}</option>`).join('');
 const capText=(value:boolean|Parts)=>typeof value==='boolean'?value?uiText('common.on'):uiText('firstday.off'):partsText[value] || uiText('firstday.off');
 const keys=Object.keys(features) as (keyof Features)[];
@@ -805,7 +805,7 @@ function planRow(p:Plan) {
     <div class="admplanname">${p.key?'':`<label class="field"><span>${uiText('uiBeheer.plancode')}</span><input name="key" maxlength="24" placeholder="${uiAttribute('uiBeheer.bijvPlus')}" required></label>`}
       <label class="field"><span>${uiText('set.name')}</span><input name="label" maxlength="40" value="${esc(p.label)}"></label>
       <label class="field"><span>${esc(planText('plans.rank'))}</span><input name="rank" type="number" step="1" min="${p.key==='basis'?0:1}" max="1000000000" value="${p.rank??''}" ${p.key==='basis'?'disabled':p.key?'required':''}></label>
-      <label class="field"><span>${uiText('uiBeheer.sporen')} ${ceiling('parts')?'· '+ceiling('parts'):''}</span><select name="parts">${partsOptions(p.parts)}</select></label></div>
+      <label class="field"><span>${uiText('uiBeheer.partijen')} ${ceiling('parts')?'· '+ceiling('parts'):''}</span><select name="parts">${partsOptions(p.parts)}</select></label></div>
     <div class="admplanfields">
       ${num('max_members',uiText('bandtab.leden'),p.max_members)}${num('storage_mb','Opslag (MB)',p.storage_mb)}
       ${num('media_mb','Media (MB)',p.media_mb)}${num('max_file_mb','Per bestand (MB)',p.max_file_mb)}
@@ -887,7 +887,7 @@ const bandHeading=(b:ABand)=>`${badgePills(b.badges)}${stateLabel(b.status)?`<sp
 async function drawBands(body:HTMLElement,access=false) {
   const ui=list(access?{scope:'toegangslijst',form:'admAllowedFind',title:uiText('uiBeheer.toegangslijstPerBand'),placeholder:uiText('uiBeheer.naamOfCode'),
     categories:{'':uiText('songs.all'),allowed:uiText('uiBeheer.toegestaan'),blocked:uiText('uiBeheer.nietOpLijst')},sorts:{name:uiText('set.name'),newest:uiText('uiOpnames.nieuwsteEerst')}}:{title:uiText('firstguide.bands'),placeholder:uiText('uiBeheer.naamOfCode'),plans:ov!.plans,
-    categories:{'':uiText('songs.all'),active:uiText('uiBeheer.actief'),grace:uiText('uiBeheer.planLooptAf'),readonly:uiText('uiBeheer.alleenLezen'),allowed:uiText('uiBeheer.toegestaan'),blocked:uiText('uiBeheer.nietOpLijst'),usage:uiText('uiBeheer.vanaf80'),parts:uiText('uiBeheer.sporen'),video:uiText('uiLiedjes.video')},
+    categories:{'':uiText('songs.all'),active:uiText('uiBeheer.actief'),grace:uiText('uiBeheer.planLooptAf'),readonly:uiText('uiBeheer.alleenLezen'),allowed:uiText('uiBeheer.toegestaan'),blocked:uiText('uiBeheer.nietOpLijst'),usage:uiText('uiBeheer.vanaf80'),parts:uiText('uiBeheer.partijen'),video:uiText('uiLiedjes.video')},
     sorts:{name:uiText('set.name'),activity:uiText('uiBeheer.laatstActief'),size:uiText('uiBeheer.meesteOpslag'),newest:uiText('uiOpnames.nieuwsteEerst')}});
   const r=await adm<Page<ABand>>('GET','/api/admin/bands?'+ui.query);
   if (!body.isConnected)return;
@@ -932,7 +932,7 @@ function bandParts({band,parts_policy,parts_processors}:BandDetail){
   const by=parts_processors.map(m=>link(m.id==='app'?uiText('uiBeheer.dezeServer2'):m.name||m.id,'machines',{card:m.id})).join(', ');
   const reason=!ov!.ceilings.parts?uiText('uiBeheer.uitOpDeServer2'):mode==='off'?'uit':
     `${partsText[mode]}${mode==='auto'?' · '+rule:''} · ${by?'via '+by:link(uiText('uiBeheer.wachtOpEenMachine'),'machines')}`;
-  return `${uiText('uiBeheer.sporen2')} ${reason} (${source}) · ${link(uiText('uiBeheer.selectieWijzigen'),'inrichten',{view:'partijen',focus:'admPartPolicy',band:band.id})}`;
+  return `${uiText('uiBeheer.partijen2')} ${reason} (${source}) · ${link(uiText('uiBeheer.selectieWijzigen'),'inrichten',{view:'partijen',focus:'admPartPolicy',band:band.id})}`;
 }
 async function drawBand(body:HTMLElement,id:number) {
   const params=route().params;
@@ -967,7 +967,7 @@ async function drawBand(body:HTMLElement,id:number) {
         ${link(uiText('uiBeheer.toegangWijzigen'),'toelaten',{focus:'admAccess'})}</p>
       ${b.invite_review?`<p class="small" data-review>${uiText('uiBeheer.nieuweUitnodigingenVanDezeBand')} ${link(uiText('set.view'),'toelaten',{view:'uitnodigingen'})} <button class="sm" data-unreview>${uiText('uiBeheer.weerVrijgeven')}</button></p>`:''}
       <div class="admusage">${usage(b)}</div>
-      <p class="small">${uiText('rail.opnames')} ${size(b.recordings)} · ${uiText('uiBeheer.sporen')} ${size(b.parts_bytes || 0)} · ${uiText('beheer.mediaLower')} ${size(b.media)}</p>
+      <p class="small">${uiText('rail.opnames')} ${size(b.recordings)} · ${uiText('uiBeheer.partijen')} ${size(b.parts_bytes || 0)} · ${uiText('beheer.mediaLower')} ${size(b.media)}</p>
       <p class="small">${uiText('uiBeheer.perOpname')} ${numeric(smaller(max_recording_mb,plan.max_file_mb))} · ${uiText('beheer.perMediaFile')} ${numeric(smaller(max_media_mb,plan.max_file_mb))}</p>
     </section>
     ${r.j.no_lid?noLidCard(members):''}
@@ -1555,7 +1555,7 @@ function bindStorageAudit(box:HTMLElement) {
     const line=(label:string,g:FileGroup)=>`<div>${label} · ${g.files} · ${storageSize(g.bytes)}</div>`;
     const issues=a.missing+a.size_mismatch+a.unknown.files;
     results.innerHTML=`<b>${issues?uiText('uiBeheer.controleerDeAfwijkingen'):uiText('uiBeheer.geenAfwijkingenGevonden')}</b>
-      <div class="admStorageUsage"><div>${line(uiText('adminMsg.originals'),a.originals)}${line(uiText('uiBeheer.sporen'),a.parts)}${line(uiText('beheer.derivedFiles'),a.derived)}</div>
+      <div class="admStorageUsage"><div>${line(uiText('adminMsg.originals'),a.originals)}${line(uiText('uiBeheer.partijen'),a.parts)}${line(uiText('beheer.derivedFiles'),a.derived)}</div>
       <div>${line(uiText('beheer.temporary'),a.temporary)}${line(uiText('beheer.toClean'),a.retiring)}${line(uiText('uiBeheer.onbekend'),a.unknown)}</div></div>
       <span>${tn('beheer.missing', a.missing)} · ${tn('beheer.sizeMismatch', a.size_mismatch)}</span>
       <span>${uiText('uiBeheer.momentopnameVanDeLokaleOpnamemap')}${issues?` ${uiText('uiBeheer.controleerOpnieuwAlsHetKopieren')}`:''}</span>`;
@@ -1704,19 +1704,19 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false, report?:(p:Plac
     ${!fixed&&data.encryption?sealBlock(data.encryption,worker?.name||uiText('adminMsg.storage'),!!data.both):!fixed&&worker?.machine?`<p class="small" data-protection>${storageProtection(worker)}</p>`:''}
     ${!fixed&&data.encryption_s3?sealBlock(data.encryption_s3,'S3',true):''}
     ${storesBlock(data,worker?.name||uiText('adminMsg.storage'),fixed,band)}
-    ${!fixed?`<p class="small" data-durable><b>${esc(labels[data.default]||uiText('uiOverleg.opDezeServer'))}</b> · ${storageSize(totals('LocalBytes'))} ${uiText('uiBeheer.aanOpnamesEn')} ${storageSize(totals('LocalPartBytes'))} ${uiText('uiBeheer.aanSporenLokaal')} ${worker?.machine?`${uiText('adminMsg.cache', {used:storageSize(worker.cache),max:storageSize(worker.limit)})}`:''}</p>`:''}
+    ${!fixed?`<p class="small" data-durable><b>${esc(labels[data.default]||uiText('uiOverleg.opDezeServer'))}</b> · ${storageSize(totals('LocalBytes'))} ${uiText('uiBeheer.aanOpnamesEn')} ${storageSize(totals('LocalPartBytes'))} ${uiText('uiBeheer.aanPartijenLokaal')} ${worker?.machine?`${uiText('adminMsg.cache', {used:storageSize(worker.cache),max:storageSize(worker.limit)})}`:''}</p>`:''}
     <p class="small" data-space>${space.known?uiText('beheer.free',{size:size(space.free)}):uiText('ov.noFree')} · ${uiText('beheer.reserve',{size:size(space.reserve)})} · ${size(space.pending)} ${uiText('uiBeheer.voorLopendeUploads')}</p>
     ${space.paused?`<p role="alert">${uiText('uiBeheer.weinigSchijfruimteVerwerkingWachtTot')}</p>`:''}
     ${(worker||data.s3)&&totals('Total','Media')?`<h4>${worker?uiText('beheer.onMachineHead',{name:worker.name||uiText('adminMsg.storage')}):uiText('uiBeheer.inS3')} · ${fixed?uiText('uiBand.dezeBand'):uiText('uiBeheer.alleBands')}</h4>
     <div class="admStorageUsage">
     ${copies('Originelen',totals('Total'),totals('Remote'),totals('OriginalBytes'),totals('RemoteBytes'))}
-    ${copies(uiText('uiBeheer.sporen'),totals('Sets'),totals('RemoteSets'),totals('PartBytes'),totals('RemotePartBytes'))}
+    ${copies(uiText('uiBeheer.partijen'),totals('Sets'),totals('RemoteSets'),totals('PartBytes'),totals('RemotePartBytes'))}
     ${totals('Media')?copies(uiText('adminMsg.media'),totals('Media'),totals('RemoteMedia'),totals('MediaBytes'),totals('RemoteMediaBytes')):''}
     </div>${data.both?`<h4>${uiText('uiBeheer.inS3')} · ${fixed?uiText('uiBand.dezeBand'):uiText('uiBeheer.alleBands')}</h4><div class="admStorageUsage" data-s3-usage>
     ${copies('Originelen',totals('Total'),s3Totals('remote'),totals('OriginalBytes'),s3Totals('remote_bytes'))}
-    ${copies(uiText('uiBeheer.sporen'),totals('Sets'),s3Totals('remote_sets'),totals('PartBytes'),s3Totals('remote_part_bytes'))}
+    ${copies(uiText('uiBeheer.partijen'),totals('Sets'),s3Totals('remote_sets'),totals('PartBytes'),s3Totals('remote_part_bytes'))}
     ${totals('Media')?copies(uiText('adminMsg.media'),totals('Media'),s3Totals('remote_media'),totals('MediaBytes'),s3Totals('remote_media_bytes')):''}
-    </div>`:''}<p class="small">${uiText('uiBeheer.lokaleBestanden')} ${storageSize(totals('LocalBytes','LocalPartBytes','LocalMediaBytes'))} ${uiText('uiBeheer.aanOriginelenSporenFotoS')}</p>`:''}
+    </div>`:''}<p class="small">${uiText('uiBeheer.lokaleBestanden')} ${storageSize(totals('LocalBytes','LocalPartBytes','LocalMediaBytes'))} ${uiText('uiBeheer.aanOriginelenPartijenFotoS')}</p>`:''}
     ${worker?`<p class="small">${uiText('uiBeheer.bijEenDubbeleKopieSpeelt')}</p>`:''}
 
     ${worker||data.s3||t.queued+t.waiting+t.running?`<p class="small">${uiText('beheer.copiesState',{running:t.running,queued:t.queued,waiting:t.waiting})}</p>`:''}
@@ -1793,7 +1793,7 @@ function updateQueue(panel: HTMLElement) {
   const c=ov.ceilings;
   const w=healthSeen.get(panel.closest<HTMLElement>('.admpanel')!)?.stems_worker;
   const detail=w?.paused?uiText('beheer.machinePaused'):w?.stale?uiText('beheer.contactExpired'):w?.model==='missing'?uiText('beheer.modelMissing'):w?.model==='failed'?uiText('uiBeheer.modelcontroleMislukt2'):uiText('beheer.machineOffline');
-  const reason=!c.parts?uiText('uiBeheer.sporenStaanUitOpDe'):!c.parts_online?`${uiText('uiBeheer.sporenWachten')} `+detail:'';
+  const reason=!c.parts?uiText('uiBeheer.partijenStaanUitOpDe'):!c.parts_online?`${uiText('uiBeheer.partijenWachten')} `+detail:'';
   for (const note of panel.querySelectorAll<HTMLElement>('[data-parts-queue]')) {
     note.hidden=!reason;
     note.textContent=reason ? reason+uiText('uiOpnames.takenBlijvenInDeWachtrij') : '';

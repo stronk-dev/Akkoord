@@ -79,7 +79,7 @@ function row(d:Device, s:StemLoad, open:boolean) {
 }
 
 export function drawStemLoad(el: HTMLElement, s: StemInfo, reload:()=>Promise<StemInfo | null>) {
-  el.innerHTML = `<div class="admrow"><h4 class="grow">${icon('wave')} ${uiText('uiOpnames.sporenWachtrijEnApparaten')}</h4><button class="sm">${uiText('uiLiedjes.vernieuwen')}</button></div><div id="admStemList"></div>`;
+  el.innerHTML = `<div class="admrow"><h4 class="grow">${icon('wave')} ${uiText('uiOpnames.partijenWachtrijEnApparaten')}</h4><button class="sm">${uiText('uiLiedjes.vernieuwen')}</button></div><div id="admStemList"></div>`;
   const list=el.querySelector<HTMLElement>('#admStemList')!;
   const open=new Set<string>();
   function paint({stems: status, stems_worker:w, stems_queue: q}: StemInfo) {
@@ -95,7 +95,7 @@ export function drawStemLoad(el: HTMLElement, s: StemInfo, reload:()=>Promise<St
       return;
     }
     const {device,active,short,progress} = status;
-    const label = status.model==='checking'?uiText('uiOpnames.modelcontroleBezig'):status.scratch_blocked?uiText('uiOpnames.controleerDeWerkruimte'):active ? `${uiText('uiOpnames.sporenMakenOp')} ${deviceName(device)} · ${Math.round(progress*100)}%` :
+    const label = status.model==='checking'?uiText('uiOpnames.modelcontroleBezig'):status.scratch_blocked?uiText('uiOpnames.controleerDeWerkruimte'):active ? `${uiText('uiOpnames.partijenMakenOp')} ${deviceName(device)} · ${Math.round(progress*100)}%` :
       !device ? uiText('uiOpnames.wachtOpVrijeCapaciteit') : short ? `${deviceName(device)} ${uiText('uiOpnames.isVrijVoorOpnamesTot')}` : `${deviceName(device)} ${uiText('uiOpnames.staatKlaarVoorDeVolgende')}`;
     list.innerHTML = `${queue}<div role="status">${label}${active&&status.model!=='checking'?`<progress value="${progress}" aria-label="${uiAttribute('uiOpnames.voortgang')}"></progress>`:''}</div>
       <p class="small">${uiText('uiOpnames.openEenApparaatVoorHet')}</p>

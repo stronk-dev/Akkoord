@@ -84,7 +84,7 @@ export function wholesHtml(ov: Overview, q: string): string {
   return `<section class="rs-sec rs-whole" aria-labelledby="rsWholeH"><h3 id="rsWholeH">${icon('wave')} ${uiText('uiOpnames.heleOpnames')} <span class="small">${ov.counts?.whole ?? all.length}${todo && !ov.counts ? ` · ${todo} ${uiText('uiOpnames.nogOpTeDelen')}` : ''}</span></h3>
     <p class="small rs-lnote">${uiText('uiOpnames.deLangeOpnameVanEen')}</p>
     ${shown.map(wholeHtml).join('')}
-    ${rest.length ? `<details class="rs-wmore"><summary class="small">${uiText('songs.all')} ${all.length} ${uiText('uiOpnames.heleOpnames2')}</summary>${rest.map(wholeHtml).join('')}</details>` : ''}</section>`;
+    ${rest.length ? `<details class="rs-wmore"><summary class="small">${tn('uiOpnames.alleHeleOpnames', all.length)}</summary>${rest.map(wholeHtml).join('')}</details>` : ''}</section>`;
 }
 /** Jams en losse stukken: pieces that belong to no song. Fine as they are; Bij een liedje is optional. */
 function looseHtml(ov: Overview, q: string): string {

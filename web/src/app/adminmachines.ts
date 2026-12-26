@@ -159,7 +159,7 @@ export const linkedCSS=`${videoCSS}${reachCSS}${advertiseCSS}
 const statusLabel:Record<OvMachine['status'],[string,boolean]>=uiTable(() => ({
   connected:[uiText('journeyAdmin.workerConnected'),false], unreachable:[uiText('uiBeheer.nietBereikbaar'),true], expiring:[uiText('uiBeheer.certificaatVerlooptBinnenkort'),true],
   expired:[uiText('journeyAdmin.workerExpired'),true], revoked:[uiText('journeyAdmin.workerRevoked'),false] }));
-const kindLabels:Record<string,string>=uiTable(() => ({ peaks:uiText('journeyAdmin.workerWaves'), proxy:uiText('journeyAdmin.workerListening'), rlow:uiText('journeyAdmin.workerLow'), short:uiText('journeyAdmin.workerShort'), chapter:uiText('journeyAdmin.workerChapters'), publish:'takes', mstream:uiText('journeyAdmin.workerCopies'), parts:uiText('uiBeheer.sporen') }));
+const kindLabels:Record<string,string>=uiTable(() => ({ peaks:uiText('journeyAdmin.workerWaves'), proxy:uiText('journeyAdmin.workerListening'), rlow:uiText('journeyAdmin.workerLow'), short:uiText('journeyAdmin.workerShort'), chapter:uiText('journeyAdmin.workerChapters'), publish:'takes', mstream:uiText('journeyAdmin.workerCopies'), parts:uiText('uiBeheer.partijen') }));
 const classLabels:Record<string,string>=uiTable(() => ({ recordings:uiText('journeyAdmin.workerRec'), media:uiText('journeyAdmin.workerMedia'), catalogue:uiText('journeyAdmin.workerCatalog'), backups:uiText('journeyAdmin.workerBackups'), db:'database' }));
 const checkLabels:Record<string,string>=uiTable(() => ({ ffmpeg:'ffmpeg', h264:'H.264-video', libx264:uiText('journeyAdmin.workerCpu'), nvenc:uiText('journeyAdmin.workerGpu') }));
 const reasons:Record<string,string>=uiTable(() => ({ missing:uiText('journeyAdmin.workerMissing'), selfcheck:uiText('uiBeheer.zelftestMislukt'), unavailable:uiText('uiBeheer.nietBeschikbaarBijDeZelftest'), readonly:uiText('uiBeheer.nietSchrijfbaar'), path:uiText('uiBeheer.geenVolledigPad') }));
@@ -234,7 +234,7 @@ function overview(o:Overview) {
 
 // A row nobody can change here: the reason in words, no control (and a
 // link to the row that owns the setting when there is one).
-const folderLabel:Record<string,string>=uiTable(() => ({catalogue:uiText('journeyAdmin.workerCatalog'),backups:uiText('journeyAdmin.workerBackups'),recordings:uiText('uiBeheer.opnamesSporenFotoSEn')}));
+const folderLabel:Record<string,string>=uiTable(() => ({catalogue:uiText('journeyAdmin.workerCatalog'),backups:uiText('journeyAdmin.workerBackups'),recordings:uiText('uiBeheer.opnamesPartijenFotoSEn')}));
 const folderState:Record<string,string>=uiTable(() => ({pending:uiText('uiBeheer.wachtOpDeMachine'),removing:uiText('uiBeheer.deMachineControleertOfDe'),budget:uiText('uiBeheer.ditBudgetPastNietOp'),unavailable:uiText('uiBeheer.schijfOfMapNietBeschikbaar'),notempty:uiText('uiBeheer.deMapIsNietLeeg'),busy:uiText('uiBeheer.dezeMapIsInGebruik')}));
 
 function folderReason(m:OvMachine,r:OvRow,why:string) {
@@ -422,7 +422,7 @@ function recordingsRow(m:OvMachine, r:OvRow, o:Overview) {
     <div class="admseg" role="radiogroup"${replaceOpen(o)?' hidden':''} aria-label="${uiAttribute('uiBeheer.opnamesOp')} ${esc(m.name)}">${recModes.map(([v,l])=>`<label><input type="radio" name="rec-${esc(m.id)}" value="${v}" data-rec="${esc(m.id)}"${v===pick?' checked':''}><span>${l}</span></label>`).join('')}</div>
     <p class="small" data-status>${esc(status)}</p>
     ${storageWarning(o)}
-    <div class="admrecnote"><p class="small" data-rec-note>${uiText('uiBeheer.inclusiefSporenEnFotoS')}${r.bands?` <b data-rec-bands-n>${tn('uiBeheer.bandsKiezenZelf',r.bands)}</b>`:''}</p>
+    <div class="admrecnote"><p class="small" data-rec-note>${uiText('uiBeheer.inclusiefPartijenEnFotoS')}${r.bands?` <b data-rec-bands-n>${tn('uiBeheer.bandsKiezenZelf',r.bands)}</b>`:''}</p>
       <button type="button" class="sm" data-rec-bands="${esc(m.id)}">${uiText('uiBeheer.perBandAnders')}</button>${r.held&&(mode==='copy'||mode==='only')&&!replaceOpen(o)?`<button type="button" class="sm" data-rec-replace="${esc(m.id)}">${uiText('replace.button')}</button>`:''}</div>
     ${r.held?'<div class="small" data-move-steps aria-live="polite"></div>':''}</div>`;
 }
@@ -843,7 +843,7 @@ function reviewMove(p:MovePlan,m:OvMachine,mode:string,o:Overview):Promise<boole
       ${!p.to_local&&!p.to_remote?`${uiText('uiBeheer.erHoevenNuGeenBestanden')} `:''}
       ${uiText('adminMsg.verify', {size:bytes(p.verify)})} ${bytes(p.retain)} ${uiText('uiBeheer.aanBestaandeKopieenBlijftStaan')}
       ${p.retire_local?`${uiText('adminMsg.retireHere', {size:bytes(p.retire_local)})} `:''}${p.retire_remote?uiText('adminMsg.retireThere', {size:bytes(p.retire_remote),name}):''}</p>
-    <div class="small admMoveSizes">${size(uiText('adminMsg.originals'),p.originals)}${size(uiText('uiBeheer.sporen'),p.parts)}${size(uiText('adminMsg.media'),p.media)}</div>
+    <div class="small admMoveSizes">${size(uiText('adminMsg.originals'),p.originals)}${size(uiText('uiBeheer.partijen'),p.parts)}${size(uiText('adminMsg.media'),p.media)}</div>
     ${p.exceptions.length?`<details data-exceptions><summary>${uiText('uiBeheer.eigenKeuzeBlijftGelden')}${p.exceptions.length})</summary>${p.exceptions.map(b=>`<p class="small">${esc(b.band)} · ${place(b.policy)}</p>`).join('')}</details>`:''}
     <details data-move-space><summary>${uiText('uiBeheer.schijfruimteCacheEnLopendWerk')}</summary>
       <p class="small">${uiText('uiBeheer.dezeServer3')} ${p.space.known?freeOnDisk(p.space.free):uiText('ov.noFree')} · ${uiText('uiBeheer.reserveBytes',{bytes:bytes(p.space.reserve)})} · ${bytes(p.space.pending)} ${uiText('uiBeheer.voorUploadsExtraNodigVoor')} ${bytes(p.local_peak)}.</p>
@@ -1141,7 +1141,7 @@ async function addMachine(adm:Admin, done:(id?:string)=>void) {
         const t=offerText(m.offers||{});
         wait.innerHTML=`${icon('check')} <span><b>${esc(uiText('adminMsg.machineLinked', { name: n }))}</b>${t.host?' · '+esc(t.host):''} · ${esc(t.make)} · ${esc(t.pools)}</span>`;
         wait.dataset.linked='';
-        close.textContent=`${uiText('uiLiedjes.naar')} ${n}`;
+        close.textContent=uiText('uiBeheer.naarMachine', { name: n });
         close.dataset.goto=m.id;
       } else if(Date.now()/1000>expires) {
         clearInterval(timer);

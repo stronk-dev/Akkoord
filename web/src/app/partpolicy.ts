@@ -125,7 +125,7 @@ export async function drawPartPolicy(box: HTMLElement,
       ${p.resume ? impact(p.resume, p.resume_bytes, uiText('partPolicy.extraQueued'), 'partPolicy.moreStorage') : ''}
       ${!p.defer && !p.resume ? `<p>${uiText('copy.sameQueue')}</p>` : ''}
       ${p.unknown ? `<p class="small">${uiText('uiLiedjes.duurOnbekendVoor')} ${recordings(p.unknown)}${uiText('uiLiedjes.dieTellenNietMeeIn')}</p>` : ''}
-      <p class="small">${uiText('uiLiedjes.bestaandeSporenBlijvenBewaardDeze')}</p>
+      <p class="small">${uiText('uiLiedjes.bestaandePartijenBlijvenBewaardDeze')}</p>
       <div class="admrow"><button type="button" class="sm">${uiText('firstsub.cancel')}</button><button type="submit" class="sm pri">${uiText('setlist.apply')}</button></div>
       </div>`;
     status.querySelector('button')!.onclick = () => { selectScope(); rule.focus({ preventScroll: true }) };
@@ -146,7 +146,7 @@ export async function drawPartPolicy(box: HTMLElement,
       }
       show(saved.j, change.band);
       rule.focus({ preventScroll: true });
-      toast(uiText('uiLiedjes.instellingVoorSporenBewaard'), 3000, 'nod');
+      toast(uiText('uiLiedjes.instellingVoorPartijenBewaard'), 3000, 'nod');
       onSaved();
     };
   }

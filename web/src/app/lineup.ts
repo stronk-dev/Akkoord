@@ -271,9 +271,9 @@ export async function afsprakenPane(box: HTMLElement) {
   const rule = lidRule(a.lids);
   box.innerHTML = `<p class="small" id="agRule" data-rule="${rule}">${rule === 'alone' ? uiText('small.agreeAlone') : rule === 'both' ? uiText('small.agreeBoth') : uiText('uiAgenda.afsprakenOverDeNaamOpnames')}</p>
     ${a.current ? `<section class="lnagree" id="agCurrent"><h4>${uiText('uiAgenda.geldtNuVersie')} ${a.current.version}</h4><pre class="lnbody">${esc(a.current.body)}</pre>
-      <p class="small">${uiText('uiLiedjes.voorgesteldDoor')} ${esc(a.current.by)}, aangenomen ${msDay(a.current.accepted_at!)}.</p></section>` : `<p id="agNone">${uiText('uiAgenda.nogGeenAfsprakenDieGelden')}</p>`}
+      <p class="small">${uiText('uiAgenda.voorgesteldAangenomen', { by: esc(a.current.by), day: msDay(a.current.accepted_at!) })}</p></section>` : `<p id="agNone">${uiText('uiAgenda.nogGeenAfsprakenDieGelden')}</p>`}
     ${a.draft ? `<section class="lnagree" id="agDraft"><h4>${uiText('firstday.version')} ${a.draft.version}: ${result(a.draft)}</h4><pre class="lnbody">${esc(a.draft.body)}</pre>
-      <p class="small">${uiText('uiLiedjes.voorgesteldDoor')} ${esc(a.draft.by)}${uiText('uiAgenda.stemmen')} ${votes(a.draft)} ${uiText('uiAgenda.van2')} ${tn('uiAgenda.aantalLeden', a.lids)}).</p>
+      <p class="small">${uiText('uiAgenda.voorgesteldStemmen', { by: esc(a.draft.by), votes: votes(a.draft), members: tn('uiAgenda.aantalLeden', a.lids) })}</p>
       ${lid && a.draft.result === 'open' ? `<div class="row"><button data-agvote="ja" class="${a.draft.mine === 'ja' ? 'on' : ''}">${icon('check')} ${uiText('firstday.yes')}</button><button data-agvote="nee" class="${a.draft.mine === 'nee' ? 'on' : ''}">${icon('x')} ${uiText('firstday.no')}</button></div>` : ''}</section>` : ''}
     <form class="lidonly accountBox" id="agEdit"><b>${a.latest ? uiText('uiAgenda.nieuweVersieVoorstellen') : t('runband.create')}</b>
       <textarea id="agBody" rows="14" maxlength="20000">${esc((a.draft ?? a.current)?.body ?? AGREEMENT_TEMPLATE)}</textarea>

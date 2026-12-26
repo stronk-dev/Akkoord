@@ -169,7 +169,7 @@ function settingsHtml(i: MailInfo): string {
   if (!i.verified) return head + `<p class="small">${uiText('uiIk.nogGeenBevestigdEMailadres')} <a href="/ik/account#aMail">${uiText('uiIk.eMailadresToevoegen')}</a></p>`;
   // Which kinds go by mail is chosen in the grid above (Wat komt waar).
   const kinds = i.notices ? `<p class="small">${uiText('uiIk.welkeSoortenPerMailKomen')} <b>${uiText('uiIk.watKomtWaar')}</b>.</p>` : '';
-  return head + `<p class="small" id="mailSetNote">${uiText('uiLiedjes.naar')} <b>${esc(i.address ?? '')}</b> (<a href="/ik/account#aMail">${uiText('uiIk.wijzigen')}</a>). ${i.notices ? `${uiText('uiIk.perAccountNietPerApparaat')} <span class="small" data-tip="${uiAttribute('uiIk.eenOpenTabbladEnMeldingen')}">${icon('info')}</span>` : ''}</p>
+  return head + `<p class="small" id="mailSetNote">${uiText('uiIk.mailNaar')} <b>${esc(i.address ?? '')}</b> (<a href="/ik/account#aMail">${uiText('uiIk.wijzigen')}</a>). ${i.notices ? `${uiText('uiIk.perAccountNietPerApparaat')} <span class="small" data-tip="${uiAttribute('uiIk.eenOpenTabbladEnMeldingen')}">${icon('info')}</span>` : ''}</p>
     ${kinds}<p class="small">${uiText('uiIk.nooitSongtekstenOfDeTekst')}</p>`;
 }
 

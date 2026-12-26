@@ -1224,7 +1224,7 @@ function favHtml(c: RChapter, labelled = false) {
 function marksHtml(c: RChapter, i: number) {
   const ms = c.marks ?? [], form = markFor?.ch === i;
   if (!ms.length && !form) return '';
-  return `<div class="rmks">${ms.map((m, k) => `<span class="rmk"><button class="sm" data-a="mjump" data-t="${m.t}" data-tip="${uiAttribute('uiLiedjes.naar')} ${esc(m.label)}">${icon('flag')} <span class="rtime">${clock(m.t)}</span> ${esc(m.label)}</button>${editing ? `<button class="sm rm" data-a="mdel" data-k="${k}" aria-label="${uiAttribute('uiOpnames.markeringWeghalen')}">${icon('x')}</button>` : ''}</span>`).join('')}
+  return `<div class="rmks">${ms.map((m, k) => `<span class="rmk"><button class="sm" data-a="mjump" data-t="${m.t}" data-tip="${esc(uiText('uiOpnames.naarMarkering', { mark: m.label }))}">${icon('flag')} <span class="rtime">${clock(m.t)}</span> ${esc(m.label)}</button>${editing ? `<button class="sm rm" data-a="mdel" data-k="${k}" aria-label="${uiAttribute('uiOpnames.markeringWeghalen')}">${icon('x')}</button>` : ''}</span>`).join('')}
     ${form ? `<form class="rmkf" data-mkf><span class="small rtime">${clock(markFor!.t)}</span><input maxlength="60" placeholder="${uiAttribute('uiOpnames.naamBvSoloBegint')}" aria-label="${uiAttribute('uiOpnames.naamVanDeMarkering')}" required><button class="sm pri" type="submit">${uiText('firstcard.save')}</button><button class="sm" type="button" data-a="mcancel">${uiText('firstsub.cancel')}</button></form>` : ''}</div>`;
 }
 function chapterRow(c: RChapter, i: number, t: number) {
@@ -1234,7 +1234,7 @@ function chapterRow(c: RChapter, i: number, t: number) {
   const loopOn = isLoop(c);
   const loopBtn = `<button class="sm" data-a="cloop" aria-pressed="${loopOn}" aria-label="${uiAttribute('uiLiedjes.herhalen')}" data-tip="${uiAttribute('uiOpnames.ditHoofdstukHerhalenOmMee')}">${icon('repeat')}</button>`;
   return `<li data-i="${i}" class="${playing ? 'now' : ''}"><button class="sm" data-a="cplay" aria-label="${uiAttribute('context.playFrom')}">${icon('play')}</button>
-    <span class="n">${i + 1}</span><span class="rt">${nameHtml(chName(c))}${full()&&!cur!.read_only&&!bandReadonly()&&song&&c.id?` <a class="small" href="/liedjes/${c.song}?${c.version?`versie=${c.version}&amp;`: ''}uitlijnen=${cur!.id}:${esc(c.id)}">${uiText('uiOpnames.timing')}</a>`:''}${take ? ` <a href="/opnames/${take}" class="small" aria-label="${uiAttribute('uiOpnames.naarDeTakeMetSporen')}" data-tip="${uiAttribute('uiOpnames.sporenBeschikbaarInDeTake')}">${icon('sliders')}</a>` : ''}${song ? ` <a href="/liedjes/${song.id}${c.version ? `?versie=${c.version}` : ''}" class="small">${uiText('setlist.song')}</a>${verTag(c.song, c.version)}` : c.song ? ` <span class="small">${uiText('uiOpnames.verwijderdLiedje')}</span>` : ''}</span>
+    <span class="n">${i + 1}</span><span class="rt">${nameHtml(chName(c))}${full()&&!cur!.read_only&&!bandReadonly()&&song&&c.id?` <a class="small" href="/liedjes/${c.song}?${c.version?`versie=${c.version}&amp;`: ''}uitlijnen=${cur!.id}:${esc(c.id)}">${uiText('uiOpnames.timing')}</a>`:''}${take ? ` <a href="/opnames/${take}" class="small" aria-label="${uiAttribute('uiOpnames.naarDeTakeMetPartijen')}" data-tip="${uiAttribute('uiOpnames.partijenBeschikbaarInDeTake')}">${icon('sliders')}</a>` : ''}${song ? ` <a href="/liedjes/${song.id}${c.version ? `?versie=${c.version}` : ''}" class="small">${uiText('setlist.song')}</a>${verTag(c.song, c.version)}` : c.song ? ` <span class="small">${uiText('uiOpnames.verwijderdLiedje')}</span>` : ''}</span>
     ${favHtml(c)}${loopBtn}<span class="small rtime">${clock(c.start)} · ${clock(c.end - c.start)}</span>${marksHtml(c, i)}${c.song && !cur!.take && cur!.visibility === 'band' ? `<span data-jchapter="${esc(c.id)}">${ratingLine(judged(cur!.id, c.id))}</span>` : ''}</li>`;
 }
 const isLoop = (s: Span) => { const l = P.currentLoop(); return mine() && !!l && Math.abs(l.start - s.start) < 0.01 && Math.abs(l.end - s.end) < 0.01 };
@@ -1681,7 +1681,7 @@ function jobsHtml(r: Rec) {
   const bad = js.some(j => j.state === 'failed'), busy = js.some(j => j.state === 'queued' || j.state === 'running');
   const rows = processingRows(js).map(({ step: j, count }) => {
     const st = stepOf(j.kind), retry = j.state === 'failed' && RETRY_KINDS.includes(j.kind);
-    const name = j.kind === 'publish' && j.result ? `${st.name} (${j.result} ${uiText('uiOpnames.klaar3')}` : count > 1 ? `${st.name} (${tn('uiOpnames.aantalHoofdstukken', count)})` : st.name;
+    const name = j.kind === 'publish' && j.result ? uiText('uiOpnames.stapKlaar', { step: st.name, n: j.result }) : count > 1 ? `${st.name} (${tn('uiOpnames.aantalHoofdstukken', count)})` : st.name;
     return `<li data-kind="${esc(j.kind)}" data-state="${j.state}"><span class="rwk-n" data-tip="${esc(st.tip)}">${icon(j.state === 'failed' ? 'warn' : j.state === 'done' ? 'check' : 'auto')} ${esc(name)}</span><span class="rwk-s">${esc(stateNL(j))}</span>
       ${j.kind === 'parts' && parts?.retry ? `<button type="button" class="sm" data-parts-for="${r.id}" data-parts-retry>${uiText('learn.retry')}</button>` : ''}
       ${retry ? (mayRetry(r) ? `<button class="sm" data-a="jobretry" data-kind="${esc(j.kind)}">${uiText('learn.retry')}</button>` : `<span class="small rwk-h">${esc(r.uploaded_by || uiText('uiOpnames.deUploader'))} ${uiText('uiOpnames.kanHetOpnieuwProberen')}</span>`) : ''}</li>`;
@@ -2813,7 +2813,7 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
     const id = +t.dataset.tp!;
     if (P.playing()?.id === id && P.isPlaying()) { P.pause(); drawSporen(); return true }
     const g = await api<Rec>('GET', `/api/recordings/${id}`);
-    if (!g.ok) { toast(uiText('uiOpnames.ditSpoorKunJeNog')); return true }
+    if (!g.ok) { toast(uiText('uiOpnames.dezeOpnameKunJeNog')); return true }
     P.loadRec(toP(g.j)); P.setLoop(null); P.setUntil(null); P.play(); drawSporen();
     return true;
   };

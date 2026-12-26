@@ -12,7 +12,7 @@ interface Files { files:FileRow[]; total:number }
 
 const names:Record<string,string> = uiTable(() => ({
   original:uiText('copy.original'), proxy:uiText('copy.listening'), rlow:uiText('copy.compactAudio'), peaks:uiText('copy.waveform'), short:uiText('copy.shortVersion'), chapter:uiText('copy.chapters'),
-  parts:uiText('uiOverleg.sporen'), takes:uiText('copy.publishedTakes'), display:uiText('agenda.view'), thumb:uiText('copy.thumbnail'), poster:'Poster', stream:uiText('copy.videoCopy'), low:uiText('copy.compactVideo'),
+  parts:uiText('uiOverleg.partijen'), takes:uiText('copy.publishedTakes'), display:uiText('agenda.view'), thumb:uiText('copy.thumbnail'), poster:'Poster', stream:uiText('copy.videoCopy'), low:uiText('copy.compactVideo'),
 }));
 // What each file is for, as a tooltip.
 const tips:Record<string,string> = uiTable(() => ({

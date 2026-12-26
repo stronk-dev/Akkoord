@@ -140,7 +140,7 @@ try {
   const slots = () => M.ev(`return [...document.querySelectorAll('#medSlots .medslot')].map(s=>[s.dataset.slotKey,s.classList.contains('fill')?'fill':s.classList.contains('maybe')?'maybe':'open',s.querySelector('b').textContent.trim()])`);
   const s0 = await slots();
   check(JSON.stringify(s0.map(x => x[0] + ':' + x[1])) === JSON.stringify(['band:open', 'band:open', 'plek:fill', 'geluid:open', 'techniek:open', 'podium:open']) && s0[2][2].includes('Hooiberg')
-    && (await M.text('#medSlots')).includes('Nog 5 van 6 plekken open') && (await M.text('.medfacts')).includes('06 1234 5678'), 'request: the evening as places to fill (Band 1, Band 2, the place filled, Geluid, Techniek, Podium) and the phone for the mediator', s0);
+    && (await M.text('#medSlots')).includes('Nog 5 van 6 te regelen') && (await M.text('.medfacts')).includes('06 1234 5678'), 'request: the evening as places to fill (Band 1, Band 2, the place filled, Geluid, Techniek, Podium) and the phone for the mediator', s0);
   check(await M.ev(`const t=document.getElementById('medBands').textContent;return t.includes('De Kraaien')&&t.includes('Bluesbus')&&!t.includes('Bemiddelband')`), 'Bands: the two that fit and are free');
   check(await M.ev(`return document.querySelector('[data-pick]').disabled&&document.getElementById('medAsk').disabled`), 'Vragen: impossible before Gebeld');
   await M.ev(`document.getElementById('medCallNote').value='Gesproken, feest voor de buurt';const c=document.getElementById('medCalled');c.checked=true;c.dispatchEvent(new Event('change'))`);

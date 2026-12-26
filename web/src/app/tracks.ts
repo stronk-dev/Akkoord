@@ -27,7 +27,7 @@ export const KIND_TIP: Record<Kind, string> = uiTable(() => ({
   original: uiText('uiOpnames.hetOrigineelWaarHetLiedje'),
   backing: uiText('uiOpnames.eenInstrumentaleVersieZonderZang'),
   karaoke: uiText('uiOpnames.eenKaraokeVersieOmMee'),
-  stem: uiText('uiOpnames.eenSpoorBasDrumsZang'),
+  stem: uiText('uiOpnames.eenPartijBasDrumsZang'),
 }));
 const KIND_IC: Record<Kind, string> = { session: 'calendar', home: 'mic', original: 'note', backing: 'listen', karaoke: 'chat', stem: 'layers' };
 export const LOOSE_KINDS: Kind[] = ['home', 'original', 'backing', 'karaoke', 'stem'];
@@ -141,7 +141,7 @@ export function stemGroups(ts: Track[]): Track[][] {
  */
 export function sporenHtml(t: Tracks, clock: (s: number) => string, playing: number, along?: (id: number) => string): string {
   const line = (r: Track, label: string) => `<li class="sr-t sp-t" data-tk="${r.id}">
-      <button class="sm rl-play" data-tp="${r.id}" aria-label="${uiAttribute('context.play')}" data-tip="${uiAttribute('uiOpnames.ditSpoorAfspelen')}">${icon(playing === r.id ? 'pause' : 'play')}</button>
+      <button class="sm rl-play" data-tp="${r.id}" aria-label="${uiAttribute('context.play')}" data-tip="${uiAttribute('uiOpnames.dezeOpnameAfspelen')}">${icon(playing === r.id ? 'pause' : 'play')}</button>
       <span class="rl-when"><b class="sp-k">${esc(label)}</b></span>
       <span class="sr-i"><a class="sr-o" href="/opnames/${r.id}" data-tip="${uiAttribute('set.open')}">${esc(r.name || label)}${r.parts_ready ? ` <span data-tip="${musicText('music.available')}">${icon('sliders')}</span>` : ''}</a>${r.version_name ? ` <span class="vertag" title="${uiAttribute('uiOpnames.hoortBijDeVersie')} ${esc(r.version_name)}">${icon('branch')}${esc(r.version_name)}</span>` : ''}${r.visibility === 'private' ? `<span class="rbadge own">${uiText('uiOpnames.eigenRonde')}</span>` : ''}${r.state === 'uploading' ? `<span class="rbadge">${uiText('uiOpnames.onderbroken')}</span>` : ''}</span>
       <span class="small rtime">${r.duration ? clock(r.duration) : ''}</span><span class="sr-a"></span>${r.state !== 'uploading' && along ? along(r.id) : ''}</li>`;
@@ -160,7 +160,7 @@ export function sporenHtml(t: Tracks, clock: (s: number) => string, playing: num
     out.push(`<li class="sr-g sp-g">${icon('layers')} <b>${musicText('music.stems')}</b><span>${g.length}</span></li>`);
     out.push(...g.map(r => line(r, r.stem_label || uiText('uiOpnames.stem2'))));
   }
-  out.push(`<li class="sp-more"><button class="sm" data-tadd="stem" data-tip="${esc(KIND_TIP.stem)}">${icon('layers')} ${uiText('uiOpnames.sporenToevoegen')}</button><button class="sm" data-tadd="home" data-tip="${esc(KIND_TIP.home)}">${icon('mic')} ${uiText('uiOpnames.thuisopnameToevoegen')}</button></li>`);
+  out.push(`<li class="sp-more"><button class="sm" data-tadd="stem" data-tip="${esc(KIND_TIP.stem)}">${icon('layers')} ${uiText('uiOpnames.partijenToevoegen')}</button><button class="sm" data-tadd="home" data-tip="${esc(KIND_TIP.home)}">${icon('mic')} ${uiText('uiOpnames.thuisopnameToevoegen')}</button></li>`);
   // Song tracks go by their kind, with no group word (W41): the line names the kinds.
   return `<section class="sporen" aria-label="${musicText('music.trackKinds')}"><p class="srh small"><span class="srh-n">${icon('layers')} ${musicText('music.trackKinds')}</span></p><ol class="rsong sp-l">${out.join('')}</ol></section>`;
 }

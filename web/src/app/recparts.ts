@@ -29,7 +29,7 @@ export function partsNote(id: number) {
   const s = states.get(id);
   if (!allowed() || s?.state !== 'ready') return '';
   const demo = s.model?.startsWith('fake-') ? ' · testversie' : '';
-  return `${uiText('uiOpnames.sporenKlaarGemaaktOpDe')}${demo}`;
+  return `${uiText('uiOpnames.partijenKlaarGemaaktOpDe')}${demo}`;
 }
 function button(id: number, status?: Status) {
   const html = control(id, status);
@@ -142,12 +142,12 @@ function open(id: number, anchor: string) {
     ${meNote(me) ? `<p class="small" data-me-note="${meNote(me)}">${uiText(meNote(me) === 'shared' ? 'uiOpnames.zonderMijRest' : 'uiOpnames.zonderMijZang')}</p>` : ''}
     <section class="rp-mixer" aria-label="${uiAttribute('uiOpnames.mixer')}" hidden>
       ${rows}
-      <p class="small">${uiText('uiOpnames.mDemptEenSpoorMet')}</p>
+      <p class="small">${uiText('uiOpnames.mDemptEenPartijMet')}</p>
       <p class="small">${uiText('uiOpnames.deMixerKanStoppenAls')}</p>
     </section>
     <p class="small">${icon('download')} ${uiText('uiOpnames.downloadEenVersieOmDe')}</p>
     <div class="rp-note small"><b>${uiText('uiOpnames.gemaaktOpDeServerVan')}${s.bytes ? ` · ${(s.bytes / 1048576).toLocaleString('nl-NL', { maximumFractionDigits: 1 })} MB` : ''}</b><br>
-      ${s.model?.startsWith('fake-') ? uiText('uiOpnames.testversieMetFrequentiefiltersOmDe') : uiText('uiOpnames.deComputerHaaltDeSporen')}</div>
+      ${s.model?.startsWith('fake-') ? uiText('uiOpnames.testversieMetFrequentiefiltersOmDe') : uiText('uiOpnames.deComputerHaaltDePartijen')}</div>
   </div>`;
   box.addEventListener('close', () => {
     box.remove();
@@ -219,7 +219,7 @@ export function initParts(ensure: (id: number) => boolean, changed: (id: number)
       const r = await api('POST', path(id));
       b.disabled = false;
       if (who !== owner()) return;
-      if (!r.ok) toast(r.status === 507 ? `${musicText('music.wait')} ${uiText('uiOpnames.meerNodigBandInstellingenPlan')}` : request ? uiText('uiOpnames.sporenAanvragenLukteNiet') : uiText('uiOpnames.opnieuwProberenLukteNiet'), r.status === 507 ? 7000 : undefined);
+      if (!r.ok) toast(r.status === 507 ? `${musicText('music.wait')} ${uiText('uiOpnames.meerNodigBandInstellingenPlan')}` : request ? uiText('uiOpnames.partijenAanvragenLukteNiet') : uiText('uiOpnames.opnieuwProberenLukteNiet'), r.status === 507 ? 7000 : undefined);
       void refresh(id);
     } else if (P.playing()?.id === id || (slot.id === 'rParts' && ensure(id))) open(id, slot.id);
   });

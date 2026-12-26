@@ -316,12 +316,12 @@ export function openAlign(host: AlignHost, row: number, tok?: number, focus?: 'n
         <span class="grp"><b class="small">${uiText('uiOpnames.heleRegel')}</b>
           <button class="sm" data-a="lineL" aria-label="${uiAttribute('uiOpnames.heleRegelNaarLinks')}" data-tip="${uiAttribute('uiOpnames.alleAkkoordenVanDezeRegel')}" ${ro ? 'disabled' : ''}>${icon('left')}</button>
           <button class="sm" data-a="lineR" aria-label="${uiAttribute('uiOpnames.heleRegelNaarRechts')}" data-tip="${uiAttribute('uiOpnames.alleAkkoordenVanDezeRegel2')}" ${ro ? 'disabled' : ''}>${icon('right')}</button></span>
-        <span class="grp"><b class="small">${uiText('uiOpnames.hele')} ${esc(name)}</b>
+        <span class="grp"><b class="small">${uiText('uiOpnames.heleSectieNaam', { section: esc(name) })}</b>
           <button class="sm" data-a="secL" aria-label="${uiAttribute('uiOpnames.heleSectieNaarLinks')}" data-tip="${uiAttribute('uiOpnames.alleAkkoordenVanDezeSectie')}" ${ro ? 'disabled' : ''}>${icon('left')}</button>
           <button class="sm" data-a="secR" aria-label="${uiAttribute('uiOpnames.heleSectieNaarRechts')}" data-tip="${uiAttribute('uiOpnames.alleAkkoordenVanDezeSectie2')}" ${ro ? 'disabled' : ''}>${icon('right')}</button></span>
       </div>
       ${targets.length>3 ? `<details class="alCopies"><summary>${uiText('uiOpnames.uitlijningKopierenNaar')}</summary><div class="row">${copies}</div></details>`
-        : copies ? `<div class="row"><span class="small">${uiText('uiOpnames.uitlijningVan')} ${esc(name)} ${uiText('uiOpnames.kopierenNaar')}</span>${copies}</div>` : ''}
+        : copies ? `<div class="row"><span class="small">${uiText('uiOpnames.uitlijningVanNaar', { section: esc(name) })}</span>${copies}</div>` : ''}
       </div>
       <div class="alLines" role="listbox" aria-label="${uiAttribute('uiOpnames.regelsVan')} ${esc(name)}">${s.pairs.map((q, i) => `<button role="option" tabindex="${i === li ? 0 : -1}" aria-selected="${i === li}" class="${i === li ? 'on' : ''}${doubt.has(q.row) ? ' doubt' : ''}" data-li="${i}"></button>`).join('')}</div>
       <div class="row alFoot"><button class="sm" data-a="prev" ${li ? '' : 'disabled'}>${icon('up')} ${uiText('uiOpnames.vorigeRegel')}</button><button class="sm" data-a="next" ${li + 1 < s.pairs.length ? '' : 'disabled'}>${icon('down')} ${uiText('uiOpnames.volgendeRegel')}</button>

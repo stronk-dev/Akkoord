@@ -384,7 +384,7 @@ function draw() {
       ${full || r.release ? '' : partsSlot(r.id, 'npParts')}
       ${volHtml({ id: 'npVol', kind: full ? 'inline' : 'auto' })}
       ${r.skips.length || r.short ? `<label class="chk small" data-tip="${uiAttribute('uiOpnames.ookDeOvergeslagenStukkenPraten')}"><input type="checkbox" data-n="all"${P.playAll() ? ' checked' : ''}> ${uiText('firstchannel.play')}</label>` : ''}`,
-    extra:`${d.links ? `<nav class="np-links small" aria-label="${uiAttribute('uiLiedjes.naar')}">${d.links}</nav>` : ''}
+    extra:`${d.links ? `<nav class="np-links small" aria-label="${uiAttribute('uiOpnames.gaNaar')}">${d.links}</nav>` : ''}
     ${help ? `<dl class="np-help small">${NP_KEYS.map(([k, t]) => `<dt><kbd>${esc(k)}</kbd></dt><dd>${esc(t)}</dd>`).join('')}</dl>` : ''}`,
   });
   attachTimeline();

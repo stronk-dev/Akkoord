@@ -1,4 +1,4 @@
-import { t as uiText } from './i18n.ts';
+import { t as uiText, tn } from './i18n.ts';
 // The Akkoord API wrapper is for same-origin catalogue requests only.
 // Explicit browser requests to LRCLIB must never carry application headers.
 import {t} from './i18n.ts';
@@ -366,7 +366,7 @@ export function bindLookup(form: HTMLFormElement, who: Me|null, preview: (source
     if (seen.size>shown.size) {
       const more=document.createElement('button');
       more.type='button'; more.className='imMore';
-      more.textContent=`${uiText('songs.all')} `+seen.size+' versies tonen';
+      more.textContent=tn('uiLiedjes.alleVersiesTonen', seen.size);
       more.onclick=()=>{ for (const hit of results.querySelectorAll('button')) hit.hidden=false; more.remove() };
       results.append(more);
     }

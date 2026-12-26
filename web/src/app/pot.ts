@@ -351,7 +351,7 @@ function formHtml(kind: string, e?: Entry) {
         <label>${uiText('uiBand.perKm')} <input name="rate" inputmode="decimal" value="${euro(e?.rate ?? DEFAULT_RATE).replace('€ ', '')}" required></label>
         <label>${uiText('uiBand.meeInDeAuto')} <input name="seats" type="number" min="0" max="9" value="${e?.seats ?? 0}"></label>`
         : `<label>${uiText('uiBand.bedrag')} <input name="amount" inputmode="decimal" placeholder="0,00" value="${e ? euro(e.amount).replace('€ ', '') : ''}" required></label>`}
-      ${k === 'verrekend' ? who('holder', uiText('venue.from'), e?.holder ?? ms[0]?.id ?? 0) + who('to', uiText('uiLiedjes.naar'), e?.to ?? 0)
+      ${k === 'verrekend' ? who('holder', uiText('venue.from'), e?.holder ?? ms[0]?.id ?? 0) + who('to', uiText('uiBand.potNaar'), e?.to ?? 0)
         : who('holder', k === 'inkomst' ? uiText('uiBand.ontvangenDoor2') : rijden ? 'Bestuurder' : uiText('uiBand.betaaldDoor2'), e?.holder ?? 0)}
     </div>
     ${!e&&k==='kosten'&&!rijden?costNotice:''}

@@ -445,12 +445,12 @@ async function loadTracks(want: number) {
       if (media) media.label = takeLabel(mediaId, current);
     }
     if (takePart !== 'all' && !activeTake.parts_ready) {
-      unavailable(uiText('uiShell.dezeSporenZijnNietMeer'));
+      unavailable(uiText('uiShell.dezePartijenZijnNietMeer'));
       return;
     }
   }
   if (old && takePart !== 'all' && !tracks.find(t => t.id === mediaId)?.tracks[0].parts_ready) {
-    unavailable(uiText('uiShell.dezeSporenZijnNietMeer2')); return;
+    unavailable(uiText('uiShell.dezePartijenZijnNietMeer2')); return;
   }
   // A stem group can survive the withdrawal of an individual track.
   if (old && !tracks.some(t => t.id === mediaId && old.tracks.every(a => t.tracks.some(b => a.id === b.id)))) {
@@ -799,9 +799,9 @@ const TRACK_TIP: Record<TrackSource['kind'], string> = uiTable(() => ({
   karaoke: uiText('uiShell.karaokeversieGeuploadBijDitLiedje'),
   home: uiText('uiShell.eenThuisopnameVanIemandUit'),
   stem: 'Eén spoor.',
-  parts: uiText('uiShell.deVierSporenVanHet'),
+  parts: uiText('uiShell.deVierPartijenVanHet'),
   'no-vocals': uiText('uiShell.hetOrigineelZonderZangMet'),
-  stems: uiText('uiShell.deSporenLosStemsZet'),
+  stems: uiText('uiShell.dePartijenLosStemsZet'),
 }));
 function drawTempo() {
   if (!dock) return;
@@ -932,7 +932,7 @@ function drawMix() {
     el.dataset.src = mediaId;
     el.innerHTML = `<span class="small dk-mixt">${icon('sliders')} ${uiText('music.stems')}</span>` + mix.stems.map((st, i) => `<span class="dk-stem" data-i="${i}"><b>${esc(st.label)}</b>` +
       `<button class="sm" data-a="mute" aria-label="${esc(st.label)} ${uiAttribute('uiShell.uit')}" data-tip="${uiAttribute('uiShell.uitzettenMute')}">M</button>` +
-      `<button class="sm" data-a="solo" aria-label="${esc(st.label)} ${uiAttribute('uiShell.alleen')}" data-tip="${uiAttribute('uiShell.alleenDitSpoorSolo')}">S</button>` +
+      `<button class="sm" data-a="solo" aria-label="${esc(st.label)} ${uiAttribute('uiShell.alleen')}" data-tip="${uiAttribute('uiShell.alleenDitPartijSolo')}">S</button>` +
       `<input type="range" min="0" max="1" step="0.05" value="${st.vol}" data-vol="${i}" aria-label="${uiAttribute('uiShell.volume')} ${esc(st.label)}"></span>`).join('');
   }
   const g = mix.gains();
@@ -1136,7 +1136,7 @@ function useTake(id: string, t: PracticeTake, part: PartPreset, lesson?: Lesson,
   for (const el of rack.querySelectorAll('audio')) el.addEventListener('error', () => {
     if (gen !== session) return;
     if (takePart !== 'all') {
-      unavailable(uiText('uiShell.dezeSporenLadenNietKies'));
+      unavailable(uiText('uiShell.dezePartijenLadenNietKies'));
     } else unavailable();
     if (refFor) void loadTracks(refFor);
   }, { once: true });
@@ -1213,7 +1213,7 @@ async function choose(id: string, pick = false, part?: PartPreset) {
       for (const el of rack.querySelectorAll('audio')) el.addEventListener('error', () => {
         if (gen !== g) return;
         stopAll(); draw();
-        toast(uiText('uiShell.sporenLadenLukteNietKies'));
+        toast(uiText('uiShell.partijenLadenLukteNietKies'));
       }, { once: true });
     }
     $('plAudio').addEventListener('seeked', tick);

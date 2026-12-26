@@ -52,7 +52,7 @@ export async function showFanJoin() {
   if (form.member) {
     const waiting = form.member === 'wacht';
     root.innerHTML = `<section>${intro}<p id="fjIn">${waiting ? uiText('uiBand.jeVroegHetAlEen') : uiText('uiBand.jeZitAlBijDeze')}</p>
-      <p><a class="btn pri" href="/b/${esc(form.slug)}/agenda" data-band-link>${uiText('uiLiedjes.naar')} ${band}</a></p></section>`;
+      <p><a class="btn pri" href="/b/${esc(form.slug)}/agenda" data-band-link>${uiText('fanjoin.naarBand', { band })}</a></p></section>`;
     return;
   }
   if (!form.open) {

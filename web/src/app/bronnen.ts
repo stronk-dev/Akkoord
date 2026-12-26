@@ -366,7 +366,7 @@ export function openSources(host: SourcesHost, into?: HTMLElement) {
       ${off ? `<div class="bron-own" data-own><b>${uiText('uiLiedjes.eigenNummerNietOpzoeken')}</b><div class="small">${uiText('uiLiedjes.akkoordZoektDitLiedjeBij')}</div>
         <div class="row"><button class="sm" data-act="own-off"${dis}>${uiText('uiLiedjes.tochOpzoeken')}</button></div></div>` : ''}
       ${slots.map(slotHtml).join('')}
-      ${sure.length > 1 && !ro ? `<button class="pri" data-act="take-all"${dis}>${uiText('songs.all')} ${sure.length} zekere voorstellen overnemen</button>` : ''}
+      ${sure.length > 1 && !ro ? `<button class="pri" data-act="take-all"${dis}>${tn('uiLiedjes.alleZekereOvernemen', sure.length)}</button>` : ''}
       <p class="small" role="status" data-msg>${esc([note, ...warnings].filter(Boolean).join(' '))}</p>
       ${!off && ids ? `<button class="sm" data-act="ids"${working ? ' disabled' : ''} data-tip="${uiAttribute('uiLiedjes.vraagtMusicBrainzDeezerEnSpotify')}">${uiText('uiLiedjes.andereDienstenZoekenOpCode')}</button>` : ''}
       ${off ? '' : `<p class="small">${uiText('uiLiedjes.bijOpenenKijktAkkoordAlleen')}${esc(budget)}</p>

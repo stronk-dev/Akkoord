@@ -795,7 +795,7 @@ var noticePhrases = map[string][4]string{
 		"Je krijgt deze mail omdat een beheerder van deze Akkoord-server een testmail stuurde.",
 		"An admin of this Akkoord server sent you a test email.",
 		"Die Verwaltung dieses Akkoord-Servers hat dir eine Testmail geschickt.",
-		"Un administrateur de ce serveur Akkoord t’a envoyé un e-mail de test.",
+		"Un admin de ce serveur Akkoord t’a envoyé un e-mail de test.",
 	},
 	"exampleChange": {
 		"De repetitie van vrijdag is verplaatst",

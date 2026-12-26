@@ -183,7 +183,7 @@ function drawForm() {
     ${d.rows.length ? '' : proposal.length
       // K27 (journey C): without a recording, the set as played in one tap; then take out what was skipped.
       // S55: what was skipped tonight on Podium is already left out.
-      ? `<div class="pfasset"><button type="button" class="pri" data-a="asset">${icon('list')} ${uiText('uiAgenda.zoalsDeSetlijst')}</button><span class="small">${proposal.length < d.plan.length ? uiText('uiAgenda.asSetSkipped', { songs: tn('firstday.song', proposal.length) }) : `${uiText('songs.all')} ${notPlayed.length} ${uiText('uiAgenda.liedjesVanDeSetlijstAls')}`}</span></div>`
+      ? `<div class="pfasset"><button type="button" class="pri" data-a="asset">${icon('list')} ${uiText('uiAgenda.zoalsDeSetlijst')}</button><span class="small">${proposal.length < d.plan.length ? uiText('uiAgenda.asSetSkipped', { songs: tn('firstday.song', proposal.length) }) : tn('uiAgenda.alleLiedjesAlsGespeeld', notPlayed.length)}</span></div>`
       : `<p class="small pfempty">${uiText('uiAgenda.nogGeenLiedjesZoekHieronder')}</p>`}
     ${notPlayed.length ? `<ul class="pfitems pfnot" aria-label="${uiAttribute('uiAgenda.nietGespeeldVanDeSetlijst')}">${notPlayed.map(p => `<li data-song="${p.song}" data-plan="${d.plan.indexOf(p)}"><span class="pft">${esc(p.title)}</span><span class="small">${p.song && d.skipped.includes(p.song) ? uiText('uiAgenda.overgeslagen') : uiText('uiAgenda.nietGespeeld2')}</span><button type="button" class="sm" data-a="addplan" aria-label="${esc(p.title)} toch gespeeld" data-tip="${uiAttribute('uiAgenda.tochGespeeld')}">${icon('plus')}</button></li>`).join('')}</ul>` : ''}
     ${reserveHtml(d)}
