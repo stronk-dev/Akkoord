@@ -42,6 +42,11 @@ test('a shared turn never counts a song change as an in-song correction', () => 
   assert.equal(stageEffect(pos,pos),'unchanged');
 });
 
+test('a section marker not drawn yet before the press is no section change', () => {
+  const pos = {slot:1,page:'1',chunk:'0',section:undefined};
+  assert.equal(stageEffect(pos,{...pos,section:'0',chunk:'1',page:'2'}),'chunk');
+});
+
 test('the recording is played on both routes, never just budgeted as a final tap', () => {
   const j = catalogue().find(j=>j.id==='lid-stage-run');
   assert.equal(j.stageCheck,'playback');

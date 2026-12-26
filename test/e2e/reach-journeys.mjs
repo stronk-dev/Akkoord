@@ -167,9 +167,11 @@ export function countStep(out, step, record) {
 
 // One pedal event can change both a section and a page. Report its primary
 // effect once. A move into slot two never proves a chunk change in slot one.
+// A section marker that was not drawn yet on one side says nothing about a
+// section change (a busy runner read the sheet before its .ak-now).
 export function stageEffect(from, to) {
   if (from.slot !== to.slot) return 'slot';
-  if (from.section !== to.section) return 'section';
+  if (from.section !== undefined && to.section !== undefined && from.section !== to.section) return 'section';
   if (from.chunk !== to.chunk) return 'chunk';
   if (from.page !== to.page) return 'page';
   return 'unchanged';
