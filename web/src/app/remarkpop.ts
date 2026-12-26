@@ -140,7 +140,18 @@ function markBox(root: HTMLElement, id: number | 'draft'): { mark: DOMRect; note
 }
 const phone = () => isPhone();
 /** Place the popover: beside every written line in view at a desk, under (or over) the line on a phone. */
+// The dock that shows or grows after the popover opened (a take's remark loads its take): the popover moves
+// above it. Watched from the first placing on (the player makes the dock after this module starts).
+let dockWatched = false;
+function watchDock() {
+  const mini = document.getElementById('recMini');
+  if (dockWatched || !mini) return;
+  dockWatched = true;
+  new MutationObserver(() => { if (shown) place() }).observe(mini, { attributes: true, attributeFilter: ['hidden'] });
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (shown) place() }).observe(mini);
+}
 function place(scroll = false) {
+  watchDock();
   if (!shown) return;
   const m = markBox(shown.root, shown.id), at = m?.mark ?? shown.at;
   if (!at) { close(); return }
@@ -495,12 +506,6 @@ export function bindRemarks(h: RemarkHost) {
     for (const t of ['select', 'selectionchange', 'keyup', 'mouseup']) th.ta.addEventListener(t, onSelection);
   }
   addEventListener('resize', () => { if (shown) place() });
-  // The dock that shows or grows after the popover opened (a take's remark loads its take): the popover moves above it.
-  const mini = document.getElementById('recMini');
-  if (mini) {
-    new MutationObserver(() => { if (shown) place() }).observe(mini, { attributes: true, attributeFilter: ['hidden'] });
-    if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (shown) place() }).observe(mini);
-  }
   onRemarks(() => {
     if (shown && shown.id !== 'draft' && !markBox(shown.root, shown.id) && !shown.at) { close(); return }
     if (!shown) return;
