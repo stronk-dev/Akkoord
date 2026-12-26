@@ -1,5 +1,14 @@
 [
   {
+    "id": "2026-12-26-blijf-typen",
+    "date": "2026-12-26",
+    "title": "Doortypen terwijl de pagina bijwerkt",
+    "items": [
+      "Typ je ergens in een veld en verandert een bandgenoot ondertussen iets op dezelfde pagina, dan blijf je in je veld: wat je typte blijft staan en de cursor staat waar hij stond. Dat geldt op elke pagina, bijvoorbeeld bij Liedje toevoegen in een set en bij Over de band op de bandpagina.",
+      "Had je een uitklapdeel open en typ je ondertussen verder, dan blijft dat deel open als de pagina opnieuw wordt getekend."
+    ]
+  },
+  {
     "id": "2026-12-26-menu-blijft-open",
     "date": "2026-12-26",
     "title": "Een open menu blijft open",
