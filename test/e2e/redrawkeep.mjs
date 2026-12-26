@@ -92,7 +92,8 @@ try {
   for (const [w, h] of [[390, 844], [1440, 900]]) {
     await A.size(w, h);
     await A.go('/band/instellingen');
-    check(await A.until(`return !!document.getElementById('closeWhat')&&!!document.getElementById('bNameIn')`), `${w} instellingen: Wat er gebeurt and the band name are drawn`);
+    await A.until(`const f=document.getElementById('bNameIn');if(f&&!f.getClientRects().length)document.querySelector('[data-unfold=bandnaam]')?.click();return !!f&&!!f.getClientRects().length`);
+    check(await A.until(`return !!document.getElementById('closeWhat')&&!!document.getElementById('bNameIn')?.getClientRects().length`), `${w} instellingen: Wat er gebeurt and the band name (Hernoemen) are drawn`);
     await A.ev(`const d=document.getElementById('closeWhat');d.open=true;d.dataset.before='1';const f=document.getElementById('bNameIn');f.scrollIntoView({block:'center'});f.focus();f.setSelectionRange(f.value.length,f.value.length);window.__name=f.value`);
     let poked = false;
     const typed = await keepTyping(A, async () => {
