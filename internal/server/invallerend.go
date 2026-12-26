@@ -22,7 +22,7 @@ import (
 func (s *server) invallerEndRoutes(mux *http.ServeMux) {
 	mux.Handle("PUT /api/members/{id}/invaller", s.auth(s.putInvallerEnd))
 	s.st.TierChanged = s.tierChangedBG
-	go s.sweepInvallers()
+	s.loop(s.sweepInvallers)
 }
 
 func (s *server) putInvallerEnd(w http.ResponseWriter, r *http.Request) {
@@ -138,7 +138,7 @@ func (s *server) sweepInvallers() {
 	defer t.Stop()
 	for {
 		select {
-		case <-s.streams.closing:
+		case <-s.life.Done():
 			return
 		case <-t.C:
 			s.runInvallerSweep(contextBG())

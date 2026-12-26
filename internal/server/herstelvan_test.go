@@ -21,7 +21,7 @@ import (
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/backupdir"
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 	"github.com/stronk-dev/akkoord/internal/dbbackup"
 	"github.com/stronk-dev/akkoord/internal/machine"
 	"github.com/stronk-dev/akkoord/internal/recovery"
@@ -75,7 +75,7 @@ func freshHerstel(t *testing.T, opts ...Option) *herstelPage {
 	dbPath := filepath.Join(root, "data", "akkoord.db")
 	rec, media := filepath.Join(root, "disk", "opnames"), filepath.Join(root, "disk", "media")
 	os.MkdirAll(filepath.Dir(dbPath), 0o700)
-	conn, err := db.Open(ctx, dbPath)
+	conn, err := dbtest.Open(ctx, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,6 +1,6 @@
 #!/bin/sh
 # make release: name what is on master. Checks master is clean and the tests
-# pass, turns docs/CHANGELOG.md's "## Onuitgebracht" section into a dated
+# pass on a clean checkout of HEAD (tracked files only, in a temporary worktree), turns docs/CHANGELOG.md's "## Onuitgebracht" section into a dated
 # release section, does the same with the admin note in
 # internal/version/adminnotes.md (refused without a Dutch "nl:" line, shown in
 # Beheer under the running version), commits that, and creates a local annotated calendar tag
@@ -35,6 +35,17 @@ die() { echo "release: $*" >&2; exit 1; }
 clean() {
   [ "$(git rev-parse HEAD)" = "$head" ] && [ -z "$(git status --porcelain)" ] || die "checkout changed or dirty"
 }
+# The tests run on a clean checkout of HEAD in a temporary worktree: only
+# committed, tracked code counts, never untracked or git-excluded local files
+# (private notes, scratch packages) or uncommitted edits.
+test_head() {
+  src=$(mktemp -d "${TMPDIR:-/tmp}/akkoord-release.XXXXXX") || die "cannot make a temporary folder"
+  git worktree add -q --detach "$src" "$head" || { rmdir "$src"; die "cannot check out $head for the tests"; }
+  status=0
+  (cd "$src" && make test "$@") || status=$?
+  git worktree remove --force "$src" || echo "release: remove the test checkout $src yourself (git worktree remove --force $src)" >&2
+  return "$status"
+}
 read_remote() {
   refs=$(git ls-remote origin refs/heads/master 'refs/tags/v*') || die "cannot read origin"
   [ "$(printf '%s\n' "$refs" | awk '$2=="refs/heads/master"{print $1}')" = "$head" ] || die "HEAD differs from origin/master"
@@ -53,6 +64,9 @@ check_tag() {
     exit 0
   fi
 }
+if ! git diff --quiet HEAD -- 2>/dev/null; then
+  die "uncommitted changes to tracked files; commit or stash them first (the release tests only committed code)"
+fi
 mode=${1:-local}
 branch=$(git rev-parse --abbrev-ref HEAD)
 head=$(git rev-parse HEAD)
@@ -95,7 +109,7 @@ else
   done
 fi
 echo "release: testing before $tag"
-make test || { echo "release: make test failed" >&2; exit 1; }
+test_head || { echo "release: make test failed" >&2; exit 1; }
 if [ "${RELEASE_E2E:-}" = 1 ]; then make e2e || { echo "release: make e2e failed" >&2; exit 1; }; fi
 clean
 if [ "$mode" = --reviewed ]; then

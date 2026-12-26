@@ -716,6 +716,10 @@ func TestMoveRefusals(t *testing.T) {
 	p.now = saved
 	// A bundle that is not the one the offer names.
 	other2 := newPair(t)
+	// Its own band, so the bundle differs even when both pairs were made
+	// within the same second (the bundles would otherwise be byte-identical).
+	_, err = other2.old.conn.Exec(`UPDATE workspaces SET name = name || ' Twee' WHERE id = ?`, other2.ws)
+	check(t, err)
 	other2.offer(t)
 	p.new.refused(t, "", "receive", "-offer", offerPath, "-code", off.Code, filepath.Join(other2.outB, "bundle.zip"))
 

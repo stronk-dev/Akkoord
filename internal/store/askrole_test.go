@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 )
 
 // Who a date asks follows role and dates (G26 Q4, S93): a lid is always
@@ -18,7 +18,7 @@ import (
 // reminder (unasked) and the cross-band busy rule all use the one rule.
 func TestAsksFollowRoleAndDates(t *testing.T) {
 	ctx := context.Background()
-	conn, err := db.Open(ctx, filepath.Join(t.TempDir(), "askrole.db"))
+	conn, err := dbtest.Open(ctx, filepath.Join(t.TempDir(), "askrole.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

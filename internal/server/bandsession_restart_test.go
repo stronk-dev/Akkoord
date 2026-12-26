@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
@@ -22,7 +22,7 @@ func TestBandSessionSurvivesRestart(t *testing.T) {
 	ctx := context.Background()
 	file := filepath.Join(t.TempDir(), "t.db")
 	open := func() (Handler, func()) {
-		conn, err := db.Open(ctx, file)
+		conn, err := dbtest.Open(ctx, file)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -36,7 +36,7 @@ func TestBandSessionSurvivesRestart(t *testing.T) {
 		running.Load().(http.Handler).ServeHTTP(w, r)
 	}))
 	defer ts.Close()
-	conn, err := db.Open(ctx, file)
+	conn, err := dbtest.Open(ctx, file)
 	if err != nil {
 		t.Fatal(err)
 	}

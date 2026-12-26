@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 )
 
 // Klaar after a few rehearsal plays (M24; leader 25 Dec, A2 R1-5 "Programma
@@ -14,7 +14,7 @@ import (
 // 3 by default, 0 means only a gig counts. A manual choice still overrides.
 func TestKlaarAfterRehearsals(t *testing.T) {
 	ctx := context.Background()
-	conn, err := db.Open(ctx, filepath.Join(t.TempDir(), "klaar.db"))
+	conn, err := dbtest.Open(ctx, filepath.Join(t.TempDir(), "klaar.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

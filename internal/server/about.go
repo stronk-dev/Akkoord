@@ -87,7 +87,7 @@ func (s *server) aboutRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/admin/about", s.adminOnly(s.adminAbout))
 	mux.Handle("PUT /api/admin/about", s.adminOnly(s.adminPutAbout))
 	mux.Handle("PUT /api/admin/notice", s.adminOnly(s.adminNotice))
-	go s.watchNotice()
+	s.loop(s.watchNotice)
 }
 
 func contributors() []string {
@@ -231,7 +231,7 @@ func (s *server) watchNotice() {
 	defer t.Stop()
 	for {
 		select {
-		case <-s.streams.closing:
+		case <-s.life.Done():
 			return
 		case <-t.C:
 			s.updateSignal(contextBG())

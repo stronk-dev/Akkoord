@@ -7,13 +7,13 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 	"github.com/stronk-dev/akkoord/internal/songfacts"
 )
 
 func tagStore(t *testing.T) (*Store, int64, int64) {
 	t.Helper()
-	conn, err := db.Open(context.Background(), filepath.Join(t.TempDir(), "tags.db"))
+	conn, err := dbtest.Open(context.Background(), filepath.Join(t.TempDir(), "tags.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

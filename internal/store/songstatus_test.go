@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 )
 
 // The status works itself out from what the band did (P0-24): Klaar once
@@ -15,7 +15,7 @@ import (
 // shows as manual until the facts agree or a gig after it.
 func TestSongStatusDerived(t *testing.T) {
 	ctx := context.Background()
-	conn, err := db.Open(ctx, filepath.Join(t.TempDir(), "status.db"))
+	conn, err := dbtest.Open(ctx, filepath.Join(t.TempDir(), "status.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +158,7 @@ func TestSongStatusDerived(t *testing.T) {
 // proposal or a cancelled one; the earliest wins.
 func TestSongStatusNextDate(t *testing.T) {
 	ctx := context.Background()
-	conn, err := db.Open(ctx, filepath.Join(t.TempDir(), "next.db"))
+	conn, err := dbtest.Open(ctx, filepath.Join(t.TempDir(), "next.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

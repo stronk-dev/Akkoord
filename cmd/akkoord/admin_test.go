@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
@@ -15,7 +15,7 @@ import (
 func TestAdminCLI(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "t.db")
-	conn, err := db.Open(ctx, path)
+	conn, err := dbtest.Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestAdminCLI(t *testing.T) {
 	if err := run("band", "-id", "1", "-status", "kapot"); err == nil {
 		t.Fatal("bad status accepted")
 	}
-	if c, err := db.Open(ctx, path); err == nil {
+	if c, err := dbtest.Open(ctx, path); err == nil {
 		l, _ := (&store.Store{DB: c}).BandLimits(ctx, 1)
 		c.Close()
 		if l.Status.State != "readonly" || l.Status.Reason != "plan" || l.Status.Note != "Plan verlopen" {
@@ -68,7 +68,7 @@ func TestAdminCLI(t *testing.T) {
 	if err := run("band", "-id", "1", "-badges", "officieel", "-allow", "-plan", "plus"); err != nil {
 		t.Fatal(err)
 	}
-	conn, _ = db.Open(ctx, path)
+	conn, _ = dbtest.Open(ctx, path)
 	defer conn.Close()
 	st = &store.Store{DB: conn}
 	if !st.IsAdmin(ctx, 7) || st.IsAdmin(ctx, 8) {
@@ -100,7 +100,7 @@ func TestAdminCLI(t *testing.T) {
 func TestModerationCLI(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "t.db")
-	conn, err := db.Open(ctx, path)
+	conn, err := dbtest.Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +123,7 @@ func TestModerationCLI(t *testing.T) {
 	if err := run("report", "-id", itoa(id)); err == nil {
 		t.Fatal("report without -action accepted")
 	}
-	conn, _ = db.Open(ctx, path)
+	conn, _ = dbtest.Open(ctx, path)
 	defer conn.Close()
 	st = &store.Store{DB: conn}
 	if st.FrozenUntil(ctx, 8) != 0 || st.ProbationUntil(ctx, 8) != 0 {
@@ -145,7 +145,7 @@ func itoa(n int64) string { return fmt.Sprint(n) }
 func TestAdminSetPush(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "t.db")
-	conn, err := db.Open(ctx, path)
+	conn, err := dbtest.Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +157,7 @@ func TestAdminSetPush(t *testing.T) {
 	if err := run("set", "push", "off"); err != nil {
 		t.Fatal(err)
 	}
-	c, _ := db.Open(ctx, path)
+	c, _ := dbtest.Open(ctx, path)
 	st := &store.Store{DB: c}
 	if !st.PushOff(ctx) || st.Config(ctx).Push {
 		t.Fatal("push still on")
@@ -166,7 +166,7 @@ func TestAdminSetPush(t *testing.T) {
 	if err := run("set", "push", "on"); err != nil {
 		t.Fatal(err)
 	}
-	c, _ = db.Open(ctx, path)
+	c, _ = dbtest.Open(ctx, path)
 	defer c.Close()
 	if (&store.Store{DB: c}).PushOff(ctx) {
 		t.Fatal("push still off")
@@ -177,7 +177,7 @@ func TestAdminSetPush(t *testing.T) {
 func TestAdminSetVersionCheck(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "t.db")
-	conn, err := db.Open(ctx, path)
+	conn, err := dbtest.Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,7 +193,7 @@ func TestAdminSetVersionCheck(t *testing.T) {
 		if err := run("set", "version_check", v); err != nil {
 			t.Fatal(err)
 		}
-		c, _ := db.Open(ctx, path)
+		c, _ := dbtest.Open(ctx, path)
 		on := (&store.Store{DB: c}).VersionCheckOn(ctx)
 		c.Close()
 		if on != (v == "on") {
@@ -206,7 +206,7 @@ func TestAdminSetVersionCheck(t *testing.T) {
 func TestAdminSetPublicAgenda(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "t.db")
-	conn, err := db.Open(ctx, path)
+	conn, err := dbtest.Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +218,7 @@ func TestAdminSetPublicAgenda(t *testing.T) {
 	if err := run("set", "public_agenda", "off"); err != nil {
 		t.Fatal(err)
 	}
-	c, _ := db.Open(ctx, path)
+	c, _ := dbtest.Open(ctx, path)
 	st := &store.Store{DB: c}
 	if !st.PublicAgendaOff(ctx) || st.Config(ctx).PublicAgenda {
 		t.Fatal("public agenda still on")
@@ -227,7 +227,7 @@ func TestAdminSetPublicAgenda(t *testing.T) {
 	if err := run("set", "public_agenda", "on"); err != nil {
 		t.Fatal(err)
 	}
-	c, _ = db.Open(ctx, path)
+	c, _ = dbtest.Open(ctx, path)
 	defer c.Close()
 	if (&store.Store{DB: c}).PublicAgendaOff(ctx) {
 		t.Fatal("public agenda still off")
@@ -237,7 +237,7 @@ func TestAdminSetPublicAgenda(t *testing.T) {
 func TestAdminSetMusicianPages(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "t.db")
-	conn, err := db.Open(ctx, path)
+	conn, err := dbtest.Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -246,7 +246,7 @@ func TestAdminSetMusicianPages(t *testing.T) {
 		if err := admin([]string{"set", "musician_pages", value, "-data", path}); err != nil {
 			t.Fatal(err)
 		}
-		conn, err := db.Open(ctx, path)
+		conn, err := dbtest.Open(ctx, path)
 		if err != nil {
 			t.Fatal(err)
 		}

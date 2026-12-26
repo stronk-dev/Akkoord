@@ -3,11 +3,12 @@ package server
 import (
 	"bytes"
 	"encoding/json"
-	"github.com/stronk-dev/akkoord/internal/db"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 
 	fw "github.com/stronk-dev/akkoord/internal/frameworks"
 	"github.com/stronk-dev/akkoord/internal/frameworks/fwfake"
@@ -15,7 +16,7 @@ import (
 )
 
 func fwTestStore(t *testing.T) *store.Store {
-	conn, err := db.Open(t.Context(), filepath.Join(t.TempDir(), "fw.db"))
+	conn, err := dbtest.Open(t.Context(), filepath.Join(t.TempDir(), "fw.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

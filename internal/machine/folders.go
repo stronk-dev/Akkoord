@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/stronk-dev/akkoord/internal/vaultdisk"
 )
 
 // Space describes one explicit host grant. Mount and FS are display only.
@@ -251,7 +253,7 @@ func (s Space) prepare(f Folder) (string, bool) {
 		root.Remove(marker)
 		return "removed", false
 	}
-	check := filepath.Join(name, ".akkoord-check-"+rand.Text())
+	check := filepath.Join(name, vaultdisk.CheckPrefix+rand.Text())
 	probe, err := root.OpenFile(check, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
 		return "unavailable", false

@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/backupdir"
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 	"github.com/stronk-dev/akkoord/internal/dbbackup"
 	fw "github.com/stronk-dev/akkoord/internal/frameworks"
 	"github.com/stronk-dev/akkoord/internal/frameworks/fwfake"
@@ -32,7 +32,7 @@ func TestBackupRemoteOriginalsS3(t *testing.T) {
 	bucket := &fakeBucket{}
 	remote, stop := bucket.serve(t)
 	defer stop()
-	conn, err := db.Open(ctx, filepath.Join(t.TempDir(), "test.db"))
+	conn, err := dbtest.Open(ctx, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,7 +235,7 @@ func TestBackupFrameworksAndRecordedDigests(t *testing.T) {
 	backupTick = time.Hour
 	t.Cleanup(func() { backupTick = tick })
 	f := fwfake.New()
-	conn, err := db.Open(ctx, filepath.Join(t.TempDir(), "test.db"))
+	conn, err := dbtest.Open(ctx, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

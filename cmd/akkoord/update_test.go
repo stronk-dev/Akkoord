@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
@@ -27,7 +27,7 @@ func TestAdminUpdateWire(t *testing.T) {
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatal("created a database")
 	}
-	conn, err := db.Open(t.Context(), path)
+	conn, err := dbtest.Open(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 	"github.com/stronk-dev/akkoord/internal/store"
 	"github.com/stronk-dev/akkoord/internal/vaultlink"
 )
@@ -62,7 +62,7 @@ func sealSetup(t *testing.T) (*server, *client, *client, *fakeBucket, string, in
 	remote, stop := bucket.serve(t)
 	t.Cleanup(stop)
 	data := t.TempDir()
-	conn, err := db.Open(ctx, filepath.Join(data, "test.db"))
+	conn, err := dbtest.Open(ctx, filepath.Join(data, "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -169,7 +169,7 @@ func (s *server) watchVersion() {
 	defer t.Stop()
 	for {
 		select {
-		case <-s.streams.closing:
+		case <-s.life.Done():
 			return
 		case <-t.C:
 			s.versionDue(contextBG())
