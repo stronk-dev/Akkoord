@@ -965,7 +965,6 @@ export type MenuOpts = { sheet?: boolean; focus?: number; statuses?: string[]; d
 /** Opens a menu at a point (context menu) or against a trigger. Returns a closer. */
 export function openMenu(items: CtxItem[], at: MenuAt, label = uiText('context.actions'), opts: MenuOpts = {}): () => void {
   let anchor = 'anchor' in at ? at.anchor : null;
-  const anchorKey = anchor ? triggerKey(anchor) : null;
   // A click on the trigger of an open menu closes it (the pointerdown already did): don't reopen.
   if (anchor && lastShut.el === anchor && Date.now() - lastShut.t < 600) { lastShut = { el: null, t: 0 }; return () => {} }
   lastShut = { el: null, t: 0 };
@@ -982,7 +981,7 @@ export function openMenu(items: CtxItem[], at: MenuAt, label = uiText('context.a
   const close = (focusBack = false) => {
     clearTimeout(hoverT); closeFrom(0);
     document.removeEventListener('pointerdown', out, true); removeEventListener('blur', onBlur); removeEventListener('resize', onBlur); removeEventListener('scroll', onScroll, true);
-    redraws?.disconnect();
+    redraws?.disconnect(); clearTimeout(gone);
     anchor?.setAttribute('aria-expanded', 'false');
     removeEventListener('popstate', onBlur);
     opts.dialog?.removeEventListener('close', onBlur);
@@ -993,29 +992,39 @@ export function openMenu(items: CtxItem[], at: MenuAt, label = uiText('context.a
   const sheet = !opts.dialog && matchMedia(PHONE).matches;
   // The trigger, or the row a context menu was opened on.
   let origin = anchor ?? opts.origin ?? null;
+  // A context menu's row is the nearest element above the pressed spot that names itself (redrawnTrigger).
+  if (!anchor) for (let o = origin; o && o !== document.body; o = o.parentElement) if (triggerKey(o)) { origin = o; break }
   let openedAt = origin?.getBoundingClientRect();
+  const originKey = origin ? triggerKey(origin) : null;
   // The trigger was redrawn (see redrawnTrigger): follow the new one and stay open; the scroll that
   // comes with the redraw (the page grew, the browser keeps the row in place) is not the person's.
   let redrawnAt = -1e9;
   const place0 = () => { if (anchor && !sheet && stack[0]) anchorPopup(stack[0].m, anchor.getBoundingClientRect(), { align: (at as { align?: 'start' | 'end' }).align }) };
+  // The trigger, or the row a context menu was opened on, may be redrawn in two steps (emptied, then
+  // filled after a read): a scroll in between waits a moment for it before closing the menu.
+  let gone = 0;
   const follow = () => {
-    if (!anchor || anchor.isConnected) return !!anchor;
-    const next = redrawnTrigger(anchorKey);
+    if (!origin || origin.isConnected) return !!origin;
+    const next = redrawnTrigger(originKey);
     if (!next) return false;
-    if (back === anchor) back = next;
-    anchor = origin = next;
-    anchor.setAttribute('aria-expanded', 'true');
+    clearTimeout(gone); gone = 0;
+    if (back === origin) back = next;
+    if (anchor === origin) { anchor = next; anchor.setAttribute('aria-expanded', 'true') }
+    origin = next;
     redrawnAt = performance.now();
-    if (!sheet) { closeFrom(1); place0() } // a submenu beside the old spot goes; a phone sheet keeps its level
-    openedAt = anchor.getBoundingClientRect();
+    if (!sheet && anchor) { closeFrom(1); place0() } // a submenu beside the old spot goes; a phone sheet keeps its level
+    openedAt = origin.getBoundingClientRect();
     return true;
   };
-  const redraws = anchor ? new MutationObserver(() => { if (anchor && !anchor.isConnected) follow() }) : null;
+  const redraws = originKey ? new MutationObserver(() => { if (origin && !origin.isConnected) follow() }) : null;
   const onScroll = (e: Event) => {
     const target = e.target;
     if (target instanceof Node && stack.some(s => s.m.contains(target))) return;
-    if (anchor && !anchor.isConnected && !follow()) { close(); return }
-    if (anchor && performance.now() - redrawnAt < 600) { place0(); openedAt = anchor.getBoundingClientRect(); return }
+    if (originKey && origin && !origin.isConnected && !follow()) {
+      gone ||= window.setTimeout(() => { gone = 0; if (origin && !origin.isConnected && !follow()) close() }, 1200);
+      return;
+    }
+    if (origin && performance.now() - redrawnAt < 600) { place0(); openedAt = origin.getBoundingClientRect(); return }
     // A late scroll can arrive after a tap, or scroll messages under a sticky
     // header. A panel that grows above a row makes the browser scroll to keep
     // the row in place (scroll anchoring). Keep the menu while its trigger or
