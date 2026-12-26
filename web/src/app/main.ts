@@ -12,7 +12,7 @@ import { initRescroll } from './rescroll.ts';
 // Akkoord app shell: rail, views, inspector, invite/share links.
 
 import '../../brand/akkoord-mascot.js';
-import { $, esc, api, app, emit, on, tier, full, applyTheme, closeInspector, dismissInspector, toast, mascot, initTips, tipHide, setNetHook, dragWidth, band, here, pagePath, onBandLost, onBandMoved, menu, onCtx, bar3, bar3Suggestion, settings, noteBar3, setSetting, type Me, type CtxItem } from './core.ts';
+import { $, esc, tapNow, api, app, emit, on, tier, full, applyTheme, closeInspector, dismissInspector, toast, mascot, initTips, tipHide, setNetHook, dragWidth, band, here, pagePath, onBandLost, onBandMoved, menu, onCtx, bar3, bar3Suggestion, settings, noteBar3, setSetting, type Me, type CtxItem } from './core.ts';
 import { drawChip, bandGone, hello, switchTo } from './bands.ts';
 import { drawLogin, koppelLink, gated, landing, openLogin, unknownAddress, loginReturn } from './login.ts';
 import { showLanding, hideLanding } from './landing.ts';
@@ -698,7 +698,7 @@ function start() {
       return [...(i && g !== prev ? ['-' as const] : []), ...(g === 1 && prev !== 1 ? [{ label: t('rail.terugluisteren') }] : []), {
         label: [text(a), a.querySelector('span[id]:not([hidden])')?.textContent].filter(Boolean).join(' ') || a.dataset.nav!,
         lead: a.dataset.nav === 'ik' ? a.querySelector('.railav')!.innerHTML : a.querySelector('svg')?.outerHTML ?? (a.querySelector('[data-ic]') as HTMLElement | null)?.innerHTML,
-        on: a.classList.contains('on'), run: () => a.click()
+        on: a.classList.contains('on'), run: tapNow(a)
       }];
     }), ...swap], t('rail.more'), 'end');
   };

@@ -18,7 +18,7 @@ import { eventPath } from './destinations.ts';
 // (internal/server/social.go); this file only draws and sends.
 // DESIGN §7.0.2, UX §4n.
 
-import { $, esc, api, app, copy, modal, toast, inspector, tier, menu, settings, setSetting, type CtxItem, may, musician } from './core.ts';
+import { $, esc, tapNow, api, app, copy, modal, toast, inspector, tier, menu, settings, setSetting, type CtxItem, may, musician } from './core.ts';
 import { hostNight, type WalkIn, type WalkInInvite } from './hostnight.ts';
 import type { Place } from './jamboard.ts';
 import { loadRegions, regionOptions, type Region } from './regions.ts';
@@ -408,12 +408,12 @@ async function showAgenda(main: HTMLElement) {
   const drawLive=mountAgendaLive(wrap);
   // One way to the explanation (F24, UX §4n2): Hoe werkt dit? in the head when it fits, else in this ⋯.
   const more = main.querySelector<HTMLElement>('#scMore')!;
-  more.onclick = () => menu(more, withHelpItem([...wrap.querySelectorAll<HTMLAnchorElement>('#scLinks a')].map(a => ({ label: a.textContent!.replace(' ↗', ''), icon: a.target ? 'open' : 'calendar', run: () => a.click() }))), liveText('landing.ss1H'), 'end', { sheet: true });
+  more.onclick = () => menu(more, withHelpItem([...wrap.querySelectorAll<HTMLAnchorElement>('#scLinks a')].map(a => ({ label: a.textContent!.replace(' ↗', ''), icon: a.target ? 'open' : 'calendar', run: tapNow(a) }))), liveText('landing.ss1H'), 'end', { sheet: true });
   const filt = main.querySelector<HTMLElement>('#scFilt')!;
   filt.onclick = () => {
     const modes = [...wrap.querySelectorAll<HTMLElement>('#scViews [data-mode]')];
     const sel = wrap.querySelector<HTMLSelectElement>('#scRegion');
-    const out: CtxItem[] = [{ label: uiText('agenda.view') }, ...modes.map(b => ({ label: b.textContent!.trim(), icon: b.dataset.mode === 'kaart' ? 'globe' : 'list', on: b.getAttribute('aria-pressed') === 'true', run: () => b.click() }))];
+    const out: CtxItem[] = [{ label: uiText('agenda.view') }, ...modes.map(b => ({ label: b.textContent!.trim(), icon: b.dataset.mode === 'kaart' ? 'globe' : 'list', on: b.getAttribute('aria-pressed') === 'true', run: tapNow(b) }))];
     if (sel) out.push('-', { label: uiText('firstsub.region') }, ...[...sel.options].map(o => ({ label: o.textContent!, icon: 'flag', on: o.value === regionFilter, run: () => { sel.value = o.value; regionFilter = o.value; keepAgenda(); draw() } })));
     menu(filt, out, 'Filter', 'end', { sheet: true });
   };
