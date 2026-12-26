@@ -161,6 +161,13 @@ export async function page(BASE, opts = {}) {
     },
     // A selector the next step needs may still be drawing: wait for it (up to WAIT_MS),
     // then act once. Nothing there by then fails exactly as before.
+    // Read an expression until two reads 250 ms apart agree (layout, a list that is still
+    // filling), then return it: a measurement taken while the page settles reads the settled page.
+    async settled(expr, ms = WAIT_MS) {
+      const end = Date.now() + ms; let last = JSON.stringify(await p.ev(expr)), v;
+      while (Date.now() < end) { await sleep(250); v = await p.ev(expr); const now = JSON.stringify(v); if (now === last) return v; last = now }
+      return v ?? JSON.parse(last);
+    },
     async present(sel, ms = WAIT_MS) { return !!await p.until(`return !!document.querySelector(${JSON.stringify(sel)})`, ms) },
     async click(sel) { await p.present(sel); return p.ev(`const e=document.querySelector(${JSON.stringify(sel)});if(!e)throw Error('click: nothing matches '+${JSON.stringify(JSON.stringify(sel))}+' on '+location.pathname);e.click()`) },
     async text(sel) { await p.present(sel); return p.ev(`return document.querySelector(${JSON.stringify(sel)}).textContent`) },

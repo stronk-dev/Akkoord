@@ -453,7 +453,7 @@ async function runOne(name, lane, slot, tag = '') {
     const args = job.setup(c);
     const flags = typeof job.server === 'function' ? job.server(c) : job.server || [];
     const slog = createWriteStream(join(LOGS, `${id}.server.log`));
-    server = spawn(BIN, ['-addr', addr, '-data', db, ...flags], { detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    server = spawn(BIN, ['-addr', addr, '-data', db, ...flags], { detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, GOMAXPROCS: process.env.E2E_SERVER_PROCS || '2' } });
     groups.add(server.pid); c.serverPid = server.pid;
     server.stdout.pipe(slog); server.stderr.pipe(slog);
     let up = false;
@@ -568,7 +568,11 @@ async function main() {
 
   try { checkLoad(processes()) }
   catch (e) { console.error(e.message); return 2 }
-  const lanes = Math.max(1, Math.min(scripts.length, opt.jobs || Number(process.env.E2E_JOBS) || Math.min(4, Math.floor(availableParallelism() / 2)) || 1));
+  const cpus = cpuload.cpuLimit() || availableParallelism();
+  const lanes = Math.max(1, Math.min(scripts.length, opt.jobs || Number(process.env.E2E_JOBS) || Math.min(4, Math.floor(cpus / 2)) || 1));
+  // A lane (browser, server, script) needs about 2.5 CPUs at its peaks: 16 lanes on 32 CPUs kept
+  // the quota saturated and the failures came at those moments (Q32).
+  if (lanes > 4 && lanes * 2.5 > cpus + 0.01) console.log(`Note: ${lanes} lanes on ${cpus} CPUs (below 2.5 per lane): expect load-sensitive checks to fail.`);
   TMP = mkdtempSync(join(tmpdir(), PREFIX));
   writeFileSync(join(TMP, 'runner.pid'), String(process.pid));
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);

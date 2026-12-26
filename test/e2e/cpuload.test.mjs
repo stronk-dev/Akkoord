@@ -26,3 +26,8 @@ test('a window gives cores, stall share and throttled seconds', () => {
   assert.equal(window([s(0, 0, 0)], 0, 1), null);
   assert.match(summary(all, 2000), /worst 2s: .*cpu stall 100%/);
 });
+
+test('reads the CPU limit of cpu.max', async () => {
+  const { cpuLimit } = await import('./cpuload.mjs');
+  assert.equal(cpuLimit(''), 0);
+});

@@ -33,6 +33,12 @@ export function cgroupDir(proc = read('/proc/self/cgroup')) {
   return read(dir + '/cpu.stat') ? dir : '';
 }
 
+// The CPUs the cgroup may use (cpu.max "quota period"), or 0 when unlimited or unknown.
+export function cpuLimit(dir = cgroupDir()) {
+  const [q, per] = (dir ? read(dir + '/cpu.max') : '').trim().split(/\s+/);
+  return q && q !== 'max' && +per ? +q / +per : 0;
+}
+
 // One sample: times in microseconds, t in milliseconds.
 export function sample(dir, t = Date.now()) {
   const cpu = parseKV(read(dir + '/cpu.stat'));

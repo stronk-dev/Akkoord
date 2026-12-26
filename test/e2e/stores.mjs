@@ -146,7 +146,10 @@ try {
   await shots(p, 'counts', box);
 
   // ---- each store its own switch ----
+  // Off takes two taps; the second must reach the armed switch, not one the box drew again in between.
   await p.click(`${box} [data-seal="s3"] [data-seal-switch]`);
+  if (!await p.until(`return !!document.querySelector('${box} [data-seal="s3"] [data-seal-switch][data-armed]')`, 5000))
+    await p.click(`${box} [data-seal="s3"] [data-seal-switch]`);
   await p.click(`${box} [data-seal="s3"] [data-seal-switch]`);
   check(await p.until(`return document.querySelector('${box} [data-seal="s3"]')?.dataset.on==='0'&&document.querySelector('${box} [data-seal="machine"]')?.dataset.on==='1'`, 15000),
     'switching S3 off leaves kelder\'s encryption on');

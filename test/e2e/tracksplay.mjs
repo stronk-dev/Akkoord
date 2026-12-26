@@ -229,7 +229,7 @@ try {
   }
   await A.size(1440,900);
   await sleep(220);
-  const panelRect=()=>A.ev(`const r=recNow.getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,bottom:r.bottom}`);
+  const panelRect=()=>A.settled(`const r=recNow.getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,bottom:r.bottom}`);
   const original=await panelRect();
   const grip=await A.ev(`const r=recNow.querySelector('.np-move').getBoundingClientRect();
     window.originalAudio=plAudio;return {x:r.x+r.width/2,y:r.y+r.height/2}`);
