@@ -1,5 +1,17 @@
 [
   {
+    "id": "2026-12-26-meeste-kunnen",
+    "date": "2026-12-26",
+    "title": "Kandidaat-datums op meeste kunnen",
+    "items": [
+      "In de Agenda staat de lijst naast de maand nu op wie er kunnen: bovenaan het dagdeel waarop de meeste mensen kunnen. Bij gelijke stand gaat meer misschien voor, daarna minder kan niet, daarna de vroegste datum.",
+      "Elke regel zegt hoeveel mensen kunnen, hoeveel misschien en hoeveel nog niet antwoordden. Wie nog niet antwoordde telt niet als kan niet.",
+      "Liever op datum? Kies bij Volgorde Op datum. Je keuze blijft bewaard. Vul je in de lijst je eigen antwoorden in, dan blijven de regels staan waar ze stonden tot je de pagina opnieuw opent.",
+      "Ook bij Datum prikken staan de data op meeste kunnen, met per datum hoeveel er kunnen. De letters in het bericht voor de groepsapp blijven op datum.",
+      "Opnieuw delen, de stand van een ronde en Kiezen tellen nu op dezelfde manier en noemen ook wie nog niet antwoordde."
+    ]
+  },
+  {
     "id": "2026-12-26-blijf-typen",
     "date": "2026-12-26",
     "title": "Doortypen terwijl de pagina bijwerkt",

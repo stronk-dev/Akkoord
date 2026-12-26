@@ -18,7 +18,7 @@ import { discuss, refreshTalk } from './overleg.ts';
 import { agendaAnswerPath, eventPath, nextAgendaAsk, type AgendaAsk } from './destinations.ts';
 import { afspraakPath } from './afspraakpure.ts';
 import { loadRounds, roundsHtml, bindRounds, openPrik, openShare } from './prik.ts';
-import { roundTitle } from './prikpure.ts';
+import { roundTitle, rankDates, countsSaid } from './prikpure.ts';
 // Planner: a shared month agenda. Everyone answers per day part (middag /
 // avond) whether they can; a part turns green (Compleet) when every part of
 // its line-up is played (K47 step 2, lineuppure.ts): the date's own line-up,
@@ -333,6 +333,8 @@ const CSS_G24 = `
 .pllist{min-width:0}
 .pllist .plh{font-size:15px;margin:18px 0 6px;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.pllist .plh:first-child{margin-top:0}
 .pllist .plh .small{font-weight:400}
+.pllist .plhrow{display:flex;align-items:center;justify-content:space-between;gap:6px 10px;flex-wrap:wrap;margin:18px 0 6px}.pllist .plhrow .plh{margin:0}
+.plsort button{padding:0 10px;white-space:nowrap}@media (max-width:700px){.plsort button{min-height:44px}}
 .plempty{margin:4px 0 8px}
 .plrow{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:10px 12px;margin-bottom:8px;display:grid;gap:4px 12px;grid-template-columns:minmax(0,1fr)}
 .plrow.asks{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
@@ -881,6 +883,25 @@ function goWeek(mon: string) {
 }
 // ---------- the list beside the month (G24) ----------
 const foldOpen = new Set<string>();
+/** M77: the rows by most can (the setting, default) or by date. While I answer
+ *  in the list the order holds (rows never jump away under the finger) until
+ *  the month, the filter or the order changes, or the Agenda opens again. */
+const byMostCan = () => settings.planSort !== 'date';
+let listOrder: string[] = [];
+let listHold = '';
+const rowKey = (x: { day: string; part: Part }) => `${x.day} ${x.part}`;
+const tallyOfInfo = (x: PInfo) => ({ kan: x.c.can, misschien: x.c.maybe, niet: x.c.no, open: x.c.open });
+function rankedRows(rows: PInfo[], sig: string): PInfo[] {
+  if (!byMostCan()) { listHold = ''; listOrder = []; return rows }
+  let out = rankDates(rows, tallyOfInfo);
+  if (listHold === sig) { const at = new Map(listOrder.map((k, i) => [k, i])); out = out.map((x, i) => ({ x, i, at: at.get(rowKey(x)) ?? listOrder.length + i })).sort((a, b) => a.at - b.at).map(r => r.x) }
+  else listHold = '';
+  listOrder = out.map(rowKey);
+  return out;
+}
+const listSig = (f: PlanFilter) => `${month} ${JSON.stringify(f)}`;
+/** Volgorde: Meeste kunnen · Op datum, beside the list's heading. */
+const sortSwitch = () => `<div class="seg plsort" role="group" aria-label="${esc(tr('plf.sort'))}">${(['most', 'date'] as const).map(k => `<button type="button" data-plsort="${k}" aria-pressed="${byMostCan() === (k === 'most')}">${tr(k === 'most' ? 'plf.sortMost' : 'plf.sortDate')}</button>`).join('')}</div>`;
 /** Afspraken, then what was answered (or what fits the filter), then the folds:
  *  nobody answered yet, and what the filter leaves out. Each row shows every
  *  member's face, name and word, and my own three labelled buttons. */
@@ -898,14 +919,15 @@ function drawList(f = currentFilter()) {
     return;
   }
   const l = listOf(days.filter(d => d >= t).flatMap(d => PARTS.map(p => info(d, p, f))));
+  const rows = rankedRows(l.rows, listSig(f));
   const fold = (k: string, head: string, sub: string, rows: string) => `<details class="plfold" data-fold="${k}"${foldOpen.has(k) ? ' open' : ''}><summary><b>${head}</b> <span class="small">${sub}</span></summary><div class="plfrows">${rows}</div></details>`;
   const frow = (x: PInfo, what: string, go: string) => `<button type="button" class="plfrow" data-a="day" data-day="${x.day}" data-part="${x.part}"><span class="d">${esc(rowDate(x.day, x.part))}</span><span class="r">${what}</span><span class="go">${go} ${icon('right')}</span></button>`;
   const who = forMember();
   const strip = who ? `<div class="plforstrip" role="status"><span>${icon('pencil')} ${esc(tr('agenda.fillingFor', { name: who.name }))}</span><button type="button" class="sm" data-a="fordone">${tr('agenda.fillDone')}</button></div>` : '';
   el.innerHTML = `${strip}<h2 class="plh">${tr('plf.events')} <span class="small">${tr('plf.eventsSub')}</span></h2>
     ${l.events.map(rowHtml).join('') || `<p class="small plempty">${tr('plf.noEvents')}</p>`}
-    <h2 class="plh">${on ? tr('plf.fits') : tr('plf.answered')} <span class="small">${esc(tn('plf.nParts', l.rows.length))}${on ? '' : ' ' + tr('plf.withAnswers')}</span></h2>
-    ${l.rows.map(rowHtml).join('') || `<p class="small plempty">${on ? tr('plf.noneFit') : tr('plf.noneAnswered')}</p>`}
+    <div class="plhrow"><h2 class="plh">${on ? tr('plf.fits') : tr('plf.answered')} <span class="small">${esc(tn('plf.nParts', l.rows.length))}${on ? '' : ' ' + tr('plf.withAnswers')}</span></h2>${l.rows.length > 1 ? sortSwitch() : ''}</div>
+    ${rows.map(rowHtml).join('') || `<p class="small plempty">${on ? tr('plf.noneFit') : tr('plf.noneAnswered')}</p>`}
     ${l.none.length ? fold('none', tr('plf.none'), esc(tn('plf.nParts', l.none.length)), l.none.map(x => frow(x, tr('plf.noneRow'), tr('plf.fillIn'))).join('')) : ''}
     ${on && l.faded.length ? fold('faded', tr('plf.faded'), fadedSub(l.faded), offRows(l.faded) + l.faded.filter(x => x.why!.kind !== 'part').map(x => frow(x, esc(whyText(x.why!, true)), tr('plf.view'))).join('')) : ''}`;
   if (back) el.querySelector<HTMLElement>(back)?.focus({ preventScroll: true });
@@ -945,7 +967,7 @@ function rowHtml(i: PInfo) {
   // Their own word wins: where they answered themselves, it reads "Noor zelf: kan" and takes no tap.
   const btns = who ? (mayAnswerFor(who.id, day, part) ? buttons : `<p class="plself small">${esc(tr('agenda.ownAnswer', { name: who.name }))} <b>${esc(theirs ? answerLabels()[theirs].toLowerCase() : tr('plf.notYet'))}</b></p>`) : member ? buttons : '';
   return `<article class="plrow${ask && !who ? ' asks' : ''}${e ? ' isev' : ''}" data-day="${day}" data-part="${part}">
-    <div class="plrh"><button type="button" class="pld" data-a="day" data-tip="${esc(tr('firstday.openDay'))}">${esc(rowDate(day, part))}</button>${tags}<span class="plst2 small">${everyone ? '' : esc(tr('plf.ofCan', { n: c.can, total: c.total }))}</span></div>
+    <div class="plrh"><button type="button" class="pld" data-a="day" data-tip="${esc(tr('firstday.openDay'))}">${esc(rowDate(day, part))}</button>${tags}<span class="plst2 small">${everyone ? '' : esc([tr('plf.ofCan', { n: c.can, total: c.total }), ...countsSaid({ kan: c.can, misschien: c.maybe, niet: 0, open: c.open }).slice(1).map(([k, v]) => tr(k, v))].join(' · '))}</span></div>
     ${ask && !who ? `<p class="plask2 small">${icon('open')} ${e ? tr('plf.askEvent') : tr('plf.askMissing')}</p>` : ''}
     <div class="plfaces2">${faces}</div>${btns}</article>`;
 }
@@ -1727,6 +1749,7 @@ function drawAll() {
 
 export async function showPlanner(m: string | null, following?:()=>boolean, wk?: string | null) {
   personalRound = null;
+  listHold = ''; // M77: a fresh visit ranks afresh
   if (wk !== undefined) {
     // Agenda → Week (S79): /planner/week is this week, /planner/week/YYYY-MM-DD the week that holds that day.
     const mon = parseWeek(wk) ?? mondayOf(today());
@@ -1862,10 +1885,14 @@ export function initPlanner() {
   $('plList').addEventListener('click', e => {
     const t = e.target as HTMLElement, row = t.closest<HTMLElement>('[data-day][data-part]');
     if (t.closest('[data-a=fordone]')) { forWho = 0; drawList(); document.querySelector<HTMLElement>('#plList .plrow .plans [data-ans]')?.focus({ preventScroll: true }); return }
+    const sort = t.closest<HTMLElement>('[data-plsort]')?.dataset.plsort as 'most' | 'date' | undefined;
+    if (sort) { setSetting('planSort', sort); listHold = ''; drawList(); $('plList').querySelector<HTMLElement>(`[data-plsort="${sort}"]`)?.focus({ preventScroll: true }); return }
     if (t.closest('[data-a=filteropen]')) { filterOpen = true; drawHead(); const f = $('plHead').querySelector<HTMLElement>('#plFilter [data-fpart]'); f?.scrollIntoView({ block: 'nearest' }); f?.focus({ preventScroll: true }); return }
     if (!row) return;
     const day = row.dataset.day!, part = row.dataset.part as Part;
     const ans = t.closest<HTMLElement>('.plans [data-ans]');
+    // Answering in the list holds the order (M77) until the view changes.
+    if (ans || t.closest('[data-face]')) listHold = listSig(currentFilter());
     const who = ans?.closest<HTMLElement>('[data-for]') ? forMember() : undefined;
     if (ans && who) { const a = ans.dataset.ans as Answer; void answerFor(day, part, who, answers.get(key(who.id, day, part)) === a ? undefined : a); return }
     if (ans) { const a = ans.dataset.ans as Answer; void answerUndo(day, [part], answers.get(key(me(), day, part)) === a ? undefined : a); return }

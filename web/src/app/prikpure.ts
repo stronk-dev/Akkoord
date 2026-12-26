@@ -54,16 +54,46 @@ export function roundTitle(kindName: string, days: string[], loc: string) {
   return a === b ? `${kindName} ${m(s[0], { month: 'long' })}` : `${kindName} ${m(s[0], { month: 'short' }).replace('.', '')} – ${m(s[s.length - 1], { month: 'short' }).replace('.', '')}`;
 }
 
+/** How a candidate date stands: kan, misschien, kan niet, and who has not answered (nog niet). */
+export interface Tally { kan: number; misschien: number; niet: number; open?: number }
+
+/** The one order of candidate dates (M77): most kan first, then most
+ *  misschien, then fewest kan niet. 0 on a full tie, so a stable sort over a
+ *  list in date order puts the earlier date first. Silence counts nothing. */
+export const byMost = (a: Tally, b: Tally) => b.kan - a.kan || b.misschien - a.misschien || a.niet - b.niet;
+
+/** A copy of xs (given in date order) ranked by byMost; ties keep the earlier date. */
+export const rankDates = <T>(xs: readonly T[], tally: (x: T) => Tally): T[] =>
+  xs.map((x, i) => ({ x, i, t: tally(x) })).sort((a, b) => byMost(a.t, b.t) || a.i - b.i).map(r => r.x);
+
+/** One day part over the members: the answers given, and nog niet for the rest. */
+export function tallyOf(members: { id: number }[], answerOf: (member: number, day: string, part: Part) => Answer | undefined, day: string, part: Part): Required<Tally> {
+  const t = { kan: 0, misschien: 0, niet: 0, open: 0 };
+  for (const m of members) { const a = answerOf(m.id, day, part); if (a) t[a]++; else t.open++ }
+  return t;
+}
+
+type Said = readonly [key: string, vars: { n: number }];
+/** "4 kan · 1 misschien · 2 nog niet" as i18n keys: kan always, the rest only when there is some. */
+export function countsSaid(t: Tally): Said[] {
+  const out: Said[] = [['prik.nKan', { n: t.kan }]];
+  if (t.misschien) out.push(['prik.nMaybe', { n: t.misschien }]);
+  if (t.niet) out.push(['prik.nNo', { n: t.niet }]);
+  if (t.open) out.push(['prik.nOpen', { n: t.open }]);
+  return out;
+}
+
 export interface RankCell { member: number; option: number; answer: Answer }
 export interface RankOption { id: number; day: string; part: Part; letter: string }
-export interface Ranked extends RankOption { kan: number; misschien: number; niet: number }
+export interface Ranked extends RankOption { kan: number; misschien: number; niet: number; open: number }
 
-/** The ranking from the answers given: most kan first, then fewest kan
- *  niet, then most misschien, then the earlier date. Silence counts nothing. */
-export function ranking(options: RankOption[], cells: RankCell[]): Ranked[] {
-  const rows = options.map((o, i) => ({ ...o, i, kan: 0, misschien: 0, niet: 0 }));
+/** The round's Stand from the answers given, in byMost's order (options come
+ *  in date order). of: the round's members, so the rest is nog niet. */
+export function ranking(options: RankOption[], cells: RankCell[], of = 0): Ranked[] {
+  const rows = options.map(o => ({ ...o, kan: 0, misschien: 0, niet: 0, open: 0 }));
   for (const c of cells) { const r = rows.find(x => x.id === c.option); if (r) r[c.answer]++ }
-  return rows.sort((x, y) => y.kan - x.kan || x.niet - y.niet || y.misschien - x.misschien || x.i - y.i).map(({ i: _i, ...r }) => r);
+  for (const r of rows) r.open = Math.max(0, of - r.kan - r.misschien - r.niet);
+  return rankDates(rows, r => r);
 }
 
 /** Rows with at least one answer: "4 van 6 ingevuld". */

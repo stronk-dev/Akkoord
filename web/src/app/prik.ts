@@ -1,9 +1,9 @@
-import { formDialog, api, esc, copy, toast, modal, menu, app, type CtxItem } from './core.ts';
+import { formDialog, api, esc, copy, toast, modal, menu, app, settings, setSetting, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
 import { locale, t, tn } from './i18n.ts';
 import { isoLocal, nextAnswer, type Answer, type Part } from './quorum.ts';
 import { roundText, roundResult, roundDateLine, shortDay, personalText, plainText, againText } from './delenpure.ts';
-import { prikDates, roundTitle, ranking, answeredRows, addDays, stillMissing, type PrikFilter } from './prikpure.ts';
+import { prikDates, roundTitle, ranking, answeredRows, addDays, stillMissing, rankDates, tallyOf, countsSaid, type PrikFilter, type Tally } from './prikpure.ts';
 import { qrSvg } from './qr.ts';
 // Datum prikken with one group link (G18, UX §4bb). The share form: a few
 // optional filters over the planner's own answers (a date range, day parts,
@@ -37,6 +37,12 @@ const partWord = (p: string) => (p === 'middag' ? t('agenda.afternoon') : t('age
 const answerWord = (a?: Answer) => a === 'kan' ? t('agenda.can') : a === 'misschien' ? t('agenda.maybe') : a === 'niet' ? t('agenda.cannot') : t('firstday.openAns');
 const MARK: Record<string, string> = { kan: icon('check'), misschien: icon('maybe'), niet: icon('x') };
 const linkUrl = (r: Round) => location.origin + r.link;
+/** M77: "4 kan · 1 misschien · 2 nog niet", the same words in every list of candidate dates. */
+const countsLine = (x: Tally) => countsSaid(x).map(([k, v]) => t(k, v)).join(' · ');
+/** Candidate dates by most can (default) or by date; one setting with the planner's list. */
+const byMostCan = () => settings.planSort !== 'date';
+const sortSwitch = () => `<div class="seg prsort" role="group" aria-label="${esc(t('plf.sort'))}">${(['most', 'date'] as const).map(k => `<button type="button" data-psort="${k}" aria-pressed="${byMostCan() === (k === 'most')}">${esc(t(k === 'most' ? 'plf.sortMost' : 'plf.sortDate'))}</button>`).join('')}</div>`;
+const pressSort = (host: HTMLElement) => host.querySelectorAll<HTMLButtonElement>('[data-psort]').forEach(b => b.setAttribute('aria-pressed', String(byMostCan() === (b.dataset.psort === 'most'))));
 
 const CSS = `
 .prikcard{border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin:8px 0;background:var(--card,var(--bg))}
@@ -51,7 +57,8 @@ const CSS = `
 .prikform .dates button{color:var(--ink)}.prikform .dates button[aria-pressed=false]{text-decoration:line-through;color:var(--mut)}.prikform .opt{display:flex;gap:10px;align-items:center;min-height:48px;border-bottom:1px solid var(--line)}.prikform .opt input{width:22px;height:22px;min-height:0;flex:none}.prikform .dates b{min-width:1.6em}
 .prikform input{min-height:44px}.prikform .opt+.two{margin-top:8px}.prikform .dlga{position:sticky;bottom:0;background:var(--bg);padding-block:4px}
 .prikform pre{white-space:pre-wrap;font:inherit;background:var(--card,transparent);border:1px solid var(--line);border-radius:12px;padding:10px;user-select:all}
-.prikform .dates.again{min-height:0}.prikform .dates.again button>span{display:flex;flex-direction:column;align-items:flex-start;min-width:0}.prikform .dates.again .small{white-space:normal}
+.prikform .dates.again{min-height:0}.prikform .dates button>span{display:flex;flex-direction:column;align-items:flex-start;min-width:0}.prikform .dates .small{white-space:normal}
+.prikform .cnthead{display:flex;align-items:center;justify-content:space-between;gap:6px 10px;flex-wrap:wrap;margin:6px 0 2px}.prikform .cnthead h3{margin:0;font-size:16px}.prikform .prsort button{min-height:44px;padding:0 10px;white-space:nowrap}
 .prikgrid .wrap{overflow-x:auto}.prikgrid table{border-collapse:separate;border-spacing:4px;min-width:100%}
 .prikgrid th{font-size:13px;font-weight:600;text-align:center;line-height:1.2}.prikgrid th .l{display:block;color:var(--accent-text);font-size:15px}
 .prikgrid .n{position:sticky;left:0;background:var(--bg);text-align:left;min-width:84px;z-index:1}
@@ -77,13 +84,13 @@ export function roundsHtml() {
   style();
   return rounds.map(r => {
     const n = answeredRows(r.members, r.cells);
-    const top = ranking(r.options, r.cells).slice(0, 3);
+    const top = ranking(r.options, r.cells, r.members.length).slice(0, 3);
     // Opnieuw delen (G19): while the round is open and someone has an empty row.
     const again = !r.closed && stillMissing(r.members, r.cells, r.options.map(o => o.id)).length > 0;
     return `<section class="prikcard" data-round="${r.id}" aria-label="${esc(t('prik.title'))}">
       <div class="row"><h3>${icon('calendar')} ${esc(r.title)}</h3><span class="small">${esc(t('prik.count', { n, of: r.members.length }))}${r.deadline ? ` · ${esc(t('prik.before', { day: shortDay(r.deadline) }))}` : ''}</span></div>
       ${r.closed ? `<p class="small">${esc(t(r.deadline ? 'prik.closedApp' : 'prik.closedDates'))}</p>` : ''}
-      ${r.closed && top.length ? `<ol>${top.map(o => `<li>${esc(roundDateLine(o))}: ${esc(t('prik.rankLine', { kan: o.kan, misschien: o.misschien, niet: o.niet }))}</li>`).join('')}</ol>` : ''}
+      ${r.closed && top.length ? `<ol>${top.map(o => `<li>${esc(roundDateLine(o))}: ${esc(countsLine(o))}</li>`).join('')}</ol>` : ''}
       <div class="row acts">${r.closed ? `<button class="sm pri" data-prik="choose">${icon('check')} ${esc(t('prik.choose'))}</button>` : `<button class="sm pri" data-prik="grid">${icon('people')} ${esc(t('prik.fill'))}</button>`}
         ${again ? `<button class="sm" data-prik="again" data-tip="${esc(t('prik.againTip'))}">${esc(t('prik.again'))}</button>` : ''}
         <button class="sm" data-prik="share">${icon('share')} ${esc(t('delen.label'))}</button>
@@ -224,7 +231,7 @@ export async function openPrik(month: string, refresh: () => void, start?: { min
     <div class="chips" role="group" aria-label="${esc(t('firstday.part'))}"><button type="button" data-part="middag" aria-pressed="true">${esc(t('firstday.afternoon'))}</button><button type="button" data-part="avond" aria-pressed="true">${esc(t('firstday.evening'))}</button></div>
     <div><b>${esc(t('prik.min'))}</b><div class="step"><button type="button" data-min="-1" aria-label="${esc(t('prik.less'))}">−</button><output data-minout aria-live="polite"></output><button type="button" data-min="1" aria-label="${esc(t('prik.moreMin'))}">+</button></div></div>
     <div data-rolesbox hidden><b>${esc(t('prik.roles'))}</b><div class="chips" data-roles></div></div>
-    <h3 data-count aria-live="polite" style="margin:6px 0 2px;font-size:16px"></h3><p class="small">${esc(t('prik.tapLeaves'))}</p>
+    <div class="cnthead"><h3 data-count aria-live="polite"></h3>${sortSwitch()}</div><p class="small">${esc(t('prik.tapLeaves'))}</p>
     <ul class="dates" data-dates></ul>
     <label class="dlgf">${esc(t('prik.deadline'))}<input name="deadline" type="date" min="${today()}"></label>
     <p class="small"><b>${esc(t('prik.silence'))}</b></p>
@@ -249,11 +256,14 @@ export async function openPrik(month: string, refresh: () => void, start?: { min
     const all = dates(), keep = chosen();
     q('[data-minout]').textContent = f.min ? String(f.min) : t('prik.noFilter');
     q('[data-count]').textContent = plan ? tn('prik.dates', keep.length) : t('prik.loading');
+    // Letters follow the date, as the group app reads them; the list may rank (M77).
     let i = 0;
-    q('[data-dates]').innerHTML = all.length ? all.map(x => {
+    const letter = new Map(all.map(x => [keyOf(x), left.has(keyOf(x)) ? '' : String.fromCharCode(65 + i++)]));
+    const mp = answers(), tally = (x: { day: string; part: Part }) => tallyOf(lids(), (id, day, part) => mp.get(`${id} ${day} ${part}`), x.day, x.part);
+    pressSort(form);
+    q('[data-dates]').innerHTML = all.length ? (byMostCan() ? rankDates(all, tally) : all).map(x => {
       const on = !left.has(keyOf(x));
-      const letter = on ? String.fromCharCode(65 + i++) : '';
-      return `<li><button type="button" data-date="${keyOf(x)}" aria-pressed="${on}"><b>${letter}</b>${esc(new Date(x.day + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' }))} ${esc(partWord(x.part))}</button></li>`;
+      return `<li><button type="button" data-date="${keyOf(x)}" aria-pressed="${on}"><b>${letter.get(keyOf(x))}</b><span><span>${esc(new Date(x.day + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' }))} ${esc(partWord(x.part))}</span><span class="small">${esc(countsLine(tally(x)))}</span></span></button></li>`;
     }).join('') : plan ? `<li class="small" style="padding:8px 0">${esc(t('prik.none'))}</li>` : '';
     q<HTMLButtonElement>('[data-done]').disabled = !keep.length || saving;
     for (const b of form.querySelectorAll<HTMLButtonElement>('[data-part],[data-role]'))
@@ -295,7 +305,8 @@ export async function openPrik(month: string, refresh: () => void, start?: { min
     if (s.min) f.min = Math.max(0, Math.min(lids().length || 1, f.min + Number(s.min)));
     if (s.role) f.roles = f.roles.includes(s.role) ? f.roles.filter(x => x !== s.role) : [...f.roles, s.role];
     if (s.date) { if (left.has(s.date)) left.delete(s.date); else left.add(s.date) }
-    if (s.part || s.min || s.role || s.date) draw();
+    if (s.psort) setSetting('planSort', s.psort as 'most' | 'date');
+    if (s.part || s.min || s.role || s.date || s.psort) draw();
   };
   form.onsubmit = async e => {
     e.preventDefault();
@@ -411,7 +422,7 @@ export async function openAgain(r: Round, start?: StartFilter) {
     <p class="small">${esc(t('prik.againIntro'))}</p>
     <div><b>${esc(t('prik.min'))}</b><div class="step"><button type="button" data-min="-1" aria-label="${esc(t('prik.less'))}">−</button><output data-minout aria-live="polite"></output><button type="button" data-min="1" aria-label="${esc(t('prik.moreMin'))}">+</button></div></div>
     <div data-rolesbox hidden><b>${esc(t('prik.roles'))}</b><div class="chips" data-roles></div></div>
-    <h3 data-count aria-live="polite" style="margin:6px 0 2px;font-size:16px"></h3><p class="small">${esc(t('prik.tapLeaves'))}</p>
+    <div class="cnthead"><h3 data-count aria-live="polite"></h3>${sortSwitch()}</div><p class="small">${esc(t('prik.tapLeaves'))}</p>
     <ul class="dates again" data-dates></ul>
     <pre id="prikAgainText" aria-live="polite"></pre>
     <p role="alert"></p>
@@ -436,14 +447,15 @@ export async function openAgain(r: Round, start?: StartFilter) {
     const missing = stillMissing(r.members, r.cells, keep.map(o => o.id)).map(m => m.name);
     return againText({ ...r, options: keep }, missing, linkUrl(r));
   };
-  const stand = new Map(ranking(r.options, r.cells).map(o => [o.id, o]));
+  const ranked = ranking(r.options, r.cells, r.members.length), stand = new Map(ranked.map(o => [o.id, o]));
   function draw() {
     const p = passing(), keep = kept();
     q('[data-minout]').textContent = f.min ? String(f.min) : t('prik.noFilter');
     q('[data-count]').textContent = t('prik.againCount', { n: keep.length, of: r.options.length });
-    q('[data-dates]').innerHTML = r.options.map(o => {
+    pressSort(form);
+    q('[data-dates]').innerHTML = (byMostCan() ? ranked : r.options).map(o => {
       const pass = p.has(o.id), on = pass && !left.has(o.id), s = stand.get(o.id);
-      const note = pass ? t('prik.rankLine', { kan: s?.kan ?? 0, misschien: s?.misschien ?? 0, niet: s?.niet ?? 0 }) : t('prik.againDrops');
+      const note = pass && s ? countsLine(s) : t('prik.againDrops');
       return `<li><button type="button" data-opt="${o.id}" aria-pressed="${on}"${pass ? '' : ' disabled'}><b>${o.letter}</b><span><span>${esc(shortDay(o.day))} ${esc(partWord(o.part))}</span><span class="small">${esc(note)}</span></span></button></li>`;
     }).join('');
     q('#prikAgainText').textContent = keep.length ? text() : t('prik.none');
@@ -459,7 +471,8 @@ export async function openAgain(r: Round, start?: StartFilter) {
     if (s.min) f.min = Math.max(0, Math.min(lids().length || 1, f.min + Number(s.min)));
     if (s.role) f.roles = f.roles.includes(s.role) ? f.roles.filter(x => x !== s.role) : [...f.roles, s.role];
     if (s.opt) { const id = +s.opt; if (left.has(id)) left.delete(id); else left.add(id) }
-    if (s.min || s.role || s.opt) draw();
+    if (s.psort) setSetting('planSort', s.psort as 'most' | 'date');
+    if (s.min || s.role || s.opt || s.psort) draw();
     if (s.share !== undefined) void share();
   };
   async function share() {
@@ -498,7 +511,7 @@ function gridHtml(r: Round) {
   const cells = new Map(r.cells.map(c => [`${c.member} ${c.option}`, c]));
   const rows = [...r.members].sort((a, b) => Number(b.id === me) - Number(a.id === me));
   const note = (c?: RCell) => !c ? '' : c.weekly ? t('prik.weekly') : (c.by ?? 0) > 0 ? t('prik.by', { name: c.by_name ?? '' }) : (c.by ?? 0) < 0 ? t('prik.viaLink') : t('prik.self');
-  const ranked = ranking(r.options, r.cells);
+  const ranked = ranking(r.options, r.cells, r.members.length);
   return `<p class="small">${[t('prik.count', { n: answeredRows(r.members, r.cells), of: r.members.length }), r.deadline ? t('prik.before', { day: shortDay(r.deadline) }) : '', t('prik.silence')].filter(Boolean).map(esc).join(' · ')}</p>
     ${r.closed ? `<p><b>${esc(t(r.deadline ? 'prik.closedApp' : 'prik.closedDates'))}</b></p>` : `<p class="small">${esc(t('prik.howtoApp'))}</p>`}
     <div class="wrap"><table id="prikAppGrid"><thead><tr><th class="n"></th>${r.options.map(o => `<th scope="col"><span class="l">${o.letter}</span>${esc(shortDay(o.day))}<br><span class="small">${esc(partWord(o.part))}</span></th>`).join('')}</tr></thead><tbody>
@@ -507,7 +520,7 @@ function gridHtml(r: Round) {
         const label = `${m.name}, ${o.letter} ${shortDay(o.day)} ${partWord(o.part)}: ${answerWord(a)}${note(c) ? ` (${note(c)})` : ''}`;
         return `<td><button type="button" class="cell a-${a ?? ''}" data-cell="${m.id} ${o.id}" aria-label="${esc(label)}"${r.closed ? ' disabled' : ''}>${a ? MARK[a] : '–'}<span class="s">${esc(note(c))}</span></button></td>` }).join('')}</tr>`).join('')}
     </tbody></table></div>
-    <h3 style="font-size:15px;margin:10px 0 2px">${esc(t('prik.ranking'))}</h3><ol class="rank">${ranked.map(o => `<li>${esc(roundDateLine(o))}: ${esc(t('prik.rankLine', { kan: o.kan, misschien: o.misschien, niet: o.niet }))}</li>`).join('')}</ol>`;
+    <h3 style="font-size:15px;margin:10px 0 2px">${esc(t('prik.ranking'))}</h3><ol class="rank">${ranked.map(o => `<li>${esc(roundDateLine(o))}: ${esc(countsLine(o))}</li>`).join('')}</ol>`;
 }
 
 export async function openGrid(id: number) {
@@ -562,13 +575,13 @@ export async function openGrid(id: number) {
 
 async function openChoose(r: Round) {
   style();
-  const ranked = ranking(r.options, r.cells);
+  const ranked = ranking(r.options, r.cells, r.members.length);
   const { dialog: d, show } = formDialog('ask');
   d.className = 'dlg prikform';
   d.setAttribute('aria-labelledby', 'prikChooseTitle');
   d.innerHTML = `<form><h2 id="prikChooseTitle">${icon('check')} ${esc(t('prik.choose'))}</h2>
     <p class="small">${esc(t('prik.chooseNote'))}</p>
-    <div role="radiogroup" aria-label="${esc(t('prik.ranking'))}">${ranked.map((o, i) => `<label class="opt"><input type="radio" name="opt" value="${o.id}"${i ? '' : ' checked'}> <span><b>${esc(roundDateLine(o))}</b> <span class="small">${esc(t('prik.rankLine', { kan: o.kan, misschien: o.misschien, niet: o.niet }))}</span></span></label>`).join('')}</div>
+    <div role="radiogroup" aria-label="${esc(t('prik.ranking'))}">${ranked.map((o, i) => `<label class="opt"><input type="radio" name="opt" value="${o.id}"${i ? '' : ' checked'}> <span><b>${esc(roundDateLine(o))}</b> <span class="small">${esc(countsLine(o))}</span></span></label>`).join('')}</div>
     <div class="two"><label class="dlgf">${esc(t('prik.start'))}<input name="start" type="time" value="${esc(r.start ?? '')}"></label><label class="dlgf">${esc(t('prik.place'))}<input name="place" maxlength="120" autocomplete="off" value="${esc(r.place ?? '')}"></label></div>
     <div class="chips" role="group" aria-label="${esc(t('prik.how'))}"><button type="button" data-state="optie" aria-pressed="false">${esc(t('firstday.option'))}</button><button type="button" data-state="bevestigd" aria-pressed="true">${esc(t('firstday.firm'))}</button></div>
     <p role="alert"></p><div class="dlga"><button type="button" data-close>${esc(t('common.cancel'))}</button><button class="pri" data-go>${esc(t('prik.chooseOk'))}</button></div></form>`;
