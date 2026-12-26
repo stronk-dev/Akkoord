@@ -71,7 +71,8 @@ try {
   for (const [w, h] of [[390, 844], [1440, 900]]) {
     await A.size(w, h);
     await A.go('/band/bandpagina');
-    check(await A.until(`return !!document.querySelector('#bBio')`), `${w} bandpagina: the bio field is drawn`);
+    await A.until(`const b=document.querySelector('#bPageBox [data-bp=edit][data-blk=hero]');if(b&&!document.querySelector('#bBio'))b.click();return !!document.querySelector('#bBio')`);
+    check(await A.until(`return !!document.querySelector('#bBio')`), `${w} bandpagina: the bio field is drawn (Bewerken on the top block)`);
     await A.ev(`const f=document.querySelector('#bBio');f.value='';f.scrollIntoView({block:'center'});f.focus();document.querySelector('#bPageBox').firstElementChild.dataset.before='1'`);
     await typeText(A, 'Wij spelen');
     let poked = false;
