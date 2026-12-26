@@ -1,4 +1,3 @@
-import { keepThrough } from './keepview.ts';
 import { t as uiText, uiAttribute } from './i18n.ts';
 // Grepen: the chord library and collecties (loose grepensets, formerly "sets").
 // Collecties keep the original app's storage key and sync protocol, so existing
@@ -229,7 +228,7 @@ async function onMe() {
   if (st.ws !== app.me.workspace.id) { for (const s of st.sets) { s.sid = null; s.loc = true } st.revs = {}; st.ws = app.me.workspace.id; saveLS() }
   drawColl(); // the band may have become read-only (or writable again): the name field follows
   await sync(true);
-  pollT = window.setInterval(() => { if (!document.hidden) { keepThrough(); sync(true) } }, 30000);
+  pollT = window.setInterval(() => { if (!document.hidden) sync(true) }, 30000);
   if (!liveBound) { liveBound = true; onLive(e => { if (e.type === 'changed' && e.topic === 'sheets' && app.me) sync(true) }) }
 }
 export const flushCollections = () => sync(false);

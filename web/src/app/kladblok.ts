@@ -19,7 +19,6 @@
 // without signal loses nothing (nog niet verstuurd); the time is when it was
 // typed. Afterwards the lines are at the evening (Agenda → Geweest → the
 // evening, mountPad), searchable there; a line can be sent on, it never has to.
-import { keepThrough } from './keepview.ts';
 import { PHONE } from './widths.ts';
 import { t, tn, dateFormatter } from './i18n.ts';
 import { $, api, app, band, owner, full, load, store, removeStored, toast, actToast, copy, menu, modal, formDialog, esc, on, type CtxItem } from './core.ts';
@@ -560,7 +559,7 @@ export function initKladblok() {
   const stage = document.getElementById('stage'), samen = document.getElementById('samen');
   if (stage) watch.observe(stage, { attributes: true, attributeFilter: ['hidden'] });
   if (samen) watch.observe(samen, { attributes: true, attributeFilter: ['hidden', 'data-mode'] });
-  setInterval(() => { if (!document.hidden) { keepThrough(); void refresh() } }, 60000);
+  setInterval(() => { if (!document.hidden) void refresh() }, 60000);
   addEventListener('visibilitychange', () => { if (!document.hidden) void refresh() });
   addEventListener('resize', () => { if (isOpen) { $('padScrim').hidden = !phone(); drawHead() } });
   // The phone keyboard: keep the field above it.

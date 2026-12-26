@@ -24,7 +24,6 @@ interface Watch {
   href: string;
   open: Set<string>;
   focus: string | null;
-  text: boolean;
   sel: [number, number] | null;
   spots: Spot[];
   until: number;
@@ -64,8 +63,6 @@ export function focusKey(el: Element | null): string | null {
 function scrollers(): Element[] {
   const out: Element[] = [];
   for (const el of document.querySelectorAll('.view.active, #inspB')) if (el.scrollHeight > el.clientHeight + 1) out.push(el);
-  // A list or log with its own scroll inside them (drawn anew in place, sometimes empty first).
-  for (const el of document.querySelectorAll('.view.active [id], #inspB [id]')) if (el.scrollTop > 0) out.push(el);
   if (document.scrollingElement) out.push(document.scrollingElement);
   return out;
 }
@@ -129,7 +126,7 @@ function restore(added: Element[]) {
     for (const d of list as HTMLDetailsElement[]) if (!d.open && w.open.has(detailsKey(d))) d.open = true;
   }
   const a = document.activeElement;
-  if (w.focus && !w.text && (!a || a === document.body)) {
+  if (w.focus && (!a || a === document.body)) { // a text field the keeper below did not take back too, as before
     const el = document.querySelector<HTMLElement>(w.focus);
     if (el && el.offsetParent !== null) {
       el.focus({ preventScroll: true });
@@ -172,13 +169,12 @@ export function keepThroughLive() {
     if (added.length || removed) restore(added);
   });
   mo.observe(document.body, { childList: true, subtree: true });
-  watch = { href: location.href, open, focus, text: isTextField(a), sel, spots, until: Date.now() + WATCH_MS, mo, timer: window.setTimeout(end, WATCH_MS) };
+  watch = { href: location.href, open, focus, sel, spots, until: Date.now() + WATCH_MS, mo, timer: window.setTimeout(end, WATCH_MS) };
   for (const t of USER) addEventListener(t, end, { capture: true, passive: true });
   addEventListener('keydown', keyed, { capture: true, passive: true });
   addEventListener('toggle', toggled, true);
 }
-/** keepThroughLive() for a redraw that is not a live event: a poll or a tab that comes back. */
-export const keepThrough = keepThroughLive;
+
 
 // ---------- Always on: the field being typed in (Q32) ----------
 // A redraw of any cause replaces the text field the person is typing in with an identical one: the focus

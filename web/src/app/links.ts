@@ -1,4 +1,3 @@
-import { keepThrough } from './keepview.ts';
 import { locale, localizeLabel, t as uiText, uiTable } from './i18n.ts';
 import { pairRow } from './settingsui.ts';
 import { t } from './i18n.ts';
@@ -340,7 +339,6 @@ export function initAccess(onMembers: () => void) {
   onLive(e => { if (e.type === 'changed' && e.topic === 'requests') refreshAccess() });
   setInterval(() => {
     if (document.hidden || !app.me) return;
-    keepThrough();
     refreshAccess();
     if (open()) refreshMembers();
   }, 5000);

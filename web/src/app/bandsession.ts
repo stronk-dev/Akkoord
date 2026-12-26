@@ -1,4 +1,3 @@
-import { keepThrough } from './keepview.ts';
 import { t as uiText } from './i18n.ts';
 // The band shell owns the lease and the opt-in. Podium only supplies
 // position and rendering callbacks while this device is reading there.
@@ -751,7 +750,6 @@ export function initSamen(render:(current:()=>boolean)=>Promise<void>){
   });
   setInterval(()=>{
     if(!active()||document.hidden)return;
-    keepThrough();
     if(mode==='lead')schedule();else if(sessions.length||selected)void refresh(true);
     paint();
   },20000);
