@@ -65,7 +65,7 @@ import { analyzeBytes, fileBytes, urlBytes, setEstimate, type ByteSource } from 
 import * as P from './recplayer.ts';
 import { changeBadge, checkReview, CHANGES_CSS } from './recchanges.ts';
 import { volHtml } from './listen.ts';
-import { initComments, useCommentHost, loadComments, drawLanes, composerHtml, laneOverlayHtml, bindCommentLane, barTick, listHtml as commentsHtml, compose, show as showComment, commentAction, commentSubmit, commentsChanged, COMMENT_CSS } from './reccomments.ts';
+import { initComments, useCommentHost, loadComments, drawLanes, composerHtml, laneOverlayHtml, bindCommentLane, barTick, listHtml as commentsHtml, compose, show as showComment, commentAction, commentSubmit, commentsChanged, keepTyping, COMMENT_CSS } from './reccomments.ts';
 import { exportHtml, exportAction, exportChange, exportJobDone, EXPORT_CSS, type ExRec } from './recexport.ts';
 import { CHUNK, verifyPrefix } from './recupload.ts';
 import { withRecorderLock, captureToken, liveId, bulletin, continueHtml, loadRecorder, recoveryList, recorderHtml, recorderAction, recorderBusy, recorderForget, initRecorder, RECORD_CSS } from './recrecord.ts';
@@ -1740,7 +1740,9 @@ function mountReview() {
     }
   });
 }
-function drawMain() {
+/** Draws the page; a comment being typed keeps its focus and caret through it (keepTyping). */
+function drawMain() { keepTyping(drawPage) }
+function drawPage() {
   checkReview();
   const m = document.getElementById('rMain');
   if (!m) return;
