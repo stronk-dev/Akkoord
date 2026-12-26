@@ -734,7 +734,9 @@ export async function showToday() {
   const focus = document.activeElement?.closest('#vToday') ? (document.activeElement as HTMLElement).id : '';
   // A live refresh while reading must keep the same panel and scroll position.
   const current = root.querySelector('#jdAgreement');
+  const carried = carry(root);
   draw(root, r.j);
+  carried();
   // The line that offers the tour (F18, design §5.1): in the Kop, above the first tile.
   void tourLine(root, active);
   if (current && full()) root.querySelector('.tkop')!.after(current);
@@ -751,6 +753,27 @@ export async function showToday() {
   else if (!r.j.late?.length) lateTries = 0;
   const wrap = root.querySelector<HTMLElement>('#jdWrapUp'), gem = root.querySelector<HTMLElement>('#jdCatchup');
   await Promise.all([wrap ? wrapUp(wrap) : null, gem ? catchup(gem, active, r.j.band_state) : null]);
+}
+
+/**
+ * A live redraw keeps the cards below the tiles that it fills after a read of its own (Sinds je laatste keer,
+ * Afronden): the drawn ones stay in place until their new content is there, and what the member was reading stays
+ * where it was on the screen. A fresh, empty card would collapse the page while it asks again and move the
+ * reader's open lines away.
+ */
+function carry(root: HTMLElement): () => void {
+  const who = String(app.me?.id ?? ''), kept = ['#jdCatchup', '#jdWrapUp']
+    .map(sel => root.querySelector<HTMLElement>(sel))
+    .filter((el): el is HTMLElement => !!el && el.dataset.who === who && !!el.childElementCount);
+  const view = root.getBoundingClientRect();
+  const seen = (el: Element | null) => { const r = el?.getBoundingClientRect(); return !!r && r.height > 0 && r.bottom > view.top && r.top < view.bottom };
+  const open = root.querySelector('#jdCatchup .jddiff:not([hidden])'), anchor = seen(open) ? open : kept.find(seen) ?? null;
+  const top = anchor?.getBoundingClientRect().top ?? 0;
+  return () => {
+    for (const el of kept) root.querySelector('#' + el.id)?.replaceWith(el);
+    root.querySelectorAll<HTMLElement>('#jdCatchup,#jdWrapUp').forEach(el => el.dataset.who = who);
+    if (anchor?.isConnected) root.scrollTop += anchor.getBoundingClientRect().top - top;
+  };
 }
 
 function bind(root: HTMLElement, s: Start, active: () => boolean) {
@@ -1011,6 +1034,8 @@ async function catchup(box: HTMLElement, active: () => boolean, state?: Start['b
 // The song changes whose lines are open on Vandaag, kept across its live redraws.
 const openDiffs = new Set<string>();
 const diffKey = (it: BandChange) => `${it.song}:${it.base}:${it.head}`;
+// The marked lines once read: a redraw opens them again at once, without a moment of loading in between.
+const diffShown = new Map<string, string>();
 
 async function songDiff(b: HTMLButtonElement, it: BandChange) {
   const box = b.nextElementSibling as HTMLElement;
@@ -1019,12 +1044,15 @@ async function songDiff(b: HTMLButtonElement, it: BandChange) {
   b.setAttribute('aria-expanded', String(open));
   box.hidden = !open;
   if (!open || box.dataset.loaded) return;
+  const was = diffShown.get(diffKey(it));
+  if (was) { box.dataset.loaded = '1'; box.innerHTML = was; return }
   box.innerHTML = `<p class="small">${tr('since.loading')}</p>`;
   const [from, to] = await Promise.all([it.base, it.head].map(r => api<{ body: string }>('GET', `/api/songs/${it.song}/revisions/${r}`, undefined, true)));
   if (!b.isConnected) return;
   if (!from.ok || !to.ok) { box.innerHTML = `<p class="small">${tr('since.diffFail')}</p>`; return }
   box.dataset.loaded = '1';
   box.innerHTML = diffHtml(diffSong(from.j.body, to.j.body));
+  diffShown.set(diffKey(it), box.innerHTML);
 }
 
 // Live: reload on the events that change what waits, at most once per 5 s,
