@@ -65,8 +65,7 @@ func (s *Store) PracticeTakes(ctx context.Context, m Member, song int64) ([]Prac
 		return nil, err
 	}
 
-	rows, err = tx.QueryContext(ctx, `SELECT r.id, json_extract(j.value,'$.id'), json_extract(j.value,'$.start'),
-		json_extract(j.value,'$.end'),CASE WHEN r.source_rev>0 THEN 'take' ELSE r.kind END,r.skips_json,r.day,r.name,coalesce(json_extract(j.value,'$.title'),''),
+	rows, err = tx.QueryContext(ctx, `SELECT r.id, json_extract(j.value,'$.id'), `+chapterSpanSQL+`,CASE WHEN r.source_rev>0 THEN 'take' ELSE r.kind END,r.skips_json,r.day,r.name,coalesce(json_extract(j.value,'$.title'),''),
 		r.visibility='private',coalesce(r.uploaded_by,0) != ?2,
 		EXISTS (SELECT 1 FROM song_refs x WHERE r.visibility='band' AND x.workspace_id=r.workspace_id
 		 AND x.recording_id=r.id AND x.song_id=?3 AND (x.chapter='' OR x.chapter=json_extract(j.value,'$.id'))),

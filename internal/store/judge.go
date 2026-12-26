@@ -60,6 +60,10 @@ const judgeFrom = ` FROM recordings r CROSS JOIN json_each(r.chapters_json) j
 	WHERE r.workspace_id = ?1 AND r.visibility = 'band' AND r.state != 'uploading'
 	  AND r.parent_id IS NULL AND r.kind IN ('session','home') AND json_extract(j.value,'$.id') != ''`
 
+// chapterSpanSQL is a chapter's start and end; a chapter stored without them
+// (older or hand-made rows) starts at 0 and runs to the end of its recording.
+const chapterSpanSQL = `coalesce(json_extract(j.value,'$.start'),0), coalesce(json_extract(j.value,'$.end'),r.duration)`
+
 const judgeChapter = `CASE WHEN r.source_rev > 0 THEN r.source_chapter ELSE json_extract(j.value,'$.id') END`
 
 // A per-recording random salt shared with its excerpts prevents guessing
@@ -95,7 +99,7 @@ func (s *Store) Judge(ctx context.Context, m Member) (Judge, error) {
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT r.id, json_extract(j.value,'$.id'), r.judge_origin, `+judgeChapter+`,
 		r.source_rev > 0, s.id, s.title, r.day, CASE WHEN r.kind = 'session' THEN `+NightSQL+` ELSE '' END,
-		json_extract(j.value,'$.start'), json_extract(j.value,'$.end'),
+		`+chapterSpanSQL+`,
 		coalesce((SELECT display_name FROM members WHERE id=r.uploaded_by),''),
 		EXISTS (SELECT 1 FROM song_refs x WHERE x.workspace_id=r.workspace_id AND x.song_id=s.id
 		  AND x.recording_id=r.id AND x.chapter=json_extract(j.value,'$.id')),
