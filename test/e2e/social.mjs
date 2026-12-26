@@ -367,7 +367,12 @@ try {
   check(await A.until(`return document.querySelector('#tDir [data-a=connect]')&&document.querySelector('#tDir').textContent.includes('Zwolle')`), 'directory: Anna sees the band');
   // W40 (A1 4F, F12/F22): an invaller of the band never sees Contact vragen; the server refuses it, so a line says who asks.
   const basId = (await call(A, 'GET', '/api/members')).j.find(m => m.name === 'Bas').id;
-  const setBas = async tier => { const r = await call(A, 'PUT', `/api/members/${basId}/tier`, { tier }); check(r.status === 200, `W40: Bas is ${tier}`, r) };
+  // A lid's change reaches Bas's open page live and reloads it into the new shape (tiers.ts recheck): wait for
+  // that reload to land, so it never crosses Bas's next navigation (once it put Bas back on the page before).
+  const setBas = async tier => {
+    const r = await call(A, 'PUT', `/api/members/${basId}/tier`, { tier }); check(r.status === 200, `W40: Bas is ${tier}`, r);
+    await B.until(`return document.body?.dataset.tier===${JSON.stringify(tier)}&&document.body.dataset.ready==='1'`, 8000);
+  };
   await setBas('invaller');
   await B.go('/scene/bands');
   check(await B.until(`const d=document.getElementById('tDir');return d?.textContent.includes('Zwolle')&&!d.querySelector('[data-a=connect],[data-a=decide],[data-a=block]')&&/vraagt een lid van/.test(document.getElementById('tDirLid')?.textContent||'')`), 'W40: directory for an invaller: no Contact vragen or Blokkeren, a line that a lid asks', await B.ev(`return document.querySelector('#vScene .tkpanel')?.innerText.slice(0,500)`));
@@ -413,7 +418,7 @@ try {
   check(await A.until(`return /\\/scene\\/bands\\/${xBand}$/.test(location.pathname)&&!!document.getElementById('tCardName')?.textContent.trim()`), 'W40: the link opens the band card', await A.ev('return location.pathname'));
   await setBas('invaller');
   await B.go(`/overleg/ruimte/${sp}`);
-  check(await B.until(`return !!document.querySelector('#vTalk .tkcards a.tknsb')&&!document.querySelector('#vTalk [data-a=invite],#vTalk [data-a=srename],#vTalk [data-a=leave],#vTalk [data-a=block]')`), 'W40: Ruimte for an invaller: the band card link, no Uitnodigen, Hernoemen, Verlaten or Blokkeren', await B.ev(`return document.querySelector('#vTalk .tkmain')?.innerText.slice(0,400)`));
+  check(await B.until(`return !!document.querySelector('#vTalk .tkcards a.tknsb')&&!document.querySelector('#vTalk [data-a=invite],#vTalk [data-a=srename],#vTalk [data-a=leave],#vTalk [data-a=block]')`), 'W40: Ruimte for an invaller: the band card link, no Uitnodigen, Hernoemen, Verlaten or Blokkeren', await B.ev(`return {path:location.pathname,tier:document.body.dataset.tier,ready:document.body.dataset.ready,main:document.querySelector('#vTalk .tkmain')?.innerText.slice(0,400)}`));
   await w40shots(B, 'ruimte-invaller');
   await setBas('lid');
 
