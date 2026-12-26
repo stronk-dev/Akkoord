@@ -117,9 +117,18 @@ try{
   // The lines stay open while the band works on: a change elsewhere redraws Vandaag (live), and
   // the song Pim is reading keeps its open Wat is er anders.
   await b.ev(`document.querySelector('#jdCatchup .jhead').dataset.before='1'`);
+  // Pim reads the open lines in the middle of the screen; every moment of the redraw is watched: they never
+  // leave (an empty card while Vandaag asks again, lines loading anew) and never jump away from where he reads.
+  await b.ev(`document.querySelector('${songRow} .jddiff').scrollIntoView({block:'center'})`); await sleep(300);
+  await b.ev(`const at=()=>{const d=document.querySelector('${songRow} .jddiff:not([hidden]) .hdiff .d-chg');return d?Math.round(d.getBoundingClientRect().top):null};
+    window.__rd={top0:at(),gone:0,maxMove:0};window.__mo=new MutationObserver(()=>{const t=at();if(t==null)window.__rd.gone++;else window.__rd.maxMove=Math.max(window.__rd.maxMove,Math.abs(t-window.__rd.top0))});
+    window.__mo.observe(document.getElementById('vToday'),{childList:true,subtree:true,attributes:true})`);
   await call(a,'POST',`/api/songs/${song}/comments`,{text:'Iets later beginnen'});
   check(await b.until(`return !document.querySelector('#jdCatchup .jhead[data-before]')&&!!document.querySelector('#jdCatchup .jhead')`,15000),'W31: a bandmate\'s change redraws Vandaag');
   check(await b.until(`return !!document.querySelector('${songRow} .jddiff:not([hidden]) .hdiff .d-chg')&&document.querySelector('${songRow} [data-diff]').getAttribute('aria-expanded')==='true'`,5000),'W31: the open lines stay open through that redraw');
+  await sleep(500);
+  const rd=await b.ev(`window.__mo.disconnect();return window.__rd`);
+  check(rd.top0!=null&&rd.gone===0&&rd.maxMove<=40,'W31: through the redraw the open lines never leave the screen or jump away from where Pim reads',rd);
   await shots(b,'since','#jdCatchup');
   // Visual review: the card at 390 and 1440, light and dark, the song's lines open.
   if (process.env.CATCHUP_SHOTS) for (const dark of [false,true]) for (const [w,h] of [[1440,900],[390,844]]) {
