@@ -206,7 +206,7 @@ func newMailer(s *server) *mailer {
 	if s.mailFast { // test instances: seconds, not minutes, and no quiet hours
 		m.wait, m.gap, m.tick, m.quiet = 2*time.Second, 2*time.Second, time.Second, false
 	}
-	go m.run()
+	s.loop(m.run)
 	return m
 }
 
@@ -327,7 +327,7 @@ func (m *mailer) run() {
 	sweep := time.Time{}
 	for {
 		select {
-		case <-m.s.streams.closing:
+		case <-m.s.life.Done():
 			return
 		case <-t.C:
 		}

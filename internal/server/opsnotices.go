@@ -276,7 +276,7 @@ func (s *server) watchOps() {
 	defer t.Stop()
 	for {
 		select {
-		case <-s.streams.closing:
+		case <-s.life.Done():
 			return
 		case <-t.C:
 		case <-s.opsKickCh:

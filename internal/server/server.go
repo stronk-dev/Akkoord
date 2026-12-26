@@ -34,6 +34,12 @@ import (
 const sessionCookie = "ak_s"
 
 type server struct {
+	// life ends when the Handler closes: every background loop New and the
+	// route registrations start selects on it, and Close waits for them
+	// (loops) so none outlives the database it reads.
+	life     context.Context
+	lifeStop context.CancelFunc
+	loops    sync.WaitGroup
 	// cam: the camera links' hints and start pacing (camera.go).
 	cam cameraHub
 	// api: the API mux behind the band prefix, for the start page's sub-requests (start.go).
@@ -204,9 +210,36 @@ type Handler struct {
 }
 
 func (h Handler) Close() {
+	s := h.jobs.s
+	s.lifeStop()
 	h.hub.close()
-	h.jobs.s.machines.close()
-	h.jobs.close()
+	s.machines.close()
+	done := make(chan struct{})
+	go func() {
+		h.jobs.close()
+		s.loops.Wait()
+		if s.mail != nil {
+			s.mail.wg.Wait()
+		}
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(closeWait):
+		slog.Warn("shutdown: background work still running", "after", closeWait)
+	}
+}
+
+// closeWait bounds how long Close waits for the background work to stop.
+const closeWait = 10 * time.Second
+
+// loop runs f in the background until the server closes; Close waits for it.
+func (s *server) loop(f func()) {
+	s.loops.Add(1)
+	go func() {
+		defer s.loops.Done()
+		f()
+	}()
 }
 
 // New returns the root handler.
@@ -224,6 +257,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	a := loadAssets()
 	streams := newHub()
 	s := &server{st: &store.Store{DB: db}, assets: a, hub: streams, streams: streams, build: buildID(page, a)}
+	s.life, s.lifeStop = context.WithCancel(context.Background())
 	s.recReserve, s.recFree = diskReserve, diskFree
 	s.app = []byte(strings.Replace(string(a.rewrite(page)), "__BUILD__", s.build, 1))
 	for _, o := range opts {
@@ -398,7 +432,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("POST /api/logout", s.auth(s.logout))
 	mux.Handle("GET /api/members", s.auth(s.listMembers))
 	mux.Handle("POST /api/invites", s.auth(s.createInvite))
-	mux.Handle("POST /api/members", s.auth(s.addSeat))                          // Iemand zonder account (A2 M39, seatclaim.go)
+	mux.Handle("POST /api/members", s.auth(s.addSeat))                         // Iemand zonder account (A2 M39, seatclaim.go)
 	mux.Handle("POST /api/members/{id}/seat-claim", s.auth(s.createSeatClaim)) // seatclaim.go
 	mux.Handle("GET /api/approvals", s.auth(s.listApprovals))
 	mux.Handle("POST /api/approvals/{id}", s.auth(s.decideApproval))
@@ -451,7 +485,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.nightRoutes(mux)
 	mux.Handle("GET /api/planner/events/{id}", s.auth(s.getPlannerEvent))
 	mux.Handle("GET /api/planner/events/{id}/songs", s.auth(s.eventSongs)) // the songs of the date (M23)
-	mux.Handle("GET /api/planner/events/{id}/ics", s.auth(s.eventICS)) // one date as a calendar entry (W32)
+	mux.Handle("GET /api/planner/events/{id}/ics", s.auth(s.eventICS))     // one date as a calendar entry (W32)
 	mux.Handle("POST /api/planner/events", s.auth(s.createEvent))
 	mux.Handle("PUT /api/planner/events/{id}", s.auth(s.putEvent))
 	mux.Handle("DELETE /api/planner/events/{id}", s.auth(s.deleteEvent))
@@ -590,11 +624,11 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.moveRoutes(mux)          // a band that moved between servers: the resolver (moves.go)
 	s.moveAppRoutes(mux)       // Verhuizen in the app (moveapp.go)
 	s.api = bandPrefix(mux)
-	go s.sweepReclaims()
-	go s.sweepMoves()
+	s.loop(s.sweepReclaims)
+	s.loop(s.sweepMoves)
 	s.opsKickCh = make(chan struct{}, 1)
-	go s.watchOps()     // the server calls its admins (opsnotices.go)
-	go s.watchVersion() // the optional version check, off by default (versioncheck.go)
+	s.loop(s.watchOps)     // the server calls its admins (opsnotices.go)
+	s.loop(s.watchVersion) // the optional version check, off by default (versioncheck.go)
 
 	// A Lesbrief links to the signed-out report form only where it exists.
 	if rq, err := http.NewRequest("GET", "/melden", nil); err == nil {
