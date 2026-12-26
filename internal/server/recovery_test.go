@@ -17,6 +17,7 @@ import (
 
 	"github.com/stronk-dev/akkoord/internal/backupdir"
 	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 	"github.com/stronk-dev/akkoord/internal/dbbackup"
 	"github.com/stronk-dev/akkoord/internal/recovery"
 )
@@ -246,7 +247,7 @@ func TestRecoverySheet(t *testing.T) {
 	// link key it would not.
 	serve := func(dir string) string {
 		t.Helper()
-		conn, err := db.Open(ctx, filepath.Join(dir, dbbackup.DBName))
+		conn, err := dbtest.Open(ctx, filepath.Join(dir, dbbackup.DBName))
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
@@ -29,7 +29,7 @@ func open(t *testing.T) (string, func() Options) {
 func TestSeedDemoBand(t *testing.T) {
 	ctx := context.Background()
 	path, opts := open(t)
-	conn, err := db.Open(ctx, path)
+	conn, err := dbtest.Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +114,7 @@ func TestSeedDemoBand(t *testing.T) {
 func TestSeedRefusesForeignDatabase(t *testing.T) {
 	ctx := context.Background()
 	path, opts := open(t)
-	conn, err := db.Open(ctx, path)
+	conn, err := dbtest.Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}

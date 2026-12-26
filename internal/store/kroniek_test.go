@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 )
 
 // The Kroniek's milestones: the first rehearsal, the first gig, the 10th
@@ -16,7 +16,7 @@ import (
 // the band as a whole.
 func TestKroniekMilestones(t *testing.T) {
 	ctx := context.Background()
-	conn, err := db.Open(ctx, filepath.Join(t.TempDir(), "k.db"))
+	conn, err := dbtest.Open(ctx, filepath.Join(t.TempDir(), "k.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

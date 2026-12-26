@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 	"github.com/stronk-dev/akkoord/internal/server"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
@@ -62,7 +62,7 @@ func TestImportBand(t *testing.T) {
 	ctx := t.Context()
 	// The target already serves another band with a signed-in member. The
 	// import must not touch it nor give that account a seat.
-	conn, err := db.Open(ctx, filepath.Join(f.target, "akkoord.db"))
+	conn, err := dbtest.Open(ctx, filepath.Join(f.target, "akkoord.db"))
 	check(t, err)
 	defer conn.Close()
 	st := &store.Store{DB: conn}
@@ -548,7 +548,7 @@ func noFiles(t *testing.T, root string) {
 // gets a storage job, as an upload would; a hidden item waits.
 func TestImportBandPlacement(t *testing.T) {
 	f := instances(t)
-	conn, err := db.Open(t.Context(), filepath.Join(f.target, "akkoord.db"))
+	conn, err := dbtest.Open(t.Context(), filepath.Join(f.target, "akkoord.db"))
 	check(t, err)
 	defer conn.Close()
 	_, err = conn.Exec(`INSERT INTO server_settings(key, value) VALUES('recording_storage', 'local+s3')`)

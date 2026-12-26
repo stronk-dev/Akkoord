@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 )
 
 // Once a date has begun nothing asks about it any more (S63): the bar badge
@@ -16,7 +16,7 @@ import (
 // push and mail) all follow its start, its own or its day part's.
 func TestAskStopsOnceBegun(t *testing.T) {
 	ctx := context.Background()
-	conn, err := db.Open(ctx, filepath.Join(t.TempDir(), "ask.db"))
+	conn, err := dbtest.Open(ctx, filepath.Join(t.TempDir(), "ask.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
@@ -17,7 +17,7 @@ import (
 func TestClaimSeatCLI(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "akkoord.db")
-	conn, err := db.Open(ctx, path)
+	conn, err := dbtest.Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +46,7 @@ func TestClaimSeatCLI(t *testing.T) {
 	if !ok || tok == "" {
 		t.Fatalf("link = %q", link)
 	}
-	conn, _ = db.Open(ctx, path)
+	conn, _ = dbtest.Open(ctx, path)
 	defer conn.Close()
 	st = &store.Store{DB: conn}
 	session, id, _, err := st.Join(ctx, tok, "", 0, true)

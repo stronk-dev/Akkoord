@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 	"github.com/stronk-dev/akkoord/internal/mail"
 	"github.com/stronk-dev/akkoord/internal/mail/mailtest"
 	"github.com/stronk-dev/akkoord/internal/store"
@@ -80,7 +80,7 @@ type mailEnvT struct {
 func (e *mailEnvT) at(t time.Time) { e.clock.Store(t.UnixMilli()) }
 
 func setupMail(t *testing.T, send func(context.Context, mail.Config, mail.Message) error, roots *mailtest.Server) *mailEnvT {
-	conn, err := db.Open(context.Background(), filepath.Join(t.TempDir(), "t.db"))
+	conn, err := dbtest.Open(context.Background(), filepath.Join(t.TempDir(), "t.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

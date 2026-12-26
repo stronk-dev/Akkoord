@@ -10,18 +10,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 )
 
 // RFC 9116: Contact and Expires are required, Expires is RFC 3339 and should
 // be less than a year ahead; served as text/plain at /.well-known/security.txt.
 func TestSecurityTxt(t *testing.T) {
-	conn, err := db.Open(context.Background(), filepath.Join(t.TempDir(), "t.db"))
+	conn, err := dbtest.Open(context.Background(), filepath.Join(t.TempDir(), "t.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	ts := httptest.NewServer(New(conn))
+	srv := New(conn).(Handler)
+	t.Cleanup(srv.Close)
+	ts := httptest.NewServer(srv)
 	defer ts.Close()
 
 	res, err := http.Get(ts.URL + "/.well-known/security.txt")

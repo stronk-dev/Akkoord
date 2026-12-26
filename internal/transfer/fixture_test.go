@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 	"github.com/stronk-dev/akkoord/internal/server"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
@@ -38,7 +39,7 @@ func instance(t *testing.T) (string, *store.Store) {
 	for _, dir := range []string{"recordings", "media"} {
 		check(t, os.Mkdir(filepath.Join(root, dir), 0700))
 	}
-	conn, err := db.Open(t.Context(), filepath.Join(root, "akkoord.db"))
+	conn, err := dbtest.Open(t.Context(), filepath.Join(root, "akkoord.db"))
 	check(t, err)
 	t.Cleanup(func() { conn.Close() })
 	return root, &store.Store{DB: conn}

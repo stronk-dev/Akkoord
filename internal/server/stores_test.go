@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 	"github.com/stronk-dev/akkoord/internal/machine"
 	"github.com/stronk-dev/akkoord/internal/store"
 	"github.com/stronk-dev/akkoord/internal/vaultdisk"
@@ -359,7 +359,7 @@ func TestS3SettingsMoveIntoTheirOwnFolder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	conn, err := db.Open(ctx, filepath.Join(data, "test.db"))
+	conn, err := dbtest.Open(ctx, filepath.Join(data, "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

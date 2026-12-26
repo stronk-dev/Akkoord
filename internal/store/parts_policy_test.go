@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 )
 
 func TestPartsPolicyPreviewAndScope(t *testing.T) {
@@ -139,7 +139,7 @@ func TestPartsPolicyDeferAndRequestRace(t *testing.T) {
 	}
 	check(r.Yield(ctx, next, 0))
 	check(s.DB.Close())
-	s.DB, err = db.Open(ctx, path)
+	s.DB, err = dbtest.Open(ctx, path)
 	check(err)
 	defer s.DB.Close()
 	check(s.ScheduleParts(ctx, 0, 2))

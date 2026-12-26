@@ -7,13 +7,13 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 )
 
 func jobFixture(t *testing.T) (*Store, LocalRunner, string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "jobs.db")
-	conn, err := db.Open(context.Background(), path)
+	conn, err := dbtest.Open(context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func TestJobRestartAndLease(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.DB.Close()
-	conn, err := db.Open(ctx, path)
+	conn, err := dbtest.Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}

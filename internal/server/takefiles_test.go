@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
@@ -21,7 +21,7 @@ func TestTakeFileRollbackAndRecovery(t *testing.T) {
 		}
 	}
 	path := filepath.Join(t.TempDir(), "state.db")
-	conn, err := db.Open(ctx, path)
+	conn, err := dbtest.Open(ctx, path)
 	check(err)
 	defer func() { conn.Close() }()
 	s := &server{st: &store.Store{DB: conn}, recDir: t.TempDir()}
@@ -45,7 +45,7 @@ func TestTakeFileRollbackAndRecovery(t *testing.T) {
 	}
 	reopen := func() {
 		check(conn.Close())
-		conn, err = db.Open(ctx, path)
+		conn, err = dbtest.Open(ctx, path)
 		check(err)
 		s.st.DB = conn
 	}
@@ -129,7 +129,7 @@ func TestTakeFileRollbackAndRecovery(t *testing.T) {
 
 func TestTakeFileOwnerSurvivesPurge(t *testing.T) {
 	ctx := t.Context()
-	c, err := db.Open(ctx, filepath.Join(t.TempDir(), "state.db"))
+	c, err := dbtest.Open(ctx, filepath.Join(t.TempDir(), "state.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +199,7 @@ func TestTakeFileOwnerSurvivesPurge(t *testing.T) {
 
 func TestRemoveFilesProtectsReusedIDAndUnknownFiles(t *testing.T) {
 	ctx := t.Context()
-	c, err := db.Open(ctx, filepath.Join(t.TempDir(), "files.db"))
+	c, err := dbtest.Open(ctx, filepath.Join(t.TempDir(), "files.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

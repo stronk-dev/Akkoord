@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 	"github.com/stronk-dev/akkoord/internal/recstore"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
@@ -68,7 +68,7 @@ func TestStorageOutage(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		conn, err := db.Open(ctx, path)
+		conn, err := dbtest.Open(ctx, path)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -6,12 +6,12 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 )
 
 func cellStore(t *testing.T) *Store {
 	t.Helper()
-	conn, err := db.Open(context.Background(), filepath.Join(t.TempDir(), "cells.db"))
+	conn, err := dbtest.Open(context.Background(), filepath.Join(t.TempDir(), "cells.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

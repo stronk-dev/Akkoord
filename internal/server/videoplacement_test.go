@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 	"github.com/stronk-dev/akkoord/internal/machine"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
@@ -42,7 +42,7 @@ func TestVideoPlacement(t *testing.T) {
 	bucket := &fakeBucket{}
 	remote, stop := bucket.serve(t)
 	defer stop()
-	conn, err := db.Open(ctx, filepath.Join(t.TempDir(), "app.db"))
+	conn, err := dbtest.Open(ctx, filepath.Join(t.TempDir(), "app.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -12,18 +12,20 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 )
 
 // TestAppCard: a band-only page pasted in a group chat (E11) previews as a
 // full card for the crawler, naming the app and the kind of page only.
 func TestAppCard(t *testing.T) {
-	conn, err := db.Open(context.Background(), filepath.Join(t.TempDir(), "t.db"))
+	conn, err := dbtest.Open(context.Background(), filepath.Join(t.TempDir(), "t.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	ts := httptest.NewServer(New(conn))
+	srv := New(conn).(Handler)
+	t.Cleanup(srv.Close)
+	ts := httptest.NewServer(srv)
 	defer ts.Close()
 	get := func(p, lang string) (*http.Response, []byte) {
 		t.Helper()

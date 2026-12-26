@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 	"github.com/stronk-dev/akkoord/internal/server"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
@@ -335,7 +335,7 @@ func importBundle(t *testing.T, root string, b []byte, digest, problem string) i
 
 func openDB(t *testing.T, root string) *sql.DB {
 	t.Helper()
-	conn, err := db.Open(t.Context(), filepath.Join(root, "akkoord.db"))
+	conn, err := dbtest.Open(t.Context(), filepath.Join(root, "akkoord.db"))
 	check(t, err)
 	t.Cleanup(func() { conn.Close() })
 	return conn

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
@@ -30,7 +30,7 @@ func TestRecordingRecovery(t *testing.T) {
 		if s.st.DB != nil {
 			check(s.st.DB.Close())
 		}
-		c, err := db.Open(ctx, path)
+		c, err := dbtest.Open(ctx, path)
 		check(err)
 		s.st.DB = c
 		check(s.reserveExistingNumbers())

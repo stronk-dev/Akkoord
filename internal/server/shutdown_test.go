@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
@@ -240,7 +240,7 @@ func TestHandover(t *testing.T) {
 // with e-mail on, to every confirmed address, whatever kinds the person
 // chose (band leader's decision, 18 Dec 2026): announced and cancelled here.
 func TestShutdownMailAndPush(t *testing.T) {
-	conn, err := db.Open(context.Background(), filepath.Join(t.TempDir(), "t.db"))
+	conn, err := dbtest.Open(context.Background(), filepath.Join(t.TempDir(), "t.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

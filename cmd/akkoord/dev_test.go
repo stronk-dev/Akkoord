@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
@@ -25,7 +25,7 @@ func TestDevPreparesDatabase(t *testing.T) {
 		t.Fatalf("first run: %q", out.String())
 	}
 	ctx := context.Background()
-	conn, err := db.Open(ctx, path)
+	conn, err := dbtest.Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +41,7 @@ func TestDevPreparesDatabase(t *testing.T) {
 	if !regexp.MustCompile(`Sign in as Ada \(Testband\).*\n\s+http://127\.0\.0\.1:8080/d/\S+`).MatchString(out.String()) {
 		t.Fatalf("second run: %q", out.String())
 	}
-	conn, _ = db.Open(ctx, path)
+	conn, _ = dbtest.Open(ctx, path)
 	defer conn.Close()
 	var n int
 	conn.QueryRow(`SELECT count(*) FROM workspaces`).Scan(&n)

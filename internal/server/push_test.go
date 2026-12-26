@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 	"github.com/stronk-dev/akkoord/internal/store"
 	"github.com/stronk-dev/akkoord/internal/webpush"
 )
@@ -112,7 +112,7 @@ func (f *fakePush) waitFor(t *testing.T, path string, n int) []Alert {
 }
 
 func setupPush(t *testing.T) (*httptest.Server, *store.Store, *pusher) {
-	conn, err := db.Open(context.Background(), filepath.Join(t.TempDir(), "t.db"))
+	conn, err := dbtest.Open(context.Background(), filepath.Join(t.TempDir(), "t.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

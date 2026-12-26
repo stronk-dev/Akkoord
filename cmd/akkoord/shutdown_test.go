@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
@@ -15,7 +15,7 @@ import (
 func TestAdminShutdownCLI(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "t.db")
-	conn, err := db.Open(ctx, path)
+	conn, err := dbtest.Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +51,7 @@ func TestAdminShutdownCLI(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	conn, _ = db.Open(ctx, path)
+	conn, _ = dbtest.Open(ctx, path)
 	defer conn.Close()
 	st = &store.Store{DB: conn}
 	if st.ShutdownPlan(ctx) != nil {

@@ -8,13 +8,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 )
 
 func fresh(t *testing.T, p Place) {
 	t.Helper()
 	os.MkdirAll(p.Data(), 0o700)
-	conn, err := db.Open(context.Background(), p.DB)
+	conn, err := dbtest.Open(context.Background(), p.DB)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +60,7 @@ func TestCheck(t *testing.T) {
 	t.Run("a band", func(t *testing.T) {
 		p := place(t)
 		fresh(t, p)
-		conn, _ := db.Open(ctx, p.DB)
+		conn, _ := dbtest.Open(ctx, p.DB)
 		conn.ExecContext(ctx, `INSERT INTO workspaces(name) VALUES ('Wolven')`)
 		conn.Close()
 		_, err := p.Check(ctx)
