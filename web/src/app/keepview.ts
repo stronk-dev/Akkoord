@@ -286,11 +286,13 @@ export function initKeepTyping() {
     lostAt = 0;
   }, true);
   // The field left while it stays on the page (the page's own blur(), closing the phone keyboard after a
-  // save): let go. A redraw's removal is handled first (the observer's turn comes before this one).
+  // save): let go.
   addEventListener('focusout', e => {
     const el = e.target;
     if (!typed || el !== typed.el) return;
-    queueMicrotask(() => { if (typed?.el === el && typed.el.isConnected && document.activeElement !== el && !lostAt) typed = null });
+    // After the observer's turn: a focusout fired by a removal (the field taken out and put back in the same
+    // task) has been answered by then, with the focus back on the field.
+    setTimeout(() => { if (typed?.el === el && typed.el.isConnected && document.activeElement !== el && !lostAt) typed = null });
   }, true);
   // A tap elsewhere is the person's own next step (also where a tap moves no focus, as on Safari); a scroll is not.
   addEventListener('click', e => { if (typed && !(e.target instanceof Node && typed.el.contains(e.target))) { typed = null; lostAt = 0 } }, true);
