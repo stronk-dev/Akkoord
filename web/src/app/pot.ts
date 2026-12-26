@@ -496,9 +496,14 @@ async function submit(f: HTMLFormElement) {
 
 // ---------- shared costs (lid): the band's items and "Kosten delen" ----------
 
+// The newest drawShared call: draw() keeps the same #potShared element
+// through a redraw, so an older read that answers late must not draw over
+// the newer one (it left an accepted share a proposal on screen).
+let sharedSeq = 0;
 async function drawShared(el: HTMLElement) {
+  const my = ++sharedSeq;
   const [cs, cands] = await Promise.all([api<SharedCost[]>('GET', '/api/shared-costs'), api<{ id: number; name: string }[]>('GET', '/api/shared-costs/candidates')]);
-  if (!el.isConnected) return;
+  if (!el.isConnected || my !== sharedSeq) return;
   const list = cs.ok ? cs.j : [], bands = cands.ok ? cands.j : [];
   const myId = app.me?.workspace.id ?? 0;
   el.innerHTML = `<h4>${uiText('uiBand.gedeeldeKostenMetAndereBanden')}</h4>

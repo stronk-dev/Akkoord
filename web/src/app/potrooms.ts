@@ -18,11 +18,15 @@ const fmtDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString(locale()
 let reload: () => void = () => {};
 
 /** Draw the band's shared rooms into el (a lid's Pot tab). */
+// The newest drawRooms call: the pot keeps the same element through a
+// redraw, so an older read that answers late must not draw over a newer one.
+let roomsSeq = 0;
 export async function drawRooms(el: HTMLElement, onChange: () => void) {
   reload = onChange;
   if (!el.dataset.bound) { el.dataset.bound = '1'; bind(el) }
+  const my = ++roomsSeq;
   const r = await api<Room[]>('GET', '/api/rooms');
-  if (!r.ok || !el.isConnected) return;
+  if (!r.ok || !el.isConnected || my !== roomsSeq) return;
   const rooms = r.j;
   el.innerHTML = `<h4>${uiText('uiBand.gedeeldeOefenruimte')}</h4>
     <p class="small">${uiText('uiBand.huurEnVerdelingPerBand')} <a href="/planner">${uiText('uiBand.repetitieInDeAgenda')}</a>.</p>
