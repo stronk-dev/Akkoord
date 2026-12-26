@@ -30,7 +30,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
 const [BASE, NEW, D1, D2, D3, DB] = process.argv.slice(2);
-const sql = q => execFileSync('sqlite3', [DB, q], { encoding: 'utf8' }).trim();
+const sql = q => execFileSync('sqlite3', ['-cmd', '.timeout 5000', DB, q], { encoding: 'utf8' }).trim(); // wait out the server's own writes
 const SHOTS = process.env.E2E_SHOTS || process.env.SHOTS;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const shot = async (p, name) => { if (SHOTS) { await sleep(300); await p.shot(`${SHOTS}/phonebar-${name}.png`) } };

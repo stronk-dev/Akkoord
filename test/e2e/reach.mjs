@@ -170,10 +170,13 @@ const settle = p => p.ev(`const end=Date.now()+4000;
 // person waits for it. Only absence counts against a journey, never time.
 const STEP_WAIT = 8000, GOAL_WAIT = 10000;
 async function locate(p, spec, ms = 4000) {
-  const end = Date.now() + ms; let d = null;
+  // The tour first looks for each step on its own screen (tour.ts plan, #appTour[data-looking]); on a busy runner
+  // that alone can pass the wait. While it is still looking, the person sees "Even kijken…": wait for it, up to 30 s more.
+  let end = Date.now() + ms, grace = Date.now() + ms + 30000, d = null;
   while (Date.now() < end) {
-    d = await inPage(p, `const e=find(${JSON.stringify(spec)});return e?desc(e):null`).catch(() => null);
-    if (d) return d;
+    d = await inPage(p, `const e=find(${JSON.stringify(spec)});return e?desc(e):(document.querySelector('#appTour[data-looking]')?'looking':null)`).catch(() => null);
+    if (d && d !== 'looking') return d;
+    if (d === 'looking' && Date.now() + 1000 > end && end < grace) end = Math.min(grace, Date.now() + 1000);
     await sleep(55);
   }
   return null;
