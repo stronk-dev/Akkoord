@@ -46,7 +46,13 @@ try {
   for (const [w, h] of [[390, 844], [1440, 900]]) {
     await A.size(w, h);
     await A.go('/setlijsten/' + set.id);
-    check(await A.until(`return !!document.querySelector('#lMain #lAdd')`), `${w} set: the add field is drawn`);
+    check(await A.until(`return !!document.querySelector('#lMain #lAdd')&&!!document.querySelector('.objmore:not([hidden])')`), `${w} set: the set is drawn`);
+    // On a phone the add field shows while arranging (⋯ → Volgorde aanpassen).
+    if (!await A.ev(`return document.querySelector('#lAdd').getClientRects().length`)) {
+      await A.ev(`document.querySelector('.objmore:not([hidden])').click()`);
+      await A.until(`const m=[...document.querySelectorAll('.pop.ctx')].find(x=>x.getClientRects().length);const b=m&&[...m.querySelectorAll('[role=menuitem],[role=menuitemcheckbox]')].find(b=>/Volgorde aanpassen/.test(b.textContent));if(b)b.click();return !!b`);
+    }
+    check(await A.until(`return !!document.querySelector('#lAdd')?.getClientRects().length`), `${w} set: the add field is on screen`);
     await A.ev(`const f=document.querySelector('#lAdd');f.scrollIntoView({block:'center'});f.focus();window.__old=f`);
     await typeText(A, 'Lant');
     // The bandmate renames the set while Sanne goes on typing: the set redraws live, the field is a new one.
