@@ -593,7 +593,7 @@ try {
   // The form reads what Deze en de volgende would change while it is open: hold that read on a slow
   // network, so the choice below is made first. It must survive the answer.
   await L.ev(`if(!window.__slowSeries){window.__slowSeries=1;const f=window.fetch;window.fetch=function(u,o){
-    return /\\/api\\/planner\\/events\\/\\d+\\/series$/.test(String(u.url||u))?new Promise(r=>setTimeout(r,1500)).then(()=>f.call(this,u,o)):f.call(this,u,o)}}`);
+    return /\\/api\\/planner\\/events\\/\\d+\\/series$/.test(String(u.url||u))?new Promise(r=>setTimeout(r,1500)).then(()=>f.call(this,u,o)).finally(()=>setTimeout(()=>{window.__slowSeriesDone=1},50)):f.call(this,u,o)}}`);
   await L.click(`${evening} .plev [data-a=edit]`);
   check(await L.until(`const f=document.getElementById('plScope');return !!f&&!f.querySelector('[value=following]').disabled&&/Alleen deze/.test(f.textContent)&&/Deze en de volgende/.test(f.textContent)&&/die nog komen/.test(f.querySelector('[data-scope-note]').textContent)`, 8000), 'M25: editing a date of the rule asks Alleen deze or Deze en de volgende');
   check(await L.ev(`return [...document.querySelectorAll('#plScope label')].every(l=>l.getBoundingClientRect().height>=44)`), 'M25: both choices are 44 px targets');
@@ -605,6 +605,7 @@ try {
     if (w === 390 && !dk) check(await L.ev(`return !!document.getElementById('plScope')&&document.documentElement.scrollWidth<=innerWidth+1`), 'M25 (390): the choice fits, nothing sideways');
   }
   await L.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] }); await L.size(1440, 900); await sleep(300);
+  await L.until(`return !!window.__slowSeriesDone`, 10000); // the held series read has answered
   check(await L.ev(`return document.querySelector('#plScope [value=following]')?.checked&&document.querySelector('#plForm [name=day]')?.value==='${moved}'`), 'M25: the form kept the choice');
   await L.click('#plForm [type=submit]');
   check(await L.until(`const t=document.getElementById('toast');return !!t&&/volgende repetities veranderen mee/.test(t.textContent)`, 8000), 'M25: the toast says how many later dates changed along');
