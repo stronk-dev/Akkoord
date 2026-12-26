@@ -134,6 +134,9 @@ function viewer(id:number){
     if(!status||dead||ended||status.state!=='live')return;
     const when=status.record&&target!==undefined?Math.max(status.started,Math.min(edge(),target)):edge();
     const piece=forcePart===undefined?partAt(grant?.parts||[],when,edge()):forcePart;
+    // How far behind live the viewer asked to be, measured at the tap: the grant below takes a
+    // moment, and the live edge moving on meanwhile must not turn "live" into a second behind it.
+    const behind=Math.max(0,edge()-when);
     const selectedAudio=(audio||hidden)&&!hideOnly;
     const protocol=useHLS?'HLS':'WHEP';
     stopMedia();
@@ -156,14 +159,14 @@ function viewer(id:number){
     // A recording may become playable between joining and the first seek.
     // Use the fresh manifest to request its own grant before opening the
     // media edge. A forced part or an explicit fallback never recurses.
-    if(target!==undefined && forcePart===undefined && when<edge()-1){
+    if(target!==undefined && forcePart===undefined && behind>1){
       const ready=partAt(r.j.parts||[],when,edge());
       if(ready && ready.id!==piece?.id)return tune(when,ready,useHLS,hideOnly);
     }
     const signed=fwMediaURL(r.j.url,r.j.token);
     if(!signed)return failed();
     grant=r.j;part=piece?.id||0;
-    const src=mediaPositionURL(signed,piece?Math.max(0,when-piece.at):edge()-when,!!piece,selectedAudio);
+    const src=mediaPositionURL(signed,piece?Math.max(0,when-piece.at):behind,!!piece,selectedAudio);
     const fallback=()=>{
       if(signal.aborted)return;
       if(useHLS)void tune(when,piece,false,hideOnly);
@@ -195,7 +198,7 @@ function viewer(id:number){
       video.onloadedmetadata=()=>{
         if(signal.aborted||!useHLS||!video.seekable.length)return;
         const end=video.seekable.end(video.seekable.length-1);
-        const point=piece?when-piece.at:end-(edge()-when);
+        const point=piece?when-piece.at:end-behind;
         if(point>=video.seekable.start(0)&&point<end)video.currentTime=point;
         startTime=video.currentTime;
       };
