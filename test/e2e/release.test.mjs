@@ -47,7 +47,7 @@ test('release refreshes README images only when their inputs changed', t => {
   // Go reports failed assertions on stdout. Preserve them even when the
   // nested make writes its own generic error to stderr.
   commit('docs/CHANGELOG.md', '## Onuitgebracht\n\n- Test change\n');
-  commit('Makefile', '.PHONY: test\ntest:\n\t@echo "--- FAIL: TestReleaseExample"\n\t@exit 1\n');
+  commit('Makefile', '.PHONY: verify-remote\nverify-remote:\n\t@echo "--- FAIL: TestReleaseExample"\n\t@exit 1\n');
   // No version without a Dutch note for the admins, refused before testing.
   for (const note of [null, '# Admin notes\n\n## Onuitgebracht\n\nen: English only.\n\n## v2026.12.01 (2026-12-01)\n\nnl: Oud.\n']) {
     if (note) commit('internal/version/adminnotes.md', note);
@@ -61,21 +61,21 @@ test('release refreshes README images only when their inputs changed', t => {
   }
   commit('internal/version/adminnotes.md', '# Admin notes\n\n## Onuitgebracht\n\nmarkers: action\nnl: Maak eerst een back-up.\n');
   const before = git('rev-parse', 'HEAD');
-  const failed = spawnSync('sh', ['deploy/release.sh'], { cwd: root, encoding: 'utf8' });
+  const failed = spawnSync('sh', ['deploy/release.sh'], { cwd: root, encoding: 'utf8', env: { ...process.env, RELEASE_VERIFY: '1' } });
   assert.equal(failed.status, 1);
   assert.match(failed.stdout + failed.stderr, /--- FAIL: TestReleaseExample/);
   assert.equal(git('rev-parse', 'HEAD'), before);
   assert.equal(git('status', '--porcelain'), '');
   assert.equal(git('tag', '--list'), '');
 
-  // The runner stub fails before any image is installed. Exercise the
-  // actual release command with a no-op test target in this private fixture.
-  commit('Makefile', '.PHONY: test\ntest:\n\t@true\n');
+  // The runner stub fails before any image is installed. Without
+  // RELEASE_VERIFY no make target runs: a failing one proves it.
+  commit('Makefile', '.PHONY: test verify-remote\ntest verify-remote:\n\t@false\n');
   commit('test/e2e/remote.sh', 'test "$1" = gallery || exit 12\nif [ "$FAILURE" = 75 ]; then exit 75; fi\necho "FAIL scene-phone-dark.png: missing event" >&2\nexit 1\n');
   const head = git('rev-parse', 'HEAD');
   for (const status of [75,1]) {
     const run = spawnSync('sh', ['deploy/release.sh'], { cwd: root, encoding: 'utf8',
-      env: { ...process.env, RELEASE_E2E: '', RELEASE_SHOTS: '1', SKIP_SHOTS: '', FAILURE: String(status) } });
+      env: { ...process.env, RELEASE_VERIFY: '', RELEASE_SHOTS: '1', SKIP_SHOTS: '', FAILURE: String(status) } });
     assert.equal(run.status,status,run.stderr);
     assert.match(run.stderr,status===75?/runner unavailable/:/FAIL scene-phone-dark\.png/);
     assert.match(run.stderr,/SKIP_SHOTS=1/);
@@ -91,7 +91,7 @@ test('reviewed release keeps one immutable tag when two maintainers race', async
   const root=mkdtempSync(join(tmpdir(),'release-race-'));
   t.after(()=>rmSync(root,{recursive:true,force:true}));
   const env={...process.env,GIT_CONFIG_GLOBAL:'/dev/null',GIT_CONFIG_NOSYSTEM:'1',GIT_ALLOW_PROTOCOL:'file',
-    SKIP_SHOTS:'1',RELEASE_E2E:'',GIT_DEFAULT_HASH:'sha256'};
+    SKIP_SHOTS:'1',RELEASE_VERIFY:'',GIT_DEFAULT_HASH:'sha256'};
   const git=(cwd,...args)=>execFileSync('git',args,{cwd,env,encoding:'utf8'}).trim();
   const remote=join(root,'upstream.git');
   git(root,'init','--bare','-q','-b','master',remote);
@@ -105,7 +105,9 @@ test('reviewed release keeps one immutable tag when two maintainers race', async
   const a=clone('Robin');
   mkdirSync(join(a,'docs'));mkdirSync(join(a,'deploy'));
   copyFileSync(script,join(a,'deploy/release.sh'));
-  writeFileSync(join(a,'Makefile'),'.PHONY: test\ntest:\n\t@test "$$BROKEN" != 1\n');
+  // make test always fails: a release runs no suite on this machine; only
+  // RELEASE_VERIFY=1 runs the (remote) verify-remote target first.
+  writeFileSync(join(a,'Makefile'),'.PHONY: test verify-remote\ntest:\n\t@false\nverify-remote:\n\t@test "$$BROKEN" != 1\n');
   writeFileSync(join(a,'docs/CHANGELOG.md'),'## Onuitgebracht\n\n- A rehearsal view\n');
   mkdirSync(join(a,'internal/version'),{recursive:true});
   writeFileSync(join(a,'internal/version/adminnotes.md'),'# Admin notes\n\n## Onuitgebracht\n\nnl: Niets te doen.\n');
@@ -137,7 +139,7 @@ test('reviewed release keeps one immutable tag when two maintainers race', async
   const sha=git(a,'rev-parse','HEAD');
   const review=(cwd,extra)=>run(cwd,'--reviewed',{REVIEWED_SHA:sha,...extra});
   assert.notEqual(review(a,{REVIEWED_SHA:start}).status,0);
-  assert.notEqual(review(a,{BROKEN:'1'}).status,0);
+  assert.notEqual(review(a,{BROKEN:'1',RELEASE_VERIFY:'1'}).status,0);
   assert.equal(git(a,'tag','--list'),'');
   for(const dir of [a,b]){
     const result=review(dir);
