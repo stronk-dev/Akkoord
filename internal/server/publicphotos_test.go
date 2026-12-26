@@ -355,7 +355,7 @@ func TestPublicPhotos(t *testing.T) {
 	if code, _, _ := postForm(t, verzoek, url.Values{"t": {photoReqToken(st, time.Second)}}); code != 400 {
 		t.Fatal("too fast")
 	}
-	code, loc, _ := postForm(t, verzoek, url.Values{"t": {photoReqToken(st, 10*time.Second)}, "message": {"Ik sta vooraan"}, "contact": {"06-55501234"}})
+	code, loc, _ := postForm(t, verzoek, url.Values{"t": {photoReqToken(st, 10*time.Minute)}, "message": {"Ik sta vooraan"}, "contact": {"06-55501234"}})
 	if code != 303 || !strings.Contains(loc, "verzoek=verstuurd") {
 		t.Fatalf("request = %d %s", code, loc)
 	}
@@ -380,8 +380,11 @@ func TestPublicPhotos(t *testing.T) {
 	want(t, vera.do("PUT", "/api/media/pagina/verzoek/"+itoa(req), map[string]string{"decision": "staan"}, nil), 403)
 	want(t, bram.do("PUT", "/api/media/pagina/verzoek/"+itoa(req), map[string]string{"decision": "staan"}, nil), 204)
 	before := len(noticeKinds(bram))
-	code, _, _ = postForm(t, verzoek, url.Values{"t": {photoReqToken(st, 11*time.Second)}})
-	if code != 303 || len(noticeKinds(bram)) != before {
+	code, _, _ = postForm(t, verzoek, url.Values{"t": {photoReqToken(st, 20*time.Minute)}})
+	if code != 303 {
+		t.Fatalf("second request = %d", code)
+	}
+	if len(noticeKinds(bram)) != before {
 		t.Fatal("a second request within 30 days made a new notice")
 	}
 	p = photoPage{}
@@ -392,7 +395,7 @@ func TestPublicPhotos(t *testing.T) {
 		}
 	}
 	// The fourth from one client a day: 429.
-	if code, _, _ := postForm(t, verzoek, url.Values{"t": {photoReqToken(st, 12*time.Second)}}); code != 429 {
+	if code, _, _ := postForm(t, verzoek, url.Values{"t": {photoReqToken(st, 30*time.Minute)}}); code != 429 {
 		t.Fatalf("fourth request = %d", code)
 	}
 	// Weghalen on a new request: 404 at once.
