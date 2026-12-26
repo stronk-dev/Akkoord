@@ -236,9 +236,11 @@ export function initMail() {
     if (b) click(b);
   });
   // Confirmed on another device, a setting changed elsewhere, the admin's switch.
-  onLive(async ev => {
-    if (ev.type !== 'changed' || ev.topic !== 'mail') return;
+  const fresh = async () => {
     if (!document.getElementById('aMail')?.isConnected && !document.getElementById('ikMailRow')?.isConnected) return;
     if (await load()) { if (!document.querySelector('#aMail input:focus')) redraw() }
-  });
+  };
+  onLive(ev => { if (ev.type === 'changed' && ev.topic === 'mail') void fresh() });
+  // Back from the mail app where the link was opened: a background tab may have missed the live event.
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void fresh() });
 }

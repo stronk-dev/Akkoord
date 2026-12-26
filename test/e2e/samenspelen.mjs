@@ -86,6 +86,8 @@ try {
   await S.until(`return ${row('Anna')}.querySelector('[data-sm=tick]').getAttribute('aria-pressed')==='true'`);
   await press(S, 'Anna', 'tick');
   check(await S.until(`return ${row('Anna')}.querySelector('[data-sm=tick]').getAttribute('aria-pressed')==='false'`), 'Sanne withdraws her tick of Anna');
+  // The page shows the withdrawal at once; reload only once the band's server holds it.
+  await S.until(`const j=await (await fetch('/api/b/${K}/scene/events/${ev.id}')).json();const a=(j.samen?.people||[]).find(x=>x.name==='Anna');return !!a&&a.ticked===false`, 8000);
   await S.go(`/b/${K}/scene/${ev.id}`);
   check(await S.until(`return ${row('Anna')}?.querySelector('[data-sm=tick]').getAttribute('aria-pressed')==='false'`), 'withdrawn: stays withdrawn after a reload');
 
