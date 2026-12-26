@@ -331,6 +331,12 @@ try {
   await K.ev(`document.querySelector('#potProps form.potacc').requestSubmit()`);
   check(await K.until(`return !document.querySelector('#potProps')&&[...document.querySelectorAll('#potList > li')].some(l=>l.textContent.includes('gedeeld met De Wolven')&&l.textContent.includes('€ 75,00'))`), 'De Kraaien accept: € 75 as a cost in their own pot');
 
+  // The shared list's first read (from opening the pot) answers late, after the accept's own reload: the
+  // older answer must not draw over the newer one (it left the share a proposal on screen).
+  await S.send('Page.addScriptToEvaluateOnNewDocument', { source: `(()=>{if(!sessionStorage.getItem('e2e.slowShared'))return;sessionStorage.removeItem('e2e.slowShared');
+    const real=window.fetch;let held=false;window.fetch=async function(u,o){const path=new URL(String(u&&u.url||u),location.href).pathname;
+      const r=await real.apply(this,arguments);if(!held&&(!o||!o.method||o.method==='GET')&&/\/shared-costs$/.test(path)){held=true;await new Promise(z=>setTimeout(z,5000))}return r}})()` });
+  await S.ev(`sessionStorage.setItem('e2e.slowShared','1')`);
   await openPot(S);
   await S.click('#potProps [data-p=accept]');
   await S.until(`return !!document.querySelector('#potProps form.potacc')`);
