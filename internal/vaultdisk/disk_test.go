@@ -171,6 +171,13 @@ func TestIdentityAndMissingMount(t *testing.T) {
 	check(t, os.WriteFile(filepath.Join(c.Root, "unrelated"), nil, 0600))
 	want(t, Init(c), ErrUnavailable)
 	check(t, os.Remove(filepath.Join(c.Root, "unrelated")))
+	// A machine's writability probe in the empty folder at that moment
+	// (its heartbeat offers) is no content: Init still marks it.
+	probe := filepath.Join(c.Root, CheckPrefix+"12345")
+	check(t, os.WriteFile(probe, nil, 0600))
+	check(t, Init(c))
+	check(t, os.Remove(probe))
+	check(t, os.Remove(filepath.Join(c.Root, marker)))
 	check(t, os.Remove(c.Root))
 	check(t, os.Rename(save, c.Root))
 	_, _, err = d.Status()
