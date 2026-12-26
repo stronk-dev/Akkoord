@@ -95,7 +95,7 @@ try {
   // The file-time clock goes out first and the recorder's own start after it; hold the first on a
   // slow network, so it arrives last: the recorder's start must still be the clock.
   await A.ev(`if(!window.__slowClock){window.__slowClock=1;const f=window.fetch;window.fetch=function(u,o){
-    if(String(u.url||u).includes('/api/media/clock')&&String(o?.body||'').includes('file_end'))return new Promise(r=>setTimeout(r,1500)).then(()=>f.call(this,u,o));
+    if(String(u.url||u).includes('/api/media/clock')&&String(o?.body||'').includes('file_end'))return new Promise(r=>setTimeout(r,1500)).then(()=>f.call(this,u,o)).finally(()=>{window.__slowClockDone=1});
     return f.call(this,u,o)}}`);
   await A.ev(`const rate=8000,sec=6,data=new Int16Array(rate*sec);let seed=3;
     for(let i=0;i<data.length;i++){seed=(seed*1664525+1013904223)>>>0;data[i]=((seed>>>16)&255)-128}
@@ -119,6 +119,7 @@ try {
   const marked = await A.until(`const r=await (await fetch('/api/recordings/${zid}')).json();const ms=r.chapters.flatMap(c=>c.marks||[]);return r.state==='draft'&&ms.length===2&&ms`, 30000);
   check(marked && Math.abs(marked[0].t-2)<0.01 && marked[0].label==='Markering 1' && Math.abs(marked[1].t-4.5)<0.01 && marked[1].label==='Brug mis',
     'the recorder\'s MARK presses are markers on the chapters (Markering 1, then its own label)', marked || await A.ev(`return (await (await fetch('/api/recordings/${zid}')).json()).chapters`));
+  await A.until(`return !!window.__slowClockDone`, 10000); // the held file-time clock has landed
   const clock = await A.until(`const m=await (await fetch('/api/media/marks?recording=${zid}')).json();return m.clock?.src==='start'&&m.clock`, 8000);
   check(clock && clock.start === await A.ev(`return new Date('${night}T20:03:15').getTime()`), 'the recording starts at the recorder\'s BWF time, not the file time', clock);
   // The editor lists them under the song segment's Markeringen, as it does for a browser recording.
