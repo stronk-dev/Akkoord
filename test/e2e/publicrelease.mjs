@@ -186,8 +186,12 @@ try {
   await sleep(500);
   check(listens() === 0 && await V.ev(`return __listens.length===0`), 'a seek to the end is no listen', listens());
   await V.ev(`player.currentTime=0;return 1`);
+  // The server remembers a signed-out address per clock hour (numbers.go listenMemo): note the hour of each
+  // signed-out listen, so a run across the turn of the hour expects the second one to count.
+  const hourNow = () => Math.floor(Date.now() / 3600e3);
+  const firstHour = [hourNow()];
   await V.click('#listen button');
-  check(await V.until(`return localStorage.getItem('ak-listened:${pub}')==='1'`, 15000) && listens() === 1 && await V.ev(`return __listens.length===1&&__listens[0]===${JSON.stringify(pub + '/listen')}`), 'listening through the release on the public page counts one person', [listens(), await V.ev(`return __listens`)]);
+  check(await V.until(`return localStorage.getItem('ak-listened:${pub}')==='1'`, 15000) && (firstHour.push(hourNow()), listens() === 1) && await V.ev(`return __listens.length===1&&__listens[0]===${JSON.stringify(pub + '/listen')}`), 'listening through the release on the public page counts one person', [listens(), await V.ev(`return __listens`)]);
   await V.until(`return player.ended||player.paused`, 8000);
   await plain(V, pub);
   await V.ev(`window.__listens=[];const f=window.fetch;window.fetch=(u,o)=>{if(String(u).endsWith('/listen'))__listens.push(String(u));return f(u,o)};player.currentTime=0;await player.play();return 1`);
@@ -425,14 +429,21 @@ try {
   await V.ev(`localStorage.removeItem('ak-listened:${pub}');location.reload();return 1`);
   await sleep(400);
   await V.until(`return document.readyState==='complete'&&!!document.getElementById('player')`);
+  const embedHour = [hourNow()];
   await V.ev(`window.__listens=[];const f=window.fetch;window.fetch=(u,o)=>{if(String(u).endsWith('/listen'))__listens.push(String(u));return f(u,o).then(r=>{__listens.push(r.status);return r})};player.currentTime=0;await player.play();return 1`);
-  check(await V.until(`return __listens.length===2&&__listens[0]===${JSON.stringify(pub + '/listen')}&&__listens[1]===204&&localStorage.getItem('ak-listened:${pub}')==='1'`, 15000) && listens() === 2,
+  const embedSent = await V.until(`return __listens.length===2`, 15000);
+  embedHour.push(hourNow());
+  // Same hour on both sides: 2; the hour turned between them: 3; unsure (a listen straddled the turn): either.
+  const sure = firstHour[0] === firstHour[1] && embedHour[0] === embedHour[1];
+  const want = sure ? [firstHour[0] === embedHour[0] ? 2 : 3] : [2, 3];
+  if (want[0] === 3 || want.length > 1) console.log('note: the hour turned during the run; the embed\'s listen counts again ' + JSON.stringify({ firstHour, embedHour }));
+  check(embedSent && await V.until(`return __listens.length===2&&__listens[0]===${JSON.stringify(pub + '/listen')}&&__listens[1]===204&&localStorage.getItem('ak-listened:${pub}')==='1'`, 15000) && want.includes(listens()),
     'the embed reports a listen; the same address within the hour is not counted twice', [await V.ev(`return __listens`), listens()]);
   if (SHOTS) { await V.size(560, 152); await sleep(200); await V.shot(`${SHOTS}/publicrelease-embed.png`); await V.size(1280, 900) }
 
   await A.send('Page.bringToFront');
   await A.go(`/scene/bands/1/r/${rel.id}`);
-  check(await A.until(`const s=document.querySelector('#relPage [data-release-status]');return s?.dataset.listened==='2'&&s.textContent.includes('2 mensen luisterden 30 s of langer')`, 8000), "the lid's release page counts the visitor and the signed-in musician: 2 people", await A.ev(`return document.querySelector('#relPage [data-release-status]')?.textContent`));
+  check(await A.until(`const s=document.querySelector('#relPage [data-release-status]');const n=String(${listens()});return s?.dataset.listened===n&&${JSON.stringify(want)}.includes(+n)&&s.textContent.includes(n+' mensen luisterden 30 s of langer')`, 8000), "the lid's release page counts the visitor and the signed-in musician: 2 people (3 when the hour turned)", await A.ev(`return document.querySelector('#relPage [data-release-status]')?.textContent`));
 
   // ----- Melden without an account -----
   await plain(V, pub);
