@@ -116,7 +116,12 @@ function startEdit(e: Ev) {
     if (editing !== ed) return;
     ed.series = r.ok ? r.j : null;
     const box = document.getElementById('plScope');
-    if (box) box.outerHTML = scopeHtml(ed.series);
+    if (!box) return;
+    // A choice made while the series was read stays (unless the series now rules it out).
+    const picked = box.querySelector<HTMLInputElement>('input[name=scope]:checked')?.value ?? '';
+    box.outerHTML = scopeHtml(ed.series);
+    const choice = document.querySelector<HTMLInputElement>(`#plScope input[name=scope][value="${picked}"]`);
+    if (choice && !choice.disabled) choice.checked = true;
   });
 }
 const moreOpen = new Set<number>(); // event cards whose Meer is unfolded
