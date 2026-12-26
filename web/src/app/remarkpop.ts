@@ -495,6 +495,12 @@ export function bindRemarks(h: RemarkHost) {
     for (const t of ['select', 'selectionchange', 'keyup', 'mouseup']) th.ta.addEventListener(t, onSelection);
   }
   addEventListener('resize', () => { if (shown) place() });
+  // The dock that shows or grows after the popover opened (a take's remark loads its take): the popover moves above it.
+  const mini = document.getElementById('recMini');
+  if (mini) {
+    new MutationObserver(() => { if (shown) place() }).observe(mini, { attributes: true, attributeFilter: ['hidden'] });
+    if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (shown) place() }).observe(mini);
+  }
   onRemarks(() => {
     if (shown && shown.id !== 'draft' && !markBox(shown.root, shown.id) && !shown.at) { close(); return }
     if (!shown) return;
