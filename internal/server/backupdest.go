@@ -428,6 +428,15 @@ func (b *backupService) destBegin(kind string, check bool) bool {
 	return true
 }
 
+// destCheckToRun turns kind's claimed check into a claimed run.
+func (b *backupService) destCheckToRun(kind string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	r := b.run(kind)
+	r.checking, r.running = false, true
+	r.done, r.total, r.bytes, r.totalBytes = 0, 0, 0, 0
+}
+
 func (b *backupService) destEnd(kind string) {
 	b.mu.Lock()
 	r := b.run(kind)
@@ -980,12 +989,15 @@ func (s *server) destCheckClaimed(ctx context.Context, kind string) restoreCheck
 		slog.Warn("restore check failed", "kind", kind, "reason", res.Error, "bad", len(res.Bad))
 	}
 	s.opsKick() // a failed Hersteltest is news at once; a passing one ends it (opsnotices.go)
-	end()
 	if len(res.Bad) > 0 || res.Recordings != nil && len(res.Recordings.Bad) > 0 {
 		// Copy the damaged or missing files again now, not at the next
-		// interval.
-		s.destKick(kind)
+		// interval. The slot goes from the check to the run without a
+		// moment in between where Beheer would show the target idle.
+		b.destCheckToRun(kind)
+		ended = true
+		s.background(func(ctx context.Context) { s.destClaimed(ctx, kind) })
 	}
+	end()
 	s.adminChanged()
 	return res
 }

@@ -280,6 +280,16 @@ func (s *server) folderState(ctx context.Context) *targetStatus {
 func (s *server) targetState(ctx context.Context, sl backupSlot) targetStatus {
 	p := s.backupPolicy(ctx)
 	out := targetStatus{Kind: sl.Kind, Dest: sl.Key, Classes: s.backupClasses()}
+	// The run state first, the results after: a run or Hersteltest that
+	// ends while this answer is put together then shows as still busy,
+	// never as idle beside the result of the one before (Beheer, and every
+	// wait for "klaar", read the result in the answer that says idle).
+	var f destRun
+	if b := s.backups; b != nil {
+		b.mu.Lock()
+		f = *b.run(sl.Key)
+		b.mu.Unlock()
+	}
 	switch sl.Kind {
 	case kindFolder:
 		set := s.st.BackupFolder(ctx)
@@ -342,10 +352,7 @@ func (s *server) targetState(ctx context.Context, sl backupSlot) targetStatus {
 		}
 	}
 	out.Check = s.lastCheck(ctx, sl.Kind, sl.Key)
-	if b := s.backups; b != nil {
-		b.mu.Lock()
-		f := *b.run(sl.Key)
-		b.mu.Unlock()
+	if s.backups != nil {
 		out.Running, out.Checking, out.Attempt = f.running, f.checking, f.lastAttempt
 		if f.running {
 			out.Progress = &folderProgress{Done: f.done, Total: f.total, Bytes: f.bytes, TotalBytes: f.totalBytes}
