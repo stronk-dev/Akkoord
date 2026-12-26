@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 )
 
 // doFrom sends a request for c as if it came from ip through the trusted
@@ -259,7 +259,7 @@ func TestFirstStartCodeStaysOutOfTheLog(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(prev) })
 	root := t.TempDir()
 	dbPath := filepath.Join(root, "akkoord.db")
-	conn, err := db.Open(ctx, dbPath)
+	conn, err := dbtest.Open(ctx, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}

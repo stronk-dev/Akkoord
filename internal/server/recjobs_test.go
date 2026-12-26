@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
@@ -57,7 +57,7 @@ func fakeTools(t *testing.T) string {
 
 func setupFF(t *testing.T) (*httptest.Server, *store.Store, string, *jobRunner) {
 	ff, fp := FindFFmpeg("", "")
-	conn, err := db.Open(context.Background(), filepath.Join(t.TempDir(), "t.db"))
+	conn, err := dbtest.Open(context.Background(), filepath.Join(t.TempDir(), "t.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

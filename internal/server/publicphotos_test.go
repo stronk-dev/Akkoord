@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
@@ -90,7 +90,7 @@ func noticeKinds(c *client) []store.Notice {
 // notice per photo per 30 days; a lid decides; nothing expires.
 func photoSetup(t *testing.T) (*httptest.Server, *store.Store, *server) {
 	t.Helper()
-	conn, err := db.Open(context.Background(), filepath.Join(t.TempDir(), "t.db"))
+	conn, err := dbtest.Open(context.Background(), filepath.Join(t.TempDir(), "t.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -12,20 +12,22 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 	"github.com/stronk-dev/akkoord/web"
 )
 
 var appCardTags = regexp.MustCompile(`<meta (property="og:[a-z:_]+"|name="twitter:card"|name="description") content="[^"]*">`)
 
 func TestServesApp(t *testing.T) {
-	conn, err := db.Open(context.Background(), filepath.Join(t.TempDir(), "t.db"))
+	conn, err := dbtest.Open(context.Background(), filepath.Join(t.TempDir(), "t.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer conn.Close()
 
-	ts := httptest.NewServer(New(conn))
+	srv := New(conn).(Handler)
+	t.Cleanup(srv.Close)
+	ts := httptest.NewServer(srv)
 	defer ts.Close()
 
 	// Every app route serves the same shell, referencing a content-hashed bundle.
@@ -81,12 +83,14 @@ func TestServesApp(t *testing.T) {
 }
 
 func TestOldSongURLsRedirect(t *testing.T) {
-	conn, err := db.Open(context.Background(), filepath.Join(t.TempDir(), "t.db"))
+	conn, err := dbtest.Open(context.Background(), filepath.Join(t.TempDir(), "t.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	ts := httptest.NewServer(New(conn))
+	srv := New(conn).(Handler)
+	t.Cleanup(srv.Close)
+	ts := httptest.NewServer(srv)
 	defer ts.Close()
 	c := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	for from, to := range map[string]string{"/songs": "/liedjes", "/songs/7": "/liedjes/7"} {
@@ -102,12 +106,14 @@ func TestOldSongURLsRedirect(t *testing.T) {
 }
 
 func TestServiceWorker(t *testing.T) {
-	conn, err := db.Open(context.Background(), filepath.Join(t.TempDir(), "t.db"))
+	conn, err := dbtest.Open(context.Background(), filepath.Join(t.TempDir(), "t.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	ts := httptest.NewServer(New(conn))
+	srv := New(conn).(Handler)
+	t.Cleanup(srv.Close)
+	ts := httptest.NewServer(srv)
 	defer ts.Close()
 
 	res, err := http.Get(ts.URL + "/sw.js")

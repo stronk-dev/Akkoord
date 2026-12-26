@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 	"github.com/stronk-dev/akkoord/internal/recstore"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
@@ -19,7 +19,7 @@ import (
 func partsSetup(t *testing.T, remote bool) (*httptest.Server, *server, *client, int64) {
 	t.Helper()
 	ctx := t.Context()
-	conn, err := db.Open(ctx, filepath.Join(t.TempDir(), "parts.db"))
+	conn, err := dbtest.Open(ctx, filepath.Join(t.TempDir(), "parts.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

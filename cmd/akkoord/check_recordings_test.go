@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 )
 
 func TestCheckRecordings(t *testing.T) {
@@ -20,7 +20,7 @@ func TestCheckRecordings(t *testing.T) {
 		t.Fatal("created database")
 	}
 	original := filepath.Join(t.TempDir(), "app.db")
-	conn, err := db.Open(t.Context(), original)
+	conn, err := dbtest.Open(t.Context(), original)
 	if err != nil {
 		t.Fatal(err)
 	}

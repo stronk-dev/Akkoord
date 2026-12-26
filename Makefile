@@ -48,8 +48,9 @@ notices:
 
 test: test-go test-web
 
-# The server suite includes migrations and real media processing. Its
-# per-package runtime can exceed Go's default ten minutes.
+# The server suite includes real media processing; every test starts from a
+# database migrated once per test process (internal/db/dbtest). Serially it
+# takes about ten minutes on a laptop, around Go's default timeout.
 GO_TEST_TIMEOUT ?= 20m
 # GO_SHARDS=N (the wide test slot sets it) runs ./internal/server, by far the
 # longest package, as N parallel test processes (test/goshard.sh) next to

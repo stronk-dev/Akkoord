@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 	"github.com/stronk-dev/akkoord/internal/version"
 )
 
@@ -175,7 +175,7 @@ func TestUpdatePolicyWindow(t *testing.T) {
 func TestUpdateAdmissionRace(t *testing.T) {
 	ctx := t.Context()
 	s, _, path := jobFixture(t)
-	conn, err := db.Open(ctx, path)
+	conn, err := dbtest.Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}

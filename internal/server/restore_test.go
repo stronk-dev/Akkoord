@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 	"github.com/stronk-dev/akkoord/internal/dbbackup"
 	"github.com/stronk-dev/akkoord/internal/machine"
 	"github.com/stronk-dev/akkoord/internal/recovery"
@@ -90,7 +91,7 @@ func TestFirstStartRestore(t *testing.T) {
 	dbPath := filepath.Join(root, "data", "akkoord.db")
 	rec, media := filepath.Join(root, "disk", "opnames"), filepath.Join(root, "disk", "media")
 	os.MkdirAll(filepath.Dir(dbPath), 0o700)
-	conn, err := db.Open(ctx, dbPath)
+	conn, err := dbtest.Open(ctx, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -275,7 +276,7 @@ func TestFirstStartRestore(t *testing.T) {
 	// The start after: the result for this browser only.
 	logs2 := &lockedBuf{}
 	slog.SetDefault(slog.New(slog.NewTextHandler(logs2, &slog.HandlerOptions{Level: slog.LevelDebug})))
-	conn2, err := db.Open(ctx, dbPath)
+	conn2, err := dbtest.Open(ctx, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -371,7 +372,7 @@ func TestRestoreInPlaceRefusesUsedPlace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	conn, _ := db.Open(ctx, p.DB)
+	conn, _ := dbtest.Open(ctx, p.DB)
 	(&store.Store{DB: conn}).CreateWorkspace(ctx, "Eigen band")
 	conn.Close()
 	if _, err := st.Install(ctx, time.Now()); !errors.Is(err, restore.ErrInUse) {
@@ -405,7 +406,7 @@ func TestRepointAfterRestore(t *testing.T) {
 	if _, err := r.st.DB.ExecContext(ctx, `VACUUM INTO ?`, copyPath); err != nil {
 		t.Fatal(err)
 	}
-	conn, err := db.Open(ctx, copyPath)
+	conn, err := dbtest.Open(ctx, copyPath)
 	if err != nil {
 		t.Fatal(err)
 	}

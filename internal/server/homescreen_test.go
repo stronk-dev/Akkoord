@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 )
 
 // TestHomeScreenTopEdge pins what keeps the header solid under the status bar
@@ -20,12 +20,14 @@ import (
 // header; with one, it fills the status bar with that box's colour. Apple asks
 // for no apple-mobile-web-app-status-bar-style key, so the bar follows the page.
 func TestHomeScreenTopEdge(t *testing.T) {
-	conn, err := db.Open(context.Background(), filepath.Join(t.TempDir(), "t.db"))
+	conn, err := dbtest.Open(context.Background(), filepath.Join(t.TempDir(), "t.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	ts := httptest.NewServer(New(conn))
+	srv := New(conn).(Handler)
+	t.Cleanup(srv.Close)
+	ts := httptest.NewServer(srv)
 	defer ts.Close()
 	get := func(p string) string {
 		t.Helper()

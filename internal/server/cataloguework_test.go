@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/catalogue"
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 	"github.com/stronk-dev/akkoord/internal/machine"
 	"github.com/stronk-dev/akkoord/internal/recstore"
 	"github.com/stronk-dev/akkoord/internal/store"
@@ -24,7 +24,7 @@ import (
 func catalogueServer(t *testing.T, opts ...func(string) Option) (*server, *httptest.Server, string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "app.db")
-	conn, err := db.Open(context.Background(), path)
+	conn, err := dbtest.Open(context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}

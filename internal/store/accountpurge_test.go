@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 )
 
 // ROB-10: DeleteAccount makes the account gone in one short transaction and
@@ -15,7 +15,7 @@ import (
 // ResumeAccountPurges finishes the job; a second run is harmless.
 func TestDeleteAccountPurgesInBatchesAndResumes(t *testing.T) {
 	ctx := context.Background()
-	conn, err := db.Open(ctx, filepath.Join(t.TempDir(), "purge.db"))
+	conn, err := dbtest.Open(ctx, filepath.Join(t.TempDir(), "purge.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

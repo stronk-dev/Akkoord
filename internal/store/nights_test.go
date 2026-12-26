@@ -9,13 +9,14 @@ import (
 	"testing"
 
 	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 )
 
 // nightFixture: one band with a lid (Noor) and a second lid (Bram).
 func nightFixture(t *testing.T) (*Store, Member, Member) {
 	t.Helper()
 	ctx := context.Background()
-	conn, err := db.Open(ctx, filepath.Join(t.TempDir(), "nights.db"))
+	conn, err := dbtest.Open(ctx, filepath.Join(t.TempDir(), "nights.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

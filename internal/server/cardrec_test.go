@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/db/dbtest"
 	"github.com/stronk-dev/akkoord/internal/recstore"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
@@ -292,7 +292,7 @@ func TestStrippedMP3(t *testing.T) {
 // name, day, duration and which one is Zo klinkt het. Never someone
 // else's; an original that cannot be read now is marked missing.
 func TestMyExportCardRecordings(t *testing.T) {
-	conn, err := db.Open(t.Context(), filepath.Join(t.TempDir(), "t.db"))
+	conn, err := dbtest.Open(t.Context(), filepath.Join(t.TempDir(), "t.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
