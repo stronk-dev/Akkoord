@@ -168,6 +168,55 @@ try {
   if (SHOTS) for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/g24-maand-1440-${t ? 'dark' : 'light'}.png`) }
   await dark(A, false);
 
+  // ---------- M77: candidate dates ranked by how many can ----------
+  // A member: "kandidaat-datums ordenen op meeste mogelijkheden". Bram adds a
+  // misschien on day 7 middag. Ingevuld then reads 3 (4 kan), 8 (3 kan), 4 (3
+  // kan, Jules kan niet), 5 (2), 7 middag (1 kan, 1 misschien), 6 middag (1 kan):
+  // most kan, then most misschien, then fewest kan niet, then the earlier date.
+  await say(B, 7, 'middag', 'misschien');
+  await A.go(`/planner/${MONTH}`); await A.until(`return !!document.querySelector(${JSON.stringify(row(7, 'middag'))})`);
+  const order = () => A.ev(`const h=[...document.querySelectorAll('#plList h2')][1];const out=[];for(let n=h.closest('.plhrow')?.nextElementSibling??h.nextElementSibling;n&&n.matches('.plrow');n=n.nextElementSibling)out.push(n.dataset.day.slice(8)+n.dataset.part[0]);return out.join(' ')`);
+  const ranked = '03a 08a 04a 05a 07m 06m', byDate = '03a 04a 05a 06m 07m 08a';
+  const o1 = await order();
+  check(o1 === ranked, 'M77 list: Ingevuld ranks by most kan, then misschien, then fewest kan niet, then the date', o1);
+  const sw = await A.ev(`const s=document.querySelector('#plList .plsort');return s&&[...s.querySelectorAll('[data-plsort]')].map(b=>b.textContent+':'+b.getAttribute('aria-pressed')).join('|')`);
+  check(sw === 'Meeste kunnen:true|Op datum:false', 'M77 list: Volgorde Meeste kunnen · Op datum beside the heading, Meeste kunnen on', sw);
+  const st = await A.ev(`return [${JSON.stringify(row(8))},${JSON.stringify(row(7, 'middag'))},${JSON.stringify(row(4))}].map(s=>document.querySelector(s+' .plst2').textContent)`);
+  check(st[0] === '3 van 4 kunnen · 1 nog niet' && st[1] === '1 van 4 kunnen · 1 misschien · 2 nog niet' && /^3 van 4 kunnen$/.test(st[2]), 'M77 list: each row counts kan, misschien and nog niet (silence is not kan niet)', st);
+  await A.click('#plList [data-plsort=date]');
+  check(await A.until(`return [...document.querySelectorAll('#plList [data-plsort]')].map(b=>b.getAttribute('aria-pressed')).join()==='false,true'`), 'M77 list: Op datum switches');
+  const o2 = await order();
+  check(o2 === byDate, 'M77 list: Op datum puts the rows back in date order', o2);
+  check(await A.until(`const r=await (await fetch('/api/me/settings')).json();return r.settings.planSort==='date'`), 'M77 list: the order is kept in the account');
+  await A.click('#plList [data-plsort=most]');
+  check(await A.until(`return document.querySelector('#plList [data-plsort=most]')?.getAttribute('aria-pressed')==='true'`) && (await order()) === ranked, 'M77 list: Meeste kunnen ranks again');
+  // Answering in the list keeps the order: day 8 drops to 2 kan with my kan niet, yet stays where it was.
+  await A.click(`${row(8)} .plans [data-ans=niet]`);
+  check(await A.until(`return document.querySelector(${JSON.stringify(row(8) + ' [data-ans=niet]')})?.getAttribute('aria-pressed')==='true'`), 'M77 list: my kan niet on day 8');
+  const o3 = await order();
+  check(o3 === ranked, 'M77 list: the rows hold still while I answer (no jump under the finger)', o3);
+  await A.ev(`[...document.querySelectorAll('#toast button')].find(b=>/Ongedaan/.test(b.textContent))?.click()`);
+  check(await A.until(`return document.querySelector(${JSON.stringify(row(8) + ' [data-ans=kan]')})?.getAttribute('aria-pressed')==='true'`), 'M77 list: Ongedaan maken puts my kan back');
+  const anna = (await call(A, 'GET', '/api/me')).j.id;
+  for (let i = 0, a8 = ''; i < 30 && a8 !== 'kan'; i++) { await sleep(300); a8 = (await call(A, 'GET', `/api/planner?from=${D(8)}&to=${D(8)}`)).j.availability.find(x => x.part === 'avond' && x.member === anna)?.answer ?? '' }
+  if (SHOTS) for (const w of [1440, 390]) for (const t of [false, true]) { await A.size(w, w < 700 ? 844 : 900); await dark(A, t); await sleep(250); await A.ev(`document.querySelector('#plList .plhrow')?.scrollIntoView({block:'start'})`); await sleep(200); await A.shot(`${SHOTS}/m77-list-${w}-${t ? 'dark' : 'light'}.png`) }
+  await dark(A, false); await A.size(1440, 900);
+  // Datum prikken's dates rank the same way, with the same words; the letters stay in date order.
+  await A.go(`/planner/${MONTH}`); await A.until(`return !!document.querySelector(${JSON.stringify(row(3))})`);
+  await A.click('#plHead [data-a=prik]');
+  const fo = await A.until(`const bs=[...document.querySelectorAll('.prikform [data-date]')];if(bs.length<12)return false;return bs.slice(0,6).map(b=>b.dataset.date.slice(8,10)+b.dataset.date.split(' ')[1][0]).join(' ')`, 9000);
+  check(fo === ranked, 'M77 Datum prikken: the dates rank by most can', fo);
+  const fl = await A.ev(`const b=s=>document.querySelector('.prikform [data-date="'+s+'"]');return {l3:b('${D(3)} avond').querySelector('b').textContent,c3:b('${D(3)} avond').querySelector('.small').textContent,c7:b('${D(7)} middag').querySelector('.small').textContent,c1:b('${D(1)} middag').querySelector('.small').textContent,sw:[...document.querySelectorAll('.prikform [data-psort]')].map(x=>x.getAttribute('aria-pressed')).join()}`);
+  check(fl.l3 === 'F' && fl.c3 === '4 kan' && fl.c7 === '1 kan · 1 misschien · 2 nog niet' && fl.c1 === '0 kan · 4 nog niet' && fl.sw === 'true,false', 'M77 Datum prikken: counts per date, nog niet for silence, letters by date', fl);
+  if (SHOTS) for (const w of [390, 1440]) for (const t of [false, true]) { await A.size(w, w < 700 ? 844 : 900); await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/m77-prik-${w}-${t ? 'dark' : 'light'}.png`) }
+  await dark(A, false); await A.size(1440, 900);
+  await A.click('.prikform [data-psort=date]');
+  check(await A.until(`const b=document.querySelector('.prikform [data-date]');return b?.dataset.date==='${D(1)} middag'&&b.querySelector('b').textContent==='A'`), 'M77 Datum prikken: Op datum lists by date');
+  await A.click('.prikform [data-psort=most]');
+  await A.until(`return document.querySelector('.prikform [data-date]')?.dataset.date==='${D(3)} avond'`);
+  await A.ev(`document.querySelector('.prikform [data-close]').click()`);
+  await sleep(300);
+
   // ---------- the filter ----------
   check(await A.ev(`const b=document.querySelector('#plHead [data-a=filter]');return !!b&&b.getAttribute('aria-expanded')==='false'&&!document.getElementById('plFilter')`), 'filter: a Filter button in the head, the bar closed');
   await A.click('#plHead [data-a=filter]');
