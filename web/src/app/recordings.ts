@@ -164,7 +164,7 @@ interface SetInfo { id: number; name: string; date: string; items: { song?: numb
 interface EvInfo { id: number; day: string; part: string; kind: string; start: string; place: string; setlist?: number; setlist_name?: string }
 /** opened: the finished upload handed over to the editor once (its page was open, or opened after). */
 interface Up { who: string; id: number; file: File; url: string; sent: number; err: string; done: boolean; failed: boolean; opened?: boolean }
-interface An { marks?:number[]; frac: number; state: 'run' | 'done' | 'err'; msg: string; replace: boolean; result?: { chapters: Chapter[]; skips: Span[]; peaks: number[]; duration: number; regions: Region[]; ref: number | null } }
+interface An { marks?:number[]; frac: number; state: 'run' | 'done' | 'err'; msg: string; replace: boolean; again?: boolean; result?: { chapters: Chapter[]; skips: Span[]; peaks: number[]; duration: number; regions: Region[]; ref: number | null } }
 
 const PEND = 'akkoord.rec.pending';
 const ACCEPT = 'audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.oga,.opus,.webm';
@@ -831,8 +831,8 @@ function repairEdges() {
   r.skips = d.skips;
   queueSave();
 }
-async function analyse(id: number, src: ByteSource, mediaUrl: string, replace: boolean, known = 0) {
-  const a: An = { frac: 0, state: 'run', msg: '', replace };
+async function analyse(id: number, src: ByteSource, mediaUrl: string, replace: boolean, known = 0, again = false) {
+  const a: An = { frac: 0, state: 'run', msg: '', replace, again };
   analyses.set(id, a);
   anProgress(id);
   try {
@@ -905,7 +905,9 @@ async function applyAnalysis(id: number, capture?: Rec) {
       res.chapters[atIndex]=addMark(res.chapters[atIndex],at,label||'Markering '+(i+1));
     }
   }
-  const fresh = a.replace || (!r.chapters.length && !r.skips.length);
+  // Opnieuw voorstellen only ever suggests (repropose): an editor who kept everything meanwhile (no chapters, no
+  // skips) has decided, and a late analysis must not put the proposal in by itself.
+  const fresh = a.replace || (!a.again && !r.chapters.length && !r.skips.length);
   if (fresh) { r.chapters = res.chapters; r.skips = res.skips }
   else if (a.state !== 'err') proposals.set(id, { chapters: res.chapters, skips: res.skips }); // the editor offers it as suggestions
   const n = res.chapters.length;
@@ -934,7 +936,7 @@ function repropose() {
   }
   if (analyses.get(c.id)?.state === 'run') return;
   const u = ups.get(c.id);
-  analyse(c.id, u ? fileBytes(u.file) : urlBytes(audioUrl(c.id), c.size), u ? u.url : audioUrl(c.id), false, c.duration);
+  analyse(c.id, u ? fileBytes(u.file) : urlBytes(audioUrl(c.id), c.size), u ? u.url : audioUrl(c.id), false, c.duration, true);
   studioChanged();
 }
 
