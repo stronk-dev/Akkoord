@@ -407,7 +407,10 @@ try {
   await F.send('Page.navigate', { url: BASE + mpage });
   await F.until(`return document.readyState==='complete'&&!!document.getElementById('volgForm')`);
   await F.ev(`document.getElementById('volgAddr').value='muziekfan@voorbeeld.nl';document.getElementById('volgForm').requestSubmit()`);
-  check(await F.until(`return document.readyState==='complete'&&!!document.getElementById('volgSent')`, 8000), 'sent from the musician page: confirm from the mail');
+  // The post passes the follow gate first (at least followMinAge, 4 s, plus the proof of work in the page): the
+  // same 30 s as the band page's form above.
+  check(await F.until(`return document.readyState==='complete'&&!!document.getElementById('volgSent')`, 30000), 'sent from the musician page: confirm from the mail',
+    await F.ev(`return location.pathname+location.search+' | '+document.body.innerText.slice(0,200)`).catch(e => String(e)));
   const cardConfirm = await mailTo('muziekfan@voorbeeld.nl', m => !!linkIn(m, '/m/volgm/'));
   check(!!cardConfirm && /Anna Zang/.test(cardConfirm.subject) && !cardConfirm.hdr('List-Unsubscribe') && brandProblems(cardConfirm, BASE).length === 0, 'the confirm mail names the musician, nothing to unsubscribe yet', cardConfirm?.subject);
   check(await open(F, linkIn(cardConfirm, '/m/volgm/')) === 'ask', 'the musician\'s confirm link asks first');
