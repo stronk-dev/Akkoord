@@ -342,7 +342,8 @@ try {
   await S.until(`return !!document.querySelector('#potProps form.potacc')`);
   await S.type('#potProps form.potacc [name=holder]', String(jan));
   await S.ev(`document.querySelector('#potProps form.potacc').requestSubmit()`);
-  check(await S.until(`return !document.querySelector('#potProps')&&document.querySelectorAll('#potShared .potst.st-geaccepteerd').length===2`, 12000), 'De Wolven accept theirs; both shares accepted'); // the accept saves, then the shared list reloads
+  check(await S.until(`return !document.querySelector('#potProps')&&document.querySelectorAll('#potShared .potst.st-geaccepteerd').length===2`, 12000), 'De Wolven accept theirs; both shares accepted',
+    await S.ev(`return {props:document.querySelector('#potProps')?.textContent.replace(/\\s+/g,' ').slice(0,200)??null,form:!!document.querySelector('#potProps form.potacc'),shared:[...document.querySelectorAll('#potShared .potst')].map(x=>x.textContent),toast:document.getElementById('toast')?.textContent??'',server:await (await fetch('/api/shared-costs')).json().then(l=>l.map(c=>c.bands.map(b=>b.status)))}`)); // the accept saves, then the shared list reloads
 
   // ---------- a shared rehearsal room ----------
   await S.until(`return !!document.getElementById('roomNew')`);
