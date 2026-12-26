@@ -102,11 +102,14 @@ try {
     await A.until(`const f=document.getElementById('bNameIn');if(f&&!f.getClientRects().length)document.querySelector('[data-unfold=bandnaam]')?.click();return !!f&&!!f.getClientRects().length`);
     check(await A.until(`return !!document.getElementById('closeWhat')&&!!document.getElementById('bNameIn')?.getClientRects().length`), `${w} instellingen: Wat er gebeurt and the band name (Hernoemen) are drawn`);
     await A.ev(`const d=document.getElementById('closeWhat');d.open=true;d.dataset.before='1';const f=document.getElementById('bNameIn');f.scrollIntoView({block:'center'});f.focus();f.setSelectionRange(f.value.length,f.value.length);window.__name=f.value`);
+    // The page's reads after the live event take a moment (a busy phone): Sanne's keys land in between.
+    await A.ev(`if(!window.__slowed){window.__slowed=1;const f=window.fetch;window.fetch=async(u,o)=>{if(window.__slow&&!(o?.method&&o.method!=='GET')&&/\\/api\\/(band|members|rust|moves)/.test(String(u)))await new Promise(r=>setTimeout(r,700));return f(u,o)}};window.__slow=1`);
     let poked = false;
     const typed = await keepTyping(A, async () => {
       if (!poked) { poked = true; await B.ev(req('PATCH', '/api/band', { kind: 'band' })) }
       return A.ev(`return !!document.getElementById('closeWhat')&&!document.getElementById('closeWhat').dataset.before`);
     });
+    await A.ev(`window.__slow=0`);
     check(await A.ev(`return !document.getElementById('closeWhat').dataset.before`), `${w} instellingen: the bandmate's change redrew Wat er gebeurt`);
     check(await A.ev(`return document.getElementById('closeWhat').open`), `${w} instellingen: Wat er gebeurt stays open while the name is typed`);
     const s = await state(A, '#bNameIn');
