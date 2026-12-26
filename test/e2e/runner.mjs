@@ -16,11 +16,12 @@
 import { catalogue, selection, partition, combine, changedJourneys } from './reach-plan.mjs';
 import { checkLoad, clean, processes, jobProcess } from './browser-clean.mjs';
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, createWriteStream, symlinkSync, unlinkSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, createWriteStream, symlinkSync, unlinkSync, chmodSync } from 'node:fs';
 import { tmpdir, availableParallelism } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readMap, parseMap, select as pick, changedFiles, workTree, atRef, jobNames } from './select.mjs';
+import * as cpuload from './cpuload.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const PREFIX = 'akkoord-e2e-'; // every temp dir of a run; e2e-clean matches on it
@@ -420,7 +421,7 @@ function sweep(dir) {
 // Running one script.
 // ---------------------------------------------------------------------------
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-let TMP, BIN, LOGS;
+let TMP, BIN, LOGS, SHIMS, LOAD;
 const TIMEOUT = Number(process.env.E2E_TIMEOUT || 600) * 1000;
 const PORT = Number(process.env.PORT || 18100), CDP = Number(process.env.CDP_PORT || 19100);
 let seq = 0;
@@ -458,7 +459,7 @@ async function runOne(name, lane, slot, tag = '') {
     let up = false;
     for (let i = 0; i < 100 && !up; i++) { try { up = (await fetch(`${base}/healthz`)).ok } catch { await sleep(100) } }
     if (!up) throw new Error(`server did not start on ${addr}`);
-    const env = { ...process.env, AKKOORD_E2E_RUNNER: String(process.pid), CDP_PORT: String(cdp), TMPDIR: join(dir, 'tmp'), E2E_TMP: join(dir, 'tmp'), ...(job.env?.(c) || {}) };
+    const env = { ...process.env, ...(SHIMS ? { PATH: SHIMS + ':' + process.env.PATH } : {}), AKKOORD_E2E_RUNNER: String(process.pid), CDP_PORT: String(cdp), TMPDIR: join(dir, 'tmp'), E2E_TMP: join(dir, 'tmp'), ...(job.env?.(c) || {}) };
     // --diagnostic-dir is harmless and puts our temp dir on the command line (for sweeps and e2e-clean).
     script = spawn(process.execPath, [`--diagnostic-dir=${join(dir, 'tmp')}`, `test/e2e/${job.script || name}.mjs`, base, ...args], { detached: true, env, stdio: ['ignore', 'pipe', 'pipe'] });
     groups.add(script.pid);
@@ -486,6 +487,7 @@ async function runOne(name, lane, slot, tag = '') {
     await new Promise(r => log.end(r));
     rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
     res.secs = Math.round((Date.now() - started) / 1000);
+    res.t0 = started; res.t1 = Date.now();
   }
   return res;
 }
@@ -577,6 +579,18 @@ async function main() {
   for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { console.log(`\n${sig}: stopping, killing what this run started`); cleanupSync(); process.exit(130) });
   process.on('exit', cleanupSync);
 
+  // Scripts call the sqlite3 CLI on a database their server is writing: a shim
+  // on their PATH gives every call a busy timeout, so a write waits for the
+  // server's instead of failing with "database is locked" (Q32).
+  try {
+    const real = execFileSync('sh', ['-c', 'command -v sqlite3'], { encoding: 'utf8' }).trim();
+    if (real) {
+      SHIMS = join(TMP, 'shims'); mkdirSync(SHIMS);
+      writeFileSync(join(SHIMS, 'sqlite3'), `#!/bin/sh\nexec ${JSON.stringify(real)} -cmd '.timeout 15000' "$@"\n`);
+      chmodSync(join(SHIMS, 'sqlite3'), 0o755);
+    }
+  } catch { /* no sqlite3: scripts that need it fail as before */ }
+
   console.log(`Building the server...`);
   BIN = join(TMP, 'akkoord');
   execFileSync('go', ['build', '-o', BIN, './cmd/akkoord'], { stdio: 'inherit' });
@@ -587,12 +601,14 @@ async function main() {
   const queue = [...scripts].sort((a, b) => est(b) - est(a));
   console.log(`Running ${scripts.length} script(s) in ${lanes} lane(s), logs in ${LOGS}`);
   const t0 = Date.now(), results = [];
+  LOAD = cpuload.start();
   await Promise.all(Array.from({ length: lanes }, async (_, lane) => {
     let slot = 0;
     for (let s; (s = queue.shift());) {
       const r = await runOne(s, lane, slot++ % 10);
       results.push(r);
-      console.log(`[lane ${lane}] ${r.status === 'ok' ? 'ok  ' : 'FAIL'} ${s} (${r.ok} ok, ${r.fail} fail, ${r.secs}s)${r.note ? ' ' + r.note : ''}${r.status === 'ok' ? '' : ' -> ' + join(LOGS, s + '.log')}`);
+      const w = r.status === 'ok' ? null : LOAD.window(r.t0, r.t1);
+      console.log(`[lane ${lane}] ${r.status === 'ok' ? 'ok  ' : 'FAIL'} ${s} (${r.ok} ok, ${r.fail} fail, ${r.secs}s)${r.note ? ' ' + r.note : ''}${r.status === 'ok' ? '' : ' -> ' + join(LOGS, s + '.log')}${w ? ' [' + cpuload.describe(w) + ']' : ''}`);
       if (r.status === 'ok') times[s] = r.secs;
     }
   }));
@@ -622,6 +638,8 @@ async function main() {
     }
   }
   const wall = Math.round((Date.now() - t0) / 1000);
+  LOAD.stop();
+  const loadLine = LOAD.summary();
   try { writeFileSync(timesFile, JSON.stringify(times, null, 1)) } catch { /* fine */ }
 
   const rows = [['script', 'lane', 'ok', 'fail', 'secs', 'result']].concat(results.map(r => [r.name, String(r.lane), String(r.ok), String(r.fail), String(r.secs),
@@ -631,6 +649,7 @@ async function main() {
   const total = results.filter(r => !r.name.endsWith('.rerun')).reduce((a, r) => [a[0] + r.ok, a[1] + r.fail], [0, 0]);
   const stillFailed = failed.filter(s => !flaky.includes(s));
   const summary = `\n${table}\n\n${scripts.length} script(s), ${total[0]} ok, ${total[1]} fail, ${lanes} lane(s), ${Math.floor(wall / 60)}m${String(wall % 60).padStart(2, '0')}s wall.\n` +
+    (loadLine ? loadLine + '\n' : '') +
     (flaky.length ? `FLAKY (failed, then passed alone): ${flaky.join(' ')}\n` : '') +
     (stillFailed.length ? `FAILED: ${stillFailed.join(' ')}\n` : '') + `Logs: ${LOGS}\n`;
   console.log(summary);

@@ -72,6 +72,8 @@ web/src/app/band.ts             sectiontabs
 test/e2e/browser-owner.mjs      ALL
 test/e2e/browser-clean.mjs      ALL
 test/e2e/browser.test.mjs       NONE
+test/e2e/cpuload.mjs            ALL
+test/e2e/cpuload.test.mjs       NONE
 test/e2e/run.sh                 ALL
 test/e2e/remote.sh              band
 # runner.mjs, nl.json, app.html, icons.ts and new migrations stay ALL here;

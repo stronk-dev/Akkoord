@@ -21,6 +21,27 @@ if (!BRAVE) { console.error('no Chromium-based browser found; set CHROME'); proc
 const port = Number(process.env.CDP_PORT || 19099);
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+// Waits for a busy runner (Q32): the default of until(), and how long click/text/type wait
+// for their element and ev() rereads an element that is not drawn yet. A wait that holds
+// returns at once, so only a step that would have failed takes longer.
+const UNTIL_MS = 12000, WAIT_MS = 10000;
+const RETRY = '__akkoordE2eNotYet';
+const NULLISH = String(/^Cannot (read|set) properties of (null|undefined)/);
+// Counts what an evaluated expression did to the page (clicks, events, focus, input values,
+// requests, storage, history, dialogs); DOM changes come from a MutationObserver. ev() only
+// rereads an expression that threw before any of these. Installed once per document.
+const FX = '__akkoordE2eFx';
+const FX_INSTALL = `if(!window.${FX}){const fx={n:0,mo:new MutationObserver(()=>{})};fx.mo.observe(document,{subtree:true,childList:true,attributes:true,characterData:true});
+const bump=(o,k)=>{const f=o&&o[k];if(typeof f==='function')o[k]=function(...a){fx.n++;return f.apply(this??o,a)}};
+const set=(o,k)=>{const d=o&&Object.getOwnPropertyDescriptor(o,k);if(d&&d.set)Object.defineProperty(o,k,{...d,set(v){fx.n++;d.set.call(this,v)}})};
+bump(HTMLElement.prototype,'click');bump(HTMLElement.prototype,'focus');bump(HTMLElement.prototype,'blur');bump(EventTarget.prototype,'dispatchEvent');
+bump(HTMLFormElement.prototype,'submit');bump(HTMLFormElement.prototype,'requestSubmit');bump(window,'fetch');bump(XMLHttpRequest.prototype,'send');
+bump(Storage.prototype,'setItem');bump(Storage.prototype,'removeItem');bump(Storage.prototype,'clear');bump(History.prototype,'pushState');bump(History.prototype,'replaceState');
+bump(HTMLDialogElement.prototype,'showModal');bump(HTMLDialogElement.prototype,'show');bump(HTMLDialogElement.prototype,'close');
+set(HTMLInputElement.prototype,'value');set(HTMLInputElement.prototype,'checked');set(HTMLTextAreaElement.prototype,'value');
+set(HTMLSelectElement.prototype,'value');set(HTMLSelectElement.prototype,'selectedIndex');set(HTMLOptionElement.prototype,'selected');
+Object.defineProperty(window,'${FX}',{value:fx})}`;
+
 // Only retry a failed browser launch. Once a test has a session, failures
 // propagate normally. Never leave a stalled process holding the lane port.
 async function launch() {
@@ -95,6 +116,14 @@ export async function page(BASE, opts = {}) {
   // Scripts that test something else start on a device that asked for quiet (the button
   // and the short card on an empty place stay); page(BASE, { help: true }) gets the real first visit (uitleg.mjs).
   if (!opts.help) await send('Page.addScriptToEvaluateOnNewDocument', { source: `try{localStorage.setItem('akkoord.helpQuiet','1')}catch(e){}` }, sessionId);
+  const evalOnce = async (expr, guard) => {
+    const expression = guard ? `(async()=>{${FX_INSTALL}const __fx=window.${FX},__n0=__fx.n;__fx.mo.takeRecords();` +
+      `try{return await (async()=>{${expr}})()}catch(e){if(__fx.n===__n0&&!__fx.mo.takeRecords().length&&e instanceof TypeError&&${NULLISH}.test(e.message))return {${RETRY}:String(e&&e.stack||e)};throw e}})()`
+      : `(async()=>{${expr}})()`;
+    const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId);
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
+    return r.result.value;
+  };
   const p = {
     ctx: browserContextId,
     newTab: () => page(BASE, { browserContextId }),
@@ -110,19 +139,32 @@ export async function page(BASE, opts = {}) {
       await sleep(150);
     },
     // Poll an async expression until it is truthy (or time out); returns its last value.
-    async until(expr, ms = 6000) {
+    // The default leaves room for a busy runner (Q32): a wait that holds returns at once.
+    async until(expr, ms = UNTIL_MS) {
       const end = Date.now() + ms; let v;
-      while (Date.now() < end) { try { v = await p.ev(expr) } catch { v = undefined } if (v) return v; await sleep(150) }
+      while (Date.now() < end) { try { v = await evalOnce(expr) } catch { v = undefined } if (v) return v; await sleep(150) }
       return v;
     },
+    // Evaluate once. When the expression dereferences an element that is not there yet
+    // (a TypeError on null or undefined) before it did anything to the page, read it again
+    // until it is there or WAIT_MS passed, then throw as before: a busy runner draws later,
+    // never differently (Q32). An expression that clicked, typed, fetched or changed the
+    // page before it threw is never repeated.
     async ev(expr) {
-      const r = await send('Runtime.evaluate', { expression: `(async()=>{${expr}})()`, awaitPromise: true, returnByValue: true }, sessionId);
-      if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
-      return r.result.value;
+      const end = Date.now() + WAIT_MS;
+      for (;;) {
+        const v = await evalOnce(expr, true);
+        if (!(v && typeof v === 'object' && RETRY in v)) return v;
+        if (Date.now() >= end) throw new Error(v[RETRY]);
+        await sleep(150);
+      }
     },
-    click: sel => p.ev(`const e=document.querySelector(${JSON.stringify(sel)});if(!e)throw Error('click: nothing matches '+${JSON.stringify(JSON.stringify(sel))}+' on '+location.pathname);e.click()`),
-    text: sel => p.ev(`return document.querySelector(${JSON.stringify(sel)}).textContent`),
-    async type(sel, v) { await p.ev(`const e=document.querySelector(${JSON.stringify(sel)});e.value=${JSON.stringify(v)};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))`) },
+    // A selector the next step needs may still be drawing: wait for it (up to WAIT_MS),
+    // then act once. Nothing there by then fails exactly as before.
+    async present(sel, ms = WAIT_MS) { return !!await p.until(`return !!document.querySelector(${JSON.stringify(sel)})`, ms) },
+    async click(sel) { await p.present(sel); return p.ev(`const e=document.querySelector(${JSON.stringify(sel)});if(!e)throw Error('click: nothing matches '+${JSON.stringify(JSON.stringify(sel))}+' on '+location.pathname);e.click()`) },
+    async text(sel) { await p.present(sel); return p.ev(`return document.querySelector(${JSON.stringify(sel)}).textContent`) },
+    async type(sel, v) { await p.present(sel); await p.ev(`const e=document.querySelector(${JSON.stringify(sel)});e.value=${JSON.stringify(v)};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))`) },
     sheets: () => p.ev(`return (await fetch('/api/sheets')).json()`),
     setNames: () => p.ev(`return [...document.querySelectorAll('#gSets option')].map(o=>o.textContent)`),
     // Tick "Ik ben 16 jaar of ouder" when the invitation shows it (a new account, U12).
@@ -150,7 +192,11 @@ export async function page(BASE, opts = {}) {
 let fails = 0;
 export const check = (ok, msg, extra) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${msg}${ok || extra === undefined ? '' : ' :: ' + JSON.stringify(extra)}`); if (!ok) fails++ };
 export function finish(e) {
-  if (e) { console.log('FAIL exception', e.message); fails++ }
+  if (e) {
+    // Name the script's own line, so a failure can be read from the log alone.
+    const at = String(e.stack || '').split('\n').find(l => /\/test\/e2e\/(?!cdp\.mjs)[^/]+\.mjs:\d+/.test(l));
+    console.log('FAIL exception', e.message.split('\n')[0] + (at ? ' @ ' + at.trim().replace(/^at /, '').replace(/^.*\/test\/e2e\//, '') : '')); fails++;
+  }
   check(errors.length === 0, 'no page errors', errors);
   close();
 }
