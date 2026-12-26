@@ -120,6 +120,8 @@ class Field implements MentionField {
     if ('ResizeObserver' in window) new ResizeObserver(() => this.place()).observe(ta);
     void this.load();
     this.paint();
+    // A field drawn anew while the member was typing a name (a live redraw) gets its picker back.
+    if (document.activeElement === ta && ta.value) void this.query();
   }
 
   load(): Promise<MentionPerson[]> {

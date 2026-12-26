@@ -382,12 +382,16 @@ export function listHtml(): string {
 // the focus without scrolling, and nothing here scrolls the page. The composer
 // under the lane is updated in place, never rebuilt, so its text and focus stay.
 function redrawList(focusList = true) {
+  // A redraw from elsewhere (a bandmate's comment) keeps the field the member is typing in focused, the caret
+  // where it was, so an open @ picker opens again on the field drawn anew.
+  const was = $in<HTMLTextAreaElement>(LIST_FIELD), typing = !!was && document.activeElement === was ? [was.selectionStart, was.selectionEnd] as const : null;
   const el = $in('.rcmsec');
   if (el) el.innerHTML = listHtml();
   paintBar();
   host.redraw();
   const ta = $in<HTMLTextAreaElement>(LIST_FIELD);
-  if (ta && composer && focusList) { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length) }
+  if (ta && composer && typing && ta !== was) { ta.focus({ preventScroll: true }); ta.setSelectionRange(typing[0], typing[1]) }
+  else if (ta && composer && focusList) { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length) }
 }
 
 function inView(el: Element | null) {
