@@ -51,6 +51,8 @@ let base: Agenda | null = null; // the agenda as the server last had it
 let queue: Op[] = [];            // my edits not saved yet, oldest first (ag = base + queue)
 let stale = false;               // a live update came in while saving
 let editingNote = 0, promoting = 0;
+// The section picked in the open promote form: a redraw (a bandmate's note) draws it picked again.
+let promoPick = '';
 // Who a note may tag (W37): the band's members, whom the server tells of a mention in the item's thread.
 let people: MentionPerson[] = [], peopleOf = '';
 async function bandPeople(): Promise<MentionPerson[]> {
@@ -242,7 +244,7 @@ function prevHtml() {
 }
 function promoteForm(it: Item, n: Note) {
   const secs = sectionNames(bodies.get(it.song!) ?? '');
-  const pick = n.section || it.section || '';
+  const pick = (promoting === n.id && promoPick) || n.section || it.section || '';
   return `<span class="row rprom" data-note="${n.id}"><label class="small">${uiText('align.section')} <select name="sec">${secs.length ? secs.map(s => `<option${s === pick ? ' selected' : ''}>${esc(s)}</option>`).join('') : `<option value="">${uiText('uiAgenda.geenSecties')}</option>`}</select></label>
     <button class="sm pri" data-a="doprom" data-note="${n.id}">${uiText('uiAgenda.invoegen')}</button><button class="sm" data-a="noprom">${uiText('firstsub.cancel')}</button></span>`;
 }
@@ -581,7 +583,7 @@ function onClick(e: MouseEvent) {
       hide: () => draw(true), restore: () => draw(true),
       done: ok => { if (ok && base) { base.notes = base.notes.filter(n => n.id !== note.id); ag = shown(); draw(true) } },
     }); break;
-    case 'promote': if (note && it?.song) { promoting = note.id; loadBodies([it.song]).then(draw); draw() } break;
+    case 'promote': if (note && it?.song) { promoting = note.id; promoPick = ''; loadBodies([it.song]).then(draw); draw() } break;
     case 'noprom': promoting = 0; draw(); break;
     case 'doprom': if (note) {
       const sec = b.closest('.rprom')?.querySelector<HTMLSelectElement>('select')?.value ?? '';
@@ -638,6 +640,7 @@ async function carry(b: HTMLElement) {
 
 function onChange(e: Event) {
   const t = e.target as HTMLInputElement | HTMLSelectElement;
+  if (t instanceof HTMLSelectElement && t.name === 'sec' && t.closest('.rprom')) { promoPick = t.value; return }
   const id = t.closest<HTMLElement>('[data-id]')?.dataset.id;
   if (!id || !ag) return;
   if (t.dataset.f === 'minutes') { const m = Math.max(0, Math.min(240, Math.round(+t.value || 0))); apply(patchItem(id, { minutes: m || undefined })) }

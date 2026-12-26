@@ -84,6 +84,9 @@ try {
   await A.click(`.rprom [data-a=doprom]`);
   const body = await A.until(`const d=await (await fetch('/api/songs/${song.id}')).json();return d.body.includes('> samen')&&d.body`);
   check(body && body.includes('[Refrein]\n> samen stoppen op 4\nF'), 'promote: "> note" under [Refrein] in the song text', body);
+  // B takes the extra note back, so the counts below are the original journey's.
+  const extraNote = (await call(B, 'GET', `/api/agenda/${ev.id}`)).j.notes.find(n => n.text?.includes('zachter in het eind'));
+  check(extraNote && (await call(B, 'DELETE', `/api/comments/${extraNote.id}`)).status < 300, 'promote: B takes the extra note back', extraNote);
   const revs1 = (await call(A, 'GET', `/api/songs/${song.id}/revisions`)).j;
   check(revs1.length === revs0 + 1 && revs1[0].author === 'Anna', 'promote: one new revision by Anna', revs1);
   check(await A.until(`return document.querySelector('.ritem[data-id="${i1}"] .rin')?.textContent.includes('in het liedje')`), 'promote: note marked as in the song');
