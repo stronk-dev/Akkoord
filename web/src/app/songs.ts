@@ -1,3 +1,4 @@
+import { keepThrough } from './keepview.ts';
 import { DESK, NARROW, PHONE, isWide } from './widths.ts';
 import { failGate } from './failgate.ts';
 import { editShapesHint } from './settingsui.ts';
@@ -6438,7 +6439,7 @@ function bind() {
   });
   addEventListener('beforeunload', e => { if (dirty) { save(); if (cur?.kind === 'local') return; e.preventDefault() } });
   addEventListener('visibilitychange', () => { if (document.hidden) save(); else { keepAwake(); poll() } });
-  setInterval(poll, 20000);
+  setInterval(() => { keepThrough(); void poll() }, 20000);
   let identity = '';
   on('me', () => {
     if (identity && identity !== owner() && cur?.kind === 'band') {

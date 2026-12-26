@@ -146,6 +146,8 @@ export function mascot(s: Mood, ms?: number) {
 }
 function busy(d: number) {
   busyN = Math.max(0, busyN + d);
+  // keepview.ts: a redraw while the person's own change is on its way is theirs, not a bandmate's.
+  dispatchEvent(new CustomEvent('akkoord-writing', { detail: busyN }));
   clearTimeout(busyT);
   if (busyN > 0 && !strumming) busyT = window.setTimeout(() => { strumming = true; mascot('strum', 0); strumming = true }, 350);
   if (busyN === 0 && strumming) { strumming = false; mascot('idle', 0) }

@@ -1,3 +1,4 @@
+import { keepThrough } from './keepview.ts';
 import { type Seat, type CrewGig, seatInvite, seatOnly, standingCrew, confirmLeaving, previewSeat } from './crewseats.ts';
 import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Gig tasks stay out of the cached planner. Only the server knows whether a
@@ -181,7 +182,7 @@ function openBoard(event?:EventRef, target=0, token='', standing=false) {
     note:uiText('uiBand.watJeAanDezeTaak') });
   const valid = () => dialog.open && owner()===who;
   // A different band's events are not guaranteed to reach this tab's stream.
-  const poll = window.setInterval(()=>{ if (view && !document.hidden) refresh() },15000);
+  const poll = window.setInterval(()=>{ if (view && !document.hidden) { keepThrough(); refresh() } },15000);
   function hide() {
     serial++;
     clearTimeout(expiry);

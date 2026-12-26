@@ -90,6 +90,7 @@ import { showAvond } from './avond.ts';
 import { showBemiddeling } from './bemiddeling.ts';
 import { refusedText } from './badges.ts';
 import { returning } from './core.ts';
+import { initKeepTyping } from './keepview.ts';
 import { initAbout, showOver, hasNews, onNews, type OverTab } from './about.ts';
 import { initHulp, showHulp } from './hulp.ts';
 
@@ -575,6 +576,7 @@ setNetHook(noteNet);
 // (start() in the boot below): a label built before the catalogue loads stays Dutch.
 function start() {
   initTips();
+  initKeepTyping(); // the field being typed in keeps focus and caret through any redraw (Q32)
   initRescroll(); // iPad: list panes rebuild their touch scroller after a content swap (M72)
   initViewPick();
   // The listening volume: before the views, so its slider keys come before their key handlers.
