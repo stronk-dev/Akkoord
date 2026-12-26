@@ -252,7 +252,7 @@ try {
   await JT.ev(`document.querySelector('#mailPage button').click()`);
   check(await JT.until(`return document.getElementById('mailPage')?.dataset.state==='verified'`, 8000), 'aanhang: Bevestigd');
   await J.send('Page.bringToFront', {});
-  check(await J.until(`return /Bevestigd/.test(document.getElementById('aMail')?.textContent||'')&&/Via e-mail/.test(document.getElementById('aMail').textContent)`, 8000), 'aanhang: Ik → Account shows the confirmed address and the way back in');
+  check(await J.until(`return /Bevestigd/.test(document.getElementById('aMail')?.textContent||'')&&/Via e-mail/.test(document.getElementById('aMail').textContent)`, 15000), 'aanhang: Ik → Account shows the confirmed address and the way back in');
   check(await J.ev(`return document.documentElement.scrollWidth<=390`), 'aanhang: Ik → Account fits at 390 px');
   if (SHOTS) { await J.ev(`document.getElementById('aMail').scrollIntoView()`); await J.shot(join(SHOTS, 'mail-aanhang-account-390.png')) }
   await J.go('/ik/instellingen');

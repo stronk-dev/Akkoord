@@ -90,6 +90,10 @@ export function samenHtml(s: Samen | undefined, host: string, jam: number) {
 
 const go = (path: string) => { if (here() !== path) history.pushState(null, '', path); dispatchEvent(new PopStateEvent('popstate')) };
 
+/** A tick and its withdrawal go out one after the other per person (two quick taps could otherwise
+ *  reach the server in the other order and leave the tick standing). */
+const ticking = new Map<string, Promise<unknown>>();
+
 /** Clicks inside the card. ev: the event id; redraw: reload the page. */
 export async function samenClick(t: HTMLElement, ev: number, s: Samen | undefined, redraw: () => void): Promise<boolean> {
   const b = t.closest<HTMLElement>('[data-sm]');
@@ -101,7 +105,10 @@ export async function samenClick(t: HTMLElement, ev: number, s: Samen | undefine
     case 'tick': {
       const on = b.getAttribute('aria-pressed') !== 'true';
       b.setAttribute('aria-pressed', String(on));
-      const r = await api<SamenPerson>('PUT', path, { tick: on });
+      const job = (ticking.get(path) ?? Promise.resolve()).catch(() => {}).then(() => api<SamenPerson>('PUT', path, { tick: on }));
+      ticking.set(path, job);
+      const r = await job;
+      if (ticking.get(path) === job) ticking.delete(path);
       if (!r.ok) {
         b.setAttribute('aria-pressed', String(!on));
         toast(r.j?.closed ? uiText('uiShell.aanvinkenKanNietMeerDe') : uiText('firstsub.failed'), 4000, 'shake');
