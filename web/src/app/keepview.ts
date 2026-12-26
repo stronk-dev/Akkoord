@@ -300,7 +300,8 @@ export function initKeepTyping() {
     // Only a field that left the page (or went with what held it) is the redraw's doing: a field the
     // person left themselves stays left.
     let gone = !t.el.isConnected || !!lostAt;
-    for (let i = 0; !gone && i < recs.length; i++) for (const n of recs[i].removedNodes) if (n === t.el || n.contains(t.el)) { gone = true; break }
+    // Moved counts too: a page that keeps a half-typed form takes it out and puts it into its new draw.
+    for (let i = 0; !gone && i < recs.length; i++) for (const n of [...recs[i].removedNodes, ...recs[i].addedNodes]) if (n === t.el || n.contains(t.el)) { gone = true; break }
     if (gone) restoreTyped();
   }).observe(document.body, { childList: true, subtree: true });
 }
