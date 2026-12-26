@@ -640,8 +640,14 @@ async function nudge(rec: number, d: number) {
   if (r.ok) { marks.set(rec, r.j); for (const f of markSubs) f(); const el = document.getElementById('mClock'); if (el) el.outerHTML = clockCardHtml(rec) }
 }
 /** A new recording: its device clock (the start of a browser recording, or a file's modification time = its end). */
+// One recording's clock writes go out one after the other: the file time is sent at upload and the
+// recorder's own start after /complete; on a slow network the first could land last and win.
+const clockQueue = new Map<number, Promise<unknown>>();
 export function setClock(rec: number, start: number, src: 'start' | 'file_end') {
-  if (start > 0) void api('PUT', `/api/media/clock?recording=${rec}`, { start, src }, true);
+  if (!(start > 0)) return;
+  const next = (clockQueue.get(rec) ?? Promise.resolve()).then(() => api('PUT', `/api/media/clock?recording=${rec}`, { start, src }, true)).catch(() => {});
+  clockQueue.set(rec, next);
+  void next.then(() => { if (clockQueue.get(rec) === next) clockQueue.delete(rec) });
 }
 
 // ---------- input ----------
