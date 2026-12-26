@@ -394,6 +394,22 @@ function redrawList(focusList = true) {
   else if (ta && composer && focusList) { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length) }
 }
 
+/**
+ * Draws the page anew (the server derived something, a helper changed) while the member may be typing in a
+ * comment field: the same field drawn anew gets the focus and the caret back, so an open @ picker opens again.
+ */
+export function keepTyping(draw: () => void) {
+  const all = () => [...(host?.root().querySelectorAll<HTMLTextAreaElement>(FIELD) ?? [])];
+  const before = all(), was = document.activeElement, i = before.findIndex(t => t === was);
+  const caret = i >= 0 ? [before[i].selectionStart, before[i].selectionEnd] as const : null;
+  draw();
+  if (!caret || before[i].isConnected) return;
+  const after = all(), ta = after.length === before.length ? after[i] : undefined;
+  if (!ta || ta.value !== before[i].value) return;
+  ta.setSelectionRange(caret[0], caret[1]);
+  ta.focus({ preventScroll: true });
+}
+
 function inView(el: Element | null) {
   const r = el?.getBoundingClientRect();
   return !!r && r.height > 0 && r.bottom > 0 && r.top < innerHeight;
