@@ -11,6 +11,7 @@ import (
 	"github.com/stronk-dev/akkoord/internal/mediaproc"
 	"github.com/stronk-dev/akkoord/internal/procworker"
 	"github.com/stronk-dev/akkoord/internal/stemload"
+	"github.com/stronk-dev/akkoord/internal/vaultdisk"
 )
 
 // AudioKinds are the derivation kinds a machine with a working ffmpeg can
@@ -148,7 +149,7 @@ func pool(id string, classes []string, dir string) Pool {
 		p.Reason = "missing"
 		return p
 	}
-	f, err := os.CreateTemp(dir, ".akkoord-check-*")
+	f, err := os.CreateTemp(dir, vaultdisk.CheckPrefix+"*")
 	if err != nil {
 		p.Reason = "readonly"
 	} else {

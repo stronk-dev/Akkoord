@@ -30,6 +30,12 @@ const marker = ".akkoord-vault"
 // store itself is marked, and inventory skips it (it is no object name).
 const BackupsDir = "backups"
 
+// CheckPrefix starts the name of the short-lived file a machine writes to
+// learn that a folder is writable (its offers on every heartbeat, a folder
+// it prepares). Such a probe may sit in a store that is still empty while
+// Init marks it, so Init does not count it as content.
+const CheckPrefix = ".akkoord-check-"
+
 type Config struct {
 	Root, Mount, ID string
 	Backing         []string
@@ -120,7 +126,7 @@ func (d *Disk) openRoot(init bool) (*os.Root, error) {
 	f, err := regular(r, marker, os.O_RDONLY)
 	if init && errors.Is(err, os.ErrNotExist) {
 		names, err := namesIn(r)
-		names = slices.DeleteFunc(names, func(n string) bool { return n == BackupsDir })
+		names = slices.DeleteFunc(names, func(n string) bool { return n == BackupsDir || strings.HasPrefix(n, CheckPrefix) })
 		if err != nil || len(names) != 0 {
 			return nil, ErrUnavailable
 		}
