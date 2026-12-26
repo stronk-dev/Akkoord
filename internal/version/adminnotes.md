@@ -22,6 +22,8 @@ shown as plain text: no Markdown.
 
 ## Onuitgebracht
 
+## v2026.12.26 (2026-12-26)
+
 nl: Beheer → Bewaken toont nu welke versie draait en bij elke versie een
 korte notitie voor beheerders, met Actie nodig als je zelf iets moet doen
 en Beveiliging als de versie een beveiligingsprobleem oplost. Eerdere
