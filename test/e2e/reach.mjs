@@ -580,6 +580,7 @@ async function arrive(p, j, vp, from, tag, all) {
       if (!g) {
         out.error = 'goal not found: ' + JSON.stringify(j.goal);
         out.seen = await inPage(p, `return [...document.querySelectorAll(CLICKABLE)].filter(e=>shown(e)&&inView(e)&&!e.closest('header.top,nav.rail')).slice(0,60).map(e=>txt(e).slice(0,40)).filter(Boolean)`).catch(() => []);
+        out.popGone = await inPage(p, `return window.__popGone||[]`).catch(() => null);
       } else {
         out.ok = true;
         out.goal = g;
@@ -632,8 +633,17 @@ async function park(...names) {
     delete people[n];
   }
 }
+// Evidence for a menu that went away before its goal was read (Q32): the event that was being handled
+// (scroll, blur, resize, pointerdown, popstate, a mutation) and the call site, per removed menu.
+const POP_TRACE = `(()=>{const rm=Element.prototype.remove;Element.prototype.remove=function(){
+  if(this.classList&&this.classList.contains('ctx')){const l=window.__popGone||(window.__popGone=[]);
+    l.push({ev:window.event?window.event.type+(window.event.target&&window.event.target.id?'#'+window.event.target.id:window.event.target===document?':document':''):'none',
+      at:Math.round(performance.now()),stack:(new Error().stack||'').split('\\n').slice(2,7).map(x=>x.trim().slice(0,90))});if(l.length>8)l.shift()}
+  return rm.apply(this,arguments)}})()`;
+async function tracePops(p) { await p.send('Page.addScriptToEvaluateOnNewDocument', { source: POP_TRACE }).catch(() => {}) }
 async function restore(name) {
   const p = await newPage(BASE);
+  await tracePops(p);
   const { cookies, local } = snapshots.get(name);
   if (cookies.length) await browserSend('Storage.setCookies', { browserContextId: p.ctx, cookies });
   await open(p, '/healthz');
@@ -653,6 +663,7 @@ async function joinFixture(p, link, name) {
 }
 async function person(name, link, opts = {}) {
   const p = await newPage(BASE);
+  await tracePops(p);
   await visible(p);
   await p.size(1440, 900);
   if (link) await joinFixture(p, link, name);

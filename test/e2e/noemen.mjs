@@ -136,6 +136,16 @@ try {
   await insert(A, '@');
   opts = await A.until(`const b=document.querySelector('#rCms .rcf .mfpick');return b&&!b.hidden&&b.querySelectorAll('[role=option]').length&&[...b.querySelectorAll('[role=option]')].map(o=>o.textContent.trim())`);
   check(Array.isArray(opts) && opts.some(o => o.includes('Bas')) && !opts.some(o => o.includes('Anna')), 'recording: typing @ opens the picker with Bas', opts);
+  // A bandmate comments meanwhile: the list redraws live, the field drawn anew keeps the text and the picker stays open.
+  await A.ev(`window.__ta=document.querySelector('#rCms .rcf textarea')`);
+  const bconv = (await call(B, 'POST', `/api/recordings/${rec}/conv`)).j?.id;
+  check(bconv && (await call(B, 'POST', `/api/convs/${bconv}/messages`, { text: 'Mooi stuk, die brug' })).status < 300, 'recording: a bandmate comments while the picker is open');
+  const live = await A.until(`return [...document.querySelectorAll('#rCms .rcms')].some(e=>e.textContent.includes('die brug'))`, 15000);
+  const redrawnField = await A.ev(`return !window.__ta.isConnected`);
+  console.log('note: the comment arrived live ' + !!live + ', the field was drawn anew ' + redrawnField);
+  opts = await A.until(`const b=document.querySelector('#rCms .rcf .mfpick');return b&&!b.hidden&&b.querySelectorAll('[role=option]').length&&[...b.querySelectorAll('[role=option]')].map(o=>o.textContent.trim())`, 6000);
+  check(Array.isArray(opts) && opts.some(o => o.includes('Bas')) && (await A.ev(`return document.querySelector('#rCms .rcf textarea').value`)) === 'Luister even @', 'recording: after the live redraw the text and the picker with Bas are still there',
+    { opts, value: await A.ev(`return document.querySelector('#rCms .rcf textarea')?.value`), focus: await A.ev(`return document.activeElement?.tagName`) });
   await shots(A, 'opname-picker', recField(A, true));
   await A.ev(`[...document.querySelectorAll('#rCms .rcf .mfpick [role=option]')].find(o=>o.textContent.includes('Bas')).click()`);
   check(await A.until(`return document.querySelector('#rCms .rcf textarea').value==='Luister even @Bas '`), 'recording: a tap picks the name', await A.ev(`return document.querySelector('#rCms .rcf textarea').value`));
