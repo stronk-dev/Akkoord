@@ -658,7 +658,7 @@ try {
   check(await A.until(`const c=document.querySelector('[data-cafe] [data-cafe-mods]');return c&&/Nog niemand/.test(c.textContent)`), 'beheer: the Café card has its moderators, none yet');
   await A.ev(`const f=document.querySelector('[data-cafe-mods]'),o=[...f.elements.add.options].find(o=>o.textContent==='Kees · Koperkapel');f.elements.add.value=o.value;f.requestSubmit()`);
   check(await A.until(`return [...document.querySelectorAll('[data-cafe-mods] [name=m]:checked')].some(i=>i.closest('label').textContent.includes('Kees'))`), 'beheer: Kees moderates the Café');
-  if (SHOTS) for (const [w, h] of [[390, 844], [1440, 900]]) { await A.size(w, h); await sleep(300); await A.ev(`document.querySelector('[data-cafe]').scrollIntoView({block:'start'})`); await A.shot(`${SHOTS}/e63-cafe-beheer-${w}.png`) }
+  if (SHOTS) for (const [w, h] of [[390, 844], [1440, 900]]) { await A.size(w, h); await sleep(300); await A.until(`const c=document.querySelector('[data-cafe]');if(!c)return false;c.scrollIntoView({block:'start'});return true`); await A.shot(`${SHOTS}/e63-cafe-beheer-${w}.png`) }
   await A.size(1280, 900);
   await K.send('Page.bringToFront');
   await K.go(`/scene/plein/${cafe.id}`);

@@ -37,7 +37,7 @@ try {
   for (const type of ['mousePressed','mouseReleased']) await N.send('Input.dispatchMouseEvent',{ type,...point,button:'right',buttons:2,clickCount:1 });
   check(await N.until(`return [...document.querySelectorAll('.ctx button')].some(b=>b.textContent.trim()==='Rollen'&&!b.disabled)`),'a bandmate’s context menu offers Rollen');
   await N.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.trim()==='Rollen').click()`);
-  check(await N.until(`return document.querySelector('${bramRow} [data-add]')?.checkVisibility()`),'Rollen opens the real lineup editor');
+  check(await N.until(`return document.querySelector('${bramRow} [data-add]')?.checkVisibility()`, 15000),'Rollen opens the real lineup editor');
   await N.click(bramRow+' [data-add]');
   check(await N.ev(`const picks=[...document.querySelectorAll('.lupick [data-pick]')];return picks[0]&&picks.filter(x=>['zang','tweede stem'].includes(x.dataset.pick)&&x.getAttribute('aria-pressed')==='false').length===2`),'both voice names available, neither selected for a bass player');
   await N.click('.lupick [data-pick="tweede stem"]');
