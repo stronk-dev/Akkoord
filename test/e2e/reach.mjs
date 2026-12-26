@@ -1255,8 +1255,11 @@ async function fixture() {
   // The line on Vandaag (I20 F18) as a new member first sees it: no chapter paused (its button would say Verder), not wiped away.
   // A chapter still open from the last measurement first ends (its pause would land after the reset).
   const tourFresh = async p => {
-    await p.ev(`const b=document.querySelector('#appTour .tourCard [data-later],#appTour .tourStrip [data-later]');if(b)b.click()`).catch(() => {});
+    const later = await p.ev(`const b=document.querySelector('#appTour .tourCard [data-later],#appTour .tourStrip [data-later]');if(b)b.click();return !!b`).catch(() => false);
     await p.until(`return !document.querySelector('#appTour')`, 5000).catch(() => {});
+    // Later saves the paused step on its way out: reset only once the server holds it, or the
+    // save lands after the reset and the next width starts at "Verder: …, stap 3".
+    for (let end = Date.now() + 5000; later && Date.now() < end && sql(`SELECT count(*) FROM tour_progress WHERE step IS NOT NULL`) === '0';) await new Promise(r => setTimeout(r, 150));
     await new Promise(r => setTimeout(r, 300));
     sql(`UPDATE tour_progress SET step = NULL, shown = NULL; DELETE FROM tour_line`);
   };
