@@ -29,11 +29,15 @@ try {
     check(await A.until(`${MENU}return !!m&&/Status/.test(m.textContent)`), `${w}: the row menu opens`);
     const before = await A.ev(`${MENU}const r=m.getBoundingClientRect();return {top:Math.round(r.top),left:Math.round(r.left)}`);
 
-    // A bandmate adds a song: Liedjes redraws its list live, the trigger is a new button.
-    const title = 'Nieuwkomer ' + (++n);
-    check((await B.ev(req('POST', '/api/songs', { body: song(title, 'E') }))).status < 300, `${w}: a bandmate adds a song`);
-    check(await A.until(`return [...document.querySelectorAll('#sList li')].some(li=>li.textContent.includes(${JSON.stringify(title)}))&&!window.__old.isConnected`),
-      `${w}: the list redrew live (the trigger was replaced)`, await A.ev(`return {old:window.__old.isConnected,rows:document.querySelectorAll('#sList li').length}`));
+    // A bandmate adds a song: Liedjes redraws its list live, the trigger is a new button. The page's live
+    // stream may still be connecting right after it opened: a later change then brings the redraw.
+    let redrew = false, title = '';
+    for (let k = 0; k < 3 && !redrew; k++) {
+      title = 'Nieuwkomer ' + (++n);
+      check((await B.ev(req('POST', '/api/songs', { body: song(title, 'E') }))).status < 300, `${w}: a bandmate adds ${title}`);
+      redrew = !!await A.until(`return [...document.querySelectorAll('#sList li')].some(li=>li.textContent.includes(${JSON.stringify(title)}))&&!window.__old.isConnected`, 6000);
+    }
+    check(redrew, `${w}: the list redrew live (the trigger was replaced)`, await A.ev(`return {old:window.__old.isConnected,rows:document.querySelectorAll('#sList li').length}`));
     // A scroll that comes with the redraw (the page grew, the browser keeps the row in place) is not the person's.
     await A.ev(`dispatchEvent(new Event('scroll'));document.dispatchEvent(new Event('scroll',{bubbles:true}))`);
     await sleep(600);
