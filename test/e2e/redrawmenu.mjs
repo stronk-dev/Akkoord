@@ -82,6 +82,26 @@ try {
     await sleep(300);
   }
 
+  // A set's ⋯ menu taps the page's own controls (Oefenen): after a bandmate's change redrew the page, the
+  // pick taps the control as drawn now (before, the old one, gone from the page, did nothing).
+  const set = (await A.ev(req('POST', '/api/setlists', { name: 'Kroeg zaterdag', items: [{ song: ids.Havenlicht }, { song: ids.Lantaarn }] }))).j;
+  check(set?.id, 'set: seeded', set);
+  await A.size(390, 844);
+  await A.go('/setlijsten/' + set.id);
+  check(await A.until(`return !!document.querySelector('#lMain [data-a=train]')&&!!document.querySelector('.objmore:not([hidden])')`), 'set: the page and its ⋯ are drawn');
+  await A.ev(`window.__train=document.querySelector('#lMain [data-a=train]');document.querySelector('.objmore:not([hidden])').click()`);
+  check(await A.until(`${MENU}return !!m&&[...m.querySelectorAll('[role=menuitem]')].some(b=>/Oefenen/.test(b.textContent))`), 'set: ⋯ offers Oefenen');
+  let setRedrew = false;
+  for (let k = 0; k < 3 && !setRedrew; k++) {
+    const cur = (await B.ev(req('GET', '/api/setlists/' + set.id))).j;
+    await B.ev(req('PUT', '/api/setlists/' + set.id, { ...cur, name: 'Kroeg zaterdag ' + (k + 2) }));
+    setRedrew = !!await A.until(`return !window.__train.isConnected&&!!document.querySelector('#lMain [data-a=train]')`, 6000);
+  }
+  check(setRedrew, 'set: a bandmate\'s change redrew the page');
+  check(await A.ev(`${MENU}return !!m`), 'set: the ⋯ menu is still open');
+  await A.ev(`${MENU}[...m.querySelectorAll('[role=menuitem]')].find(b=>/Oefenen/.test(b.textContent))?.click()`);
+  check(await A.until(`return /oefenen/.test(location.pathname)`, 8000), 'set: Oefenen from the surviving menu opens practice', await A.ev('return location.pathname'));
+
   // The song itself goes: its menu closes once the list no longer has it.
   await A.size(1440, 900);
   await A.go('/liedjes');
