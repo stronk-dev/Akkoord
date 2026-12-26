@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- History is linear: the repository's history was rewritten without merge commits (each merged branch became one commit, integration branches commit by commit, every tree preserved), and `.githooks` now refuse merge commits (`pre-merge-commit`, and `commit-msg` for a merge finished with `git commit`) and pushes that contain one (`pre-push`, which also recognises the all-zero id of a SHA-256 repository). `make hooks` sets `merge.ff=only` and `pull.rebase=true`. Branches land by rebasing onto master and `git merge --ff-only`.
+
 - Back-up status no longer reads idle beside an older result: no migration, no route. A target's state (`targetState`, the Back-up card, `GET /api/admin/backups`) reads its run and Hersteltest flags before its snapshots and last Hersteltest, so a run or check that ends while the answer is put together shows as still busy, never as idle with the previous result (the cause of `make release`'s `TestMachineBackups: Hersteltest: no result`; red `TestBackupStateIdleShowsTheResult`). A Hersteltest that finds damaged or missing files hands its slot straight to the repair run (`destCheckToRun`), without a moment in which the target showed idle and the repair had not started (`TestMachineBackups`: "the missing original was not sent again", 1 in 96 under load). Applies to the folder, machine and S3 targets alike.
 
 ## v2026.12.26 (2026-12-26)

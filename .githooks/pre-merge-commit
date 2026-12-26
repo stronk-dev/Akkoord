@@ -1,0 +1,6 @@
+#!/bin/sh
+# Refuse merge commits: history stays a straight line. Rebase the branch onto
+# master and land it with `git merge --ff-only` (merge.ff=only, pull.rebase=true).
+echo 'pre-merge-commit: no merge commits in this repository.' >&2
+echo '  rebase instead:  git rebase master   then on master:  git merge --ff-only <branch>' >&2
+exit 1

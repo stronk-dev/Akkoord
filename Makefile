@@ -182,9 +182,12 @@ admin:
 clean:
 	rm -rf bin
 
-# Install the repository hooks (refuse tool attribution in commits and pushes).
+# Install the repository hooks (refuse merge commits and tool attribution in
+# commits and pushes) and keep history linear: fast-forward merges, rebasing pulls.
 hooks:
 	git config core.hooksPath "$(CURDIR)/.githooks"
+	git config merge.ff only
+	git config pull.rebase true
 
 .PHONY: release-package release-verify
 release-package:
