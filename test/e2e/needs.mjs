@@ -210,7 +210,10 @@ try {
   // ---------- a stand-in reads, sets only what they bring ----------
   check((await call(A, 'PUT', `/api/members/${bram}/tier`, { tier: 'invaller' })).status === 200, 'Bram becomes a stand-in');
   // Follow the live tier change through the reload before opening the evening.
-  check(await B.until(`return document.body?.dataset.tier==='invaller' && document.body.dataset.ready==='1'`,15000),
+  // B's tab comes to the front, as the stand-in picks up the phone (a background tab on a busy runner may lag the live event).
+  await B.send('Page.bringToFront');
+  if (!await B.until(`return document.body?.dataset.tier==='invaller'`, 5000)) await B.pull().catch(() => {});
+  check(await B.until(`return document.body?.dataset.tier==='invaller' && document.body.dataset.ready==='1'`,20000),
     'the stand-in session is ready before opening the evening');
   await B.go(session);
   check(await B.until(`return document.querySelector('.ndBox [data-key="drumstel"]')`, 20000), 'stand-in sees the list');

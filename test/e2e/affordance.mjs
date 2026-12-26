@@ -183,6 +183,9 @@ async function measure(p, name, retry = false) {
   const { root } = await p.send('DOM.getDocument', { depth: 0 });
   const { nodeIds } = await p.send('DOM.querySelectorAll', { nodeId: root.nodeId, selector: '[data-s45i]' });
   const tagged = rows.filter(r => r.i !== undefined);
+  // The page redrew between the walk and the query (Ik → profiel fills in its sections after
+  // it shows text): the node ids no longer line up with the rows, so walk the page again once.
+  if (nodeIds.length !== tagged.length && !retry) { await sleep(800); return measure(p, name, true) }
   if (nodeIds.length !== tagged.length) {
     // Say which tagged candidates left the page between the walk and the query (a redraw), and how many the page still holds.
     const gone = await p.ev(`return ${JSON.stringify(tagged.map(r => [r.i, r.path]))}.filter(([i])=>!document.querySelector('[data-s45i="'+i+'"]')).map(([,p])=>p).slice(0,8).concat([document.querySelectorAll('[data-s45i]').length+' in the page'])`).catch(() => []);

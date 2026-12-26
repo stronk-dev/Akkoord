@@ -121,6 +121,8 @@ try {
   await L.click('#scTip [data-mc=mute]');
   check(await L.until(`return /30 dagen/.test(document.getElementById('toast')?.textContent||'')`), 'Niet nu: a toast says 30 days');
   check(await L.ev(`return !document.querySelector('#scTip .momc')`), 'Niet nu: the card is gone');
+  // Reload once the server holds the answer (a busy runner may still be sending it).
+  for (let end = Date.now() + 10000; Date.now() < end && sql(`SELECT count(*) FROM moment_mutes WHERE account_id=${acct('Lars')} AND kind='be_found'`) === '0';) await sleep(150);
   await overview(L, W);
   await sleep(800);
   check(await L.ev(`return !document.querySelector('#scTip .momc')`), 'Niet nu: not back after a reload');
@@ -135,6 +137,7 @@ try {
   const kk = await card(Ke);
   check(!!kk, 'Kees: a card of his own', kk);
   await Ke.click('#scTip [data-mc=dismiss]');
+  for (let end = Date.now() + 10000; Date.now() < end && sql(`SELECT count(*) FROM moment_cards WHERE account_id=${acct('Kees')} AND kind='${kk}' AND done_at IS NOT NULL`) === '0';) await sleep(150);
   await overview(Ke, W);
   await sleep(800);
   check(await Ke.ev(`return document.querySelector('#scTip .momc')?.dataset.kind`) !== kk, 'Kees: the closed card does not come back');

@@ -485,7 +485,7 @@ try {
   // The actual recording player over different shell layouts. Keep the
   // same audio element while navigating, expanding and folding it.
   await B.ev('window.handoffAudio=recAudio');
-  const geometry = () => B.ev(`const main=document.querySelector('body>main'),view=main.querySelector('.view.active');
+  const geometry = () => B.settled(`const main=document.querySelector('body>main'),view=main.querySelector('.view.active');
     return [main.offsetHeight,view.offsetHeight,main.getBoundingClientRect().top,view.scrollTop,
       ...[...view.querySelectorAll('.recm,.rl-body,.setl,.slist,.tkmain,.tkside')].map(e=>e.clientHeight)]`);
   for(const [w,h] of [[390,844],[1440,900]]){

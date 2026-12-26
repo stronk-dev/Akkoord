@@ -263,7 +263,9 @@ fi
 # The unit for a wide (1) or small (0) slot: its caps and the job's lanes.
 set_unit() {
   local limits=(MemoryMax=6G CPUQuota=300% TasksMax=1400) tmpfs=4G lanes=2
-  (($1)) && { limits=(MemoryMax=32G CPUQuota=3200% TasksMax=8000) tmpfs=16G lanes=16; }
+  # 2.5 CPUs per lane: at 16 lanes on 32 CPUs the quota stayed saturated and the
+  # failures of a full run came at those moments (Q32, cpuload.mjs).
+  (($1)) && { limits=(MemoryMax=32G CPUQuota=3200% TasksMax=8000) tmpfs=16G lanes=12; }
   unit=(--quiet --collect --wait --pipe
     -p DynamicUser=yes -p "TemporaryFileSystem=/work:size=$tmpfs,mode=1777"
     -p PrivateTmp=disconnected -p ProtectSystem=strict -p ProtectHome=tmpfs
