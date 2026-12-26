@@ -1,5 +1,17 @@
 [
   {
+    "id": "2026-12-26-kleine-punten",
+    "date": "2026-12-26",
+    "title": "Kleine verbeteringen",
+    "items": [
+      "Heeft een optreden nog geen begintijd, dan staat de set in het draaiboek zonder lege tijdkolom ervoor. Op een telefoon begon elk liedje eerder met een lege ruimte.",
+      "In de teksteditor op een groot scherm heet de knop nu + Aanwijzing, net als + Sectie en + Tab.",
+      "In het Engels, Duits en Frans lezen meer zinnen als één zin, bijvoorbeeld bij stemmen over afspraken, bij uitlijnen en bij wat een avond nog nodig heeft. In het Frans heet de beheerder overal admin.",
+      "Wat een avond nog nodig heeft telt nu als Nog 5 van 6 te regelen.",
+      "De takes bij een liedje en het beoordelen van takes laden weer, ook als een opname een hoofdstuk zonder eindtijd heeft."
+    ]
+  },
+  {
     "id": "2026-12-26-meeste-kunnen",
     "date": "2026-12-26",
     "title": "Kandidaat-datums op meeste kunnen",
