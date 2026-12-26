@@ -204,7 +204,10 @@ try{
     for(let i=0;i<100&&!ready();i++)await sleep(100);
     check(ready(),w+' the recording is playable by the first seek');
     await seek('first',`Number(e.part)===${part}&&e.start===null`,'start at the beginning of the recording');
+    // Back to live while the grant takes 1.5 s: the request still asks for the live edge, not a second or two behind it.
+    await b.ev(`sessionStorage.setItem('fixturePlayDelay','1500')`);
     await seek('edge','e.part===null&&e.start===null','back to live');
+    await b.ev(`sessionStorage.removeItem('fixturePlayDelay')`);
     await seek('back',`Number(e.part)===${part}&&e.start!==null&&Math.abs(max-Number(e.start)-30)<=3`,'rewind thirty seconds');
     await b.click('#vLive [data-audio]');
     check(await b.until(`return window.edges.at(-1).sound`),w+' viewer requests audio only');

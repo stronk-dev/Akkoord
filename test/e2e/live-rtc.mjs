@@ -34,7 +34,12 @@ export const fake=()=>{
   window.fetch=(input,init)=>{
     const u=new URL(input.url||input,location.href);
     if(u.origin===location.origin){
-      if(/\/live\/streams\/\d+\/play$/.test(u.pathname))requestedPart=u.searchParams.get('part');
+      if(/\/live\/streams\/\d+\/play$/.test(u.pathname)){
+        requestedPart=u.searchParams.get('part');
+        // A slow grant (a busy network): the live edge moves on while it is under way.
+        const slow=Number(sessionStorage.getItem('fixturePlayDelay')||0);
+        if(slow)return new Promise(r=>setTimeout(r,slow)).then(()=>fetchSameOrigin(input,init));
+      }
       // Simulate transient responses only on the viewer's status read.
       // Grants, mutations, event settings and permissions remain real.
       const state=sessionStorage.getItem('fixtureSignal');
