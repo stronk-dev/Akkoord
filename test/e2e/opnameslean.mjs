@@ -63,8 +63,10 @@ try {
     check(await a.ev(`return document.querySelector('[data-oscope=songs]')?.getAttribute('aria-pressed')==='true'&&!document.querySelector('#rList [data-loose]')`), `${tag}: Per liedje shows no jams or loose pieces`);
     check(await a.ev(`const ws=[...document.querySelectorAll('#rList [data-whole]')].map(x=>+x.dataset.whole);return ws.length===1&&ws[0]===${uncut.id}&&/Nog op te delen/.test(document.querySelector('#rList [data-whole]').textContent)`),
       `${tag}: of the whole recordings only my evening still to cut, as a to-do`, await a.ev(`return [...document.querySelectorAll('#rList [data-whole]')].map(x=>x.dataset.whole)`));
-    check(await a.ev(`const cards=[...document.querySelectorAll('#rList .rs-card')];return cards.length===2&&cards.every(c=>c.firstElementChild.matches('button.rs-play[data-lplay]'))`), `${tag}: every song card leads with a play button`);
-    check(await a.ev(`const c=document.querySelector('#rList .rs-row[data-song="${songs.Zomerregen}"]').closest('.rs-card'),b=c.querySelector('.rs-play');
+    // The song cards may draw a moment after the whole recordings (the list redraws when its reads settle): wait for them.
+    check(await a.until(`const cards=[...document.querySelectorAll('#rList .rs-card')];return cards.length===2&&cards.every(c=>c.firstElementChild.matches('button.rs-play[data-lplay]'))`, 8000), `${tag}: every song card leads with a play button`,
+      await a.ev(`return [...document.querySelectorAll('#rList .rs-card')].map(c=>c.firstElementChild?.outerHTML.slice(0,80))`));
+    check(await a.ev(`const c=document.querySelector('#rList .rs-row[data-song="${songs.Zomerregen}"]')?.closest('.rs-card'),b=c?.querySelector('.rs-play');if(!b)return false;
       const r=b.getBoundingClientRect();return +b.dataset.lplay===${newest.id}&&/Nieuwste take van Zomerregen/.test(b.getAttribute('aria-label'))&&r.width>=44&&r.height>=44&&getComputedStyle(b).cursor==='pointer'`),
       `${tag}: Zomerregen's button plays its newest take (not the original), 44 px, a pointer`);
     await shot(a, `list-${t}-${w}`);

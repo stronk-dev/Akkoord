@@ -59,6 +59,8 @@ try {
   check(await B.until(`return document.getElementById('probDlg')?.open`), 'the dialog stays open after the failure');
   sql(`DROP TRIGGER e2e_disk`);
   await B.ev(`document.getElementById('probDlg')?.close()`);
+  // The closed dialog leaves the page on its close event (a task later): wait, so the next one is the only #probNote.
+  await B.until(`return !document.getElementById('probDlg')`);
   // He tries again: the last errors now hold the server error with its id.
   await report(B, 'De setlijst laadt niet, en melden lukte net ook niet', true);
   check(await B.until(`const d=document.querySelector('#probDlg details pre');return !!d&&d.textContent.includes('request ${id}')&&d.textContent.includes('POST /api/problems')&&document.getElementById('probErrs').checked`),
