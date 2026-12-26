@@ -94,6 +94,28 @@ try {
     await A.ev(`const f=document.querySelector('#bBio');f.value='';f.form&&delete f.form.dataset.dirty;f.blur()`);
   }
 
+  // ---- 2b. A scroll the page makes itself between two live redraws is the place to keep ----
+  // (a chat that brings its last message into view, a followed leader's scroll; the watch put the old place back)
+  {
+    await A.size(390, 844);
+    await A.go('/band/bandpagina');
+    await A.until(`return !!document.querySelector('#bPageBox')?.firstElementChild`);
+    const SC = `[document.querySelector('.view.active'),document.scrollingElement].find(e=>e&&e.scrollHeight>e.clientHeight+200)`;
+    check(await A.until(`return !!${SC}`), 'scroll: Bandpagina is longer than the phone screen');
+    await A.ev(`const s=${SC};s.scrollTop=0;document.querySelector('#bPageBox').firstElementChild.dataset.before='1'`);
+    const redrawn = async () => A.until(`return !document.querySelector('#bPageBox').firstElementChild?.dataset.before`, 8000);
+    await B.ev(req('PATCH', '/api/band', { kind: 'band' }));
+    check(await redrawn(), 'scroll: a bandmate\'s change redraws the editor (the watch starts at the top)');
+    // The page scrolls itself (no tap, key or wheel): to its foot.
+    const want = await A.ev(`const s=${SC};s.scrollTop=Math.round((s.scrollHeight-s.clientHeight)/2);document.querySelector('#bPageBox').firstElementChild.dataset.before='1';return s.scrollTop`);
+    await sleep(300);
+    await B.ev(req('PATCH', '/api/band', { kind: 'band' }));
+    check(await redrawn(), 'scroll: a second change redraws it again');
+    await sleep(400);
+    const top = await A.ev(`return ${SC}.scrollTop`);
+    check(Math.abs(top - want) <= 40, 'scroll: the place the page scrolled to stays (not back to the top)', { top, want });
+  }
+
   // ---- 3. Band → Instellingen: Wat er gebeurt open while the band name is being typed ----
   // (Wide only: a phone shows one group of Instellingen at a time, and the name and Opheffen are in two.)
   for (const [w, h] of [[1440, 900]]) {

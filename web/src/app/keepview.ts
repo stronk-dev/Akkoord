@@ -19,7 +19,9 @@
 
 const WATCH_MS = 8000;
 
-interface Spot { el: Element; id: string; top: number; bottom: boolean }
+// drawn: content inside it was replaced since the last frame (a redraw may have moved it); otherwise a scroll
+// of it is the person's or the page's own (scrollIntoView, a followed leader) and becomes the place to keep.
+interface Spot { el: Element; id: string; top: number; bottom: boolean; drawn: boolean }
 interface Watch {
   href: string;
   open: Set<string>;
@@ -74,6 +76,7 @@ function end() {
   for (const t of USER) removeEventListener(t, end, true);
   removeEventListener('keydown', keyed, true);
   removeEventListener('toggle', toggled, true);
+  removeEventListener('scroll', scrolled, true);
   watch = null;
 }
 const USER = ['pointerdown', 'click', 'wheel', 'touchstart'] as const;
@@ -117,6 +120,13 @@ function toggled(e: Event) {
   if (d.open) watch.open.add(detailsKey(d));
 }
 
+// A scroll of a kept container that no redraw caused: that is now its place.
+function scrolled(e: Event) {
+  if (!watch) return;
+  const el = e.target === document ? document.scrollingElement : e.target;
+  for (const s of watch.spots) if (s.el === el && !s.drawn) { s.top = s.el.scrollTop; s.bottom = s.top > 0 && s.top >= s.el.scrollHeight - s.el.clientHeight - 2 }
+}
+
 function restore(added: Element[]) {
   const w = watch;
   if (!w) return;
@@ -137,6 +147,8 @@ function restore(added: Element[]) {
     if (watch !== w) return;
     if (location.href !== w.href) { end(); return }
     for (const s of w.spots) {
+      if (!s.drawn) continue; // nothing was drawn anew inside it: its scroll is its own
+      s.drawn = false;
       if (s.bottom) continue; // a list kept at its end follows its own end
       if (!s.el.isConnected) { const again = s.id ? document.getElementById(s.id) : null; if (!again) continue; s.el = again } // the list itself drawn anew
       if (Math.abs(s.el.scrollTop - s.top) > 1 && s.el.scrollHeight - s.el.clientHeight >= s.top) s.el.scrollTop = s.top;
@@ -157,14 +169,17 @@ export function keepThroughLive() {
   const a = document.activeElement;
   const focus = focusKey(a);
   const sel = a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement ? (() => { try { return a.selectionStart === null ? null : [a.selectionStart, a.selectionEnd ?? a.selectionStart] as [number, number] } catch { return null } })() : null;
-  const spots = scrollers().map(el => ({ el, id: el.id, top: el.scrollTop, bottom: el.scrollTop > 0 && el.scrollTop >= el.scrollHeight - el.clientHeight - 2 }));
+  const spots = scrollers().map(el => ({ el, id: el.id, top: el.scrollTop, bottom: el.scrollTop > 0 && el.scrollTop >= el.scrollHeight - el.clientHeight - 2, drawn: false }));
   if (!open.size && !focus && !spots.some(s => s.top > 0)) return; // nothing to keep
   const mo = new MutationObserver(recs => {
     const added: Element[] = [];
     let removed = false;
     for (const r of recs) {
       for (const n of r.addedNodes) if (n instanceof Element) added.push(n);
-      if (r.removedNodes.length) removed = true;
+      if (r.removedNodes.length) {
+        removed = true;
+        for (const s of watch?.spots ?? []) if (s.el === r.target || s.el.contains(r.target)) s.drawn = true;
+      }
     }
     if (added.length || removed) restore(added);
   });
@@ -173,6 +188,7 @@ export function keepThroughLive() {
   for (const t of USER) addEventListener(t, end, { capture: true, passive: true });
   addEventListener('keydown', keyed, { capture: true, passive: true });
   addEventListener('toggle', toggled, true);
+  addEventListener('scroll', scrolled, { capture: true, passive: true });
 }
 
 
