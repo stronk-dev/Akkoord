@@ -38,6 +38,7 @@ import { parseClock, parseSong } from '../song/parse.ts';
 import type { Grip } from '../song/resolve.ts';
 import { markPlayed, suggestFill, factsOfBody, today, type EventLike } from './played.ts';
 import { transitions } from './sethints.ts';
+import { draftSaved } from './setdraftpure.ts';
 import { finePointer } from './touch.ts';
 import { biggestChange, silhouette, nextDated, layout as curveLayout, draw as curveDraw, legend as curveLegend, CURVE_CSS, type CurveItem } from './setcurve.ts';
 import { installStaffCss, motion } from './staff.ts';
@@ -1218,9 +1219,13 @@ export async function openSet(id: number | null, push = true) {
       // The list may itself contain our in-memory edits. Compare against the server.
       const current = await api<SetDoc>('GET', `/api/setlists/${cur.id}`);
       if (seq !== opening) return;
-      if (current.ok && draft.rev !== current.j.rev) conflict = current.j;
-      Object.assign(cur, draft); dirty = true;
-      if (!conflict) { const c = cur; saveT = window.setTimeout(() => { if (cur === c) void save() }, 600) }
+      // The page went away while the save was on its way and the band holds it: forget the draft (M74).
+      if (current.ok && draftSaved(draft, current.j)) { removeStored(draftKey(cur.id)); Object.assign(cur, current.j) }
+      else {
+        if (current.ok && draft.rev !== current.j.rev) conflict = current.j;
+        Object.assign(cur, draft); dirty = true;
+        if (!conflict) { const c = cur; saveT = window.setTimeout(() => { if (cur === c) void save() }, 600) }
+      }
     }
   }
   if (cur && trial?.id === cur.id && !trial.stale) cur.items = clone(trial.after);
@@ -1472,8 +1477,9 @@ function bind() {
         break;
       }
       case 'brk': bandEdit(msg('setlist.breakAdded'), c => { c.items.push({ break: true }) }); break;
-      case 'play': { ++listenRequest; const es = await entries(); const before=es.findIndex(x=>x.kind==='song' && x.occurrence===`${c.id}:${c.rev}:${i}`); if(before<0){toast(msg('setlist.unavailable'));break} playSet(es, before, undefined, !dirty && !conflict && es.length === c.items.length ? c : undefined); break }
-      case 'playall': { ++listenRequest; const es = await entries(); if (!es.length) toast(msg('setlist.noSongs')); else playSet(es, 0, undefined, !dirty && !conflict && es.length === c.items.length ? c : undefined); break }
+      // Podium plays the band's revision, so Samen can share it: an edit still waiting for its save goes first (M74).
+      case 'play': { ++listenRequest; if (dirty && !conflict) await save(); if (c !== cur) break; const es = await entries(); const before=es.findIndex(x=>x.kind==='song' && x.occurrence===`${c.id}:${c.rev}:${i}`); if(before<0){toast(msg('setlist.unavailable'));break} playSet(es, before, undefined, !dirty && !conflict && es.length === c.items.length ? c : undefined); break }
+      case 'playall': { ++listenRequest; if (dirty && !conflict) await save(); if (c !== cur) break; const es = await entries(); if (!es.length) toast(msg('setlist.noSongs')); else playSet(es, 0, undefined, !dirty && !conflict && es.length === c.items.length ? c : undefined); break }
       case 'space': void shareCard(b,'setlist',c.id,c.name); break;
       case 'proposal': void proposeChange({setlist:c.id}); break;
       case 'discuss': void discuss('setlist', c.id, c.name || msg('agenda.setlist')); break;
