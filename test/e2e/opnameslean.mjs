@@ -60,6 +60,9 @@ try {
     check(await a.until(`return !!document.querySelector('#vRec.active .rs-card .rs-row')`, 10000), `${tag}: Opnames opens on its song cards`);
     // The leader, 23 Dec: "Weg, alleen bij de take": a release starts from a take's Uitbrengen.
     check(await a.ev(`return !!document.querySelector('#vRec #rNew')&&!document.querySelector('#vRec [data-release-start]')`), `${tag}: the head has Toevoegen and no Iets uitbrengen`);
+    // The song cards draw before the library's scope bar and the whole
+    // recordings' to-do (their own read): wait for those, then read once.
+    check(await a.until(`return document.querySelector('[data-oscope=songs]')?.getAttribute('aria-pressed')==='true'&&!!document.querySelector('#rList [data-whole]')`, 12000), `${tag}: the scope bar and the whole recordings are drawn`);
     check(await a.ev(`return document.querySelector('[data-oscope=songs]')?.getAttribute('aria-pressed')==='true'&&!document.querySelector('#rList [data-loose]')`), `${tag}: Per liedje shows no jams or loose pieces`);
     check(await a.ev(`const ws=[...document.querySelectorAll('#rList [data-whole]')].map(x=>+x.dataset.whole);return ws.length===1&&ws[0]===${uncut.id}&&/Nog op te delen/.test(document.querySelector('#rList [data-whole]').textContent)`),
       `${tag}: of the whole recordings only my evening still to cut, as a to-do`, await a.ev(`return [...document.querySelectorAll('#rList [data-whole]')].map(x=>x.dataset.whole)`));
