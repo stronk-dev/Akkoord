@@ -146,6 +146,17 @@ try {
   opts = await A.until(`const b=document.querySelector('#rCms .rcf .mfpick');return b&&!b.hidden&&b.querySelectorAll('[role=option]').length&&[...b.querySelectorAll('[role=option]')].map(o=>o.textContent.trim())`, 6000);
   check(Array.isArray(opts) && opts.some(o => o.includes('Bas')) && (await A.ev(`return document.querySelector('#rCms .rcf textarea').value`)) === 'Luister even @', 'recording: after the live redraw the text and the picker with Bas are still there',
     { opts, value: await A.ev(`return document.querySelector('#rCms .rcf textarea')?.value`), focus: await A.ev(`return document.activeElement?.tagName`) });
+  // The whole recording page redraws (the server derived something, or the helpers changed) while the
+  // picker is open: the field drawn anew keeps its text, focus and caret, and the picker opens again.
+  await A.ev(`window.__ta=document.querySelector('#rCms .rcf textarea')`);
+  const basId = (await call(B, 'GET', '/api/me')).j?.id;
+  check((await call(A, 'PUT', `/api/recordings/${rec}/helpers`, { members: [basId] })).status < 300, 'recording: the helpers change while the picker is open (the page redraws)');
+  const pageRedrawn = await A.until(`return !window.__ta.isConnected`, 15000);
+  opts = await A.until(`const b=document.querySelector('#rCms .rcf .mfpick');return b&&!b.hidden&&b.querySelectorAll('[role=option]').length&&[...b.querySelectorAll('[role=option]')].map(o=>o.textContent.trim())`, 6000);
+  check(pageRedrawn && Array.isArray(opts) && opts.some(o => o.includes('Bas')) && await A.ev(`const t=document.querySelector('#rCms .rcf textarea');return document.activeElement===t&&t.value==='Luister even @'&&t.selectionStart===t.value.length`), 'recording: after a page redraw the field keeps text, focus and caret and the picker with Bas is back',
+    { pageRedrawn, opts, value: await A.ev(`return document.querySelector('#rCms .rcf textarea')?.value`), focus: await A.ev(`return document.activeElement?.tagName`) });
+  await call(A, 'PUT', `/api/recordings/${rec}/helpers`, { members: [] });
+  await A.until(`return !!document.querySelector('#rCms .rcf .mfpick:not([hidden]) [role=option]')`, 6000);
   await shots(A, 'opname-picker', recField(A, true));
   await A.ev(`[...document.querySelectorAll('#rCms .rcf .mfpick [role=option]')].find(o=>o.textContent.includes('Bas')).click()`);
   check(await A.until(`return document.querySelector('#rCms .rcf textarea').value==='Luister even @Bas '`), 'recording: a tap picks the name', await A.ev(`return document.querySelector('#rCms .rcf textarea').value`));
