@@ -25,7 +25,7 @@ import { hookKeyboard } from './keyboard.ts';
 import { proposeChange, canPropose } from './changeproposal.ts';
 import { t as tr } from './i18n.ts';
 import { mentionField, mentionWrap, fieldOf } from './mentionfield.ts';
-import { esc, api, app, owner, toast, copy, onCtx, menu, nav, full, bp, type CtxItem } from './core.ts';
+import { esc, api, app, owner, tapNow, toast, copy, onCtx, menu, nav, full, bp, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
 import { convAudienceKey, audienceIcon } from './whosees.ts';
 import { onLive } from './live.ts';
@@ -825,7 +825,7 @@ class View implements ConvView {
     ];
     const at = box?.querySelector<HTMLElement>('[data-mfat]') ?? undefined;
     const write: CtxItem[] = [
-      ...(at ? [{ label: at.getAttribute('aria-label') ?? '@', icon: 'people', run: () => at.click() }] : []),
+      ...(at ? [{ label: at.getAttribute('aria-label') ?? '@', icon: 'people', run: tapNow(at) }] : []),
       { label: tr('talk.format'), icon: 'list', on: !!box?.classList.contains('show'), run: () => { box?.classList.toggle('show'); this.ta()?.focus({ preventScroll: true }) } },
     ];
     return [...send, ...(send.length ? ['-' as const] : []), ...write];

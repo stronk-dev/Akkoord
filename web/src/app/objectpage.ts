@@ -24,7 +24,7 @@ import { t as uiText } from './i18n.ts';
 // tool: one icon button beside ⋯ for the page's own panel that a person opens
 // on this page itself (a song's Opmaak), so it is not a sheet away.
 // scroll: an inner scroller below the header (a song's sheet) that collapses it too.
-import { esc, menu, nav, type CtxItem } from './core.ts';
+import { esc, menu, nav, tapNow, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
 import { t as tr } from './i18n.ts';
 
@@ -233,7 +233,7 @@ export function proxyItem(el: HTMLElement, label?: string): CtxItem {
   const svg = el.querySelector('svg.ic')?.outerHTML;
   const pressed = el.getAttribute('aria-pressed');
   const text = label ?? (el.getAttribute('aria-label') && !el.textContent?.trim() ? el.getAttribute('aria-label')! : el.textContent!.replace(/\s+/g, ' ').trim());
-  return { label: text, lead: svg ?? '', on: pressed === 'true', off: (el as HTMLButtonElement).disabled, run: () => el.click() };
+  return { label: text, lead: svg ?? '', on: pressed === 'true', off: (el as HTMLButtonElement).disabled, run: tapNow(el) };
 }
 
 let css = false;

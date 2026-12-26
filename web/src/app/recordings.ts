@@ -41,7 +41,7 @@ import { eventPath } from './destinations.ts';
 // the edit document and the analysis. With ffmpeg on the server it also
 // renders, measures and makes a listening proxy.
 
-import { formDialog, $, esc, api, app, owner, emit, toast, actToast, undoToast, arm, clientId, load, store, on, inspector, inspectorOpen, bp, full, dragWidth, nav, may, tier } from './core.ts';
+import { formDialog, tapNow, $, esc, api, app, owner, emit, toast, actToast, undoToast, arm, clientId, load, store, on, inspector, inspectorOpen, bp, full, dragWidth, nav, may, tier } from './core.ts';
 import { versionList } from './versions.ts';
 import { icon } from './icons.ts';
 import { objectHead, proxyItem, type ObjectHead } from './objectpage.ts';
@@ -1881,7 +1881,7 @@ function sheetItems(take: boolean): CtxItem[] {
   group(take ? (cur?.take ? uiText('context.take') : uiText('firstcard.recording')) : uiText('firstcard.recording'), take ? [...recording, ...q('#rnRec .rn-pick > button')] : recording);
   const aanhang = document.querySelector<HTMLInputElement>('#rnMedia input[data-m=aanhang]');
   group(uiText('uiOpnames.avond'), [...q('#rnHead .rbar > :is(button,a):not(.rn-same-edit)'), ...q('#rnSession .sessUpload > :is(a,button)')],
-    aanhang ? [{ label: uiText('uiOpnames.ookVoorAanhang'), icon: 'heart', on: aanhang.checked, run: () => aanhang.click() }] : []);
+    aanhang ? [{ label: uiText('uiOpnames.ookVoorAanhang'), icon: 'heart', on: aanhang.checked, run: tapNow(aanhang) }] : []);
   return out;
 }
 /** The header and the takes (the player's state changed, the night was published to): the recording stays as it is. */

@@ -944,6 +944,12 @@ export function redrawnTrigger(key: TriggerKey): HTMLElement | null {
   if (found.length > 1) found = found.filter(el => scopeSig(el) === key.scope);
   return found.length === 1 ? found[0] : null;
 }
+/** A menu item that taps a control of the page: the menu can outlive a live redraw of the page (openMenu
+ *  follows its trigger), so it taps the control as drawn now. */
+export function tapNow(el: HTMLElement): () => void {
+  const key = triggerKey(el);
+  return () => (el.isConnected ? el : redrawnTrigger(key) ?? el).click();
+}
 let lastShut: { el: HTMLElement | null; t: number } = { el: null, t: 0 };
 
 function menuEl(items: CtxItem[], label: string) {
