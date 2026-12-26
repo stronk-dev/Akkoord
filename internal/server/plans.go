@@ -27,7 +27,7 @@ func (s *server) planRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/band/plan", s.auth(s.getBandPlan))
 	mux.Handle("POST /api/band/plan/request", s.auth(s.postPlanRequest))
 	mux.Handle("DELETE /api/band/plan/request", s.auth(s.deletePlanRequest))
-	go s.expirePlans()
+	s.loop(s.expirePlans)
 }
 
 // liveReady reports the connector ceiling. Plans still gate every use.
@@ -201,7 +201,7 @@ func (s *server) expirePlans() {
 	defer t.Stop()
 	for {
 		select {
-		case <-s.streams.closing:
+		case <-s.life.Done():
 			return
 		case <-t.C:
 			s.runExpiry(contextBG())

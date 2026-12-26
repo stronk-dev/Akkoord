@@ -576,7 +576,7 @@ func newPusher(s *server) *pusher {
 		p.sub = s.rp.Origin
 	}
 	s.st.Noticed = p.enqueue
-	go p.run()
+	s.loop(p.run)
 	return p
 }
 
@@ -611,7 +611,7 @@ func (p *pusher) run() {
 	defer morning.Stop()
 	for {
 		select {
-		case <-p.s.streams.closing:
+		case <-p.s.life.Done():
 			return
 		case <-morning.C:
 			p.releaseHeld()
@@ -619,7 +619,7 @@ func (p *pusher) run() {
 		case <-p.kick:
 		}
 		select {
-		case <-p.s.streams.closing:
+		case <-p.s.life.Done():
 			return
 		case <-time.After(p.delay):
 		}
@@ -708,7 +708,7 @@ func (p *pusher) sendTo(subs []store.PushSub, alerts []*Alert) {
 				continue
 			}
 			p.wg.Add(1)
-			go p.send(sub, a)
+			p.s.loop(func() { p.send(sub, a) })
 		}
 	}
 }
@@ -771,7 +771,7 @@ func (p *pusher) broadcast(ctx context.Context, accts []int64, makeAlert func(no
 				continue
 			}
 			p.wg.Add(1)
-			go p.send(sub, a)
+			p.s.loop(func() { p.send(sub, a) })
 		}
 	}
 }
@@ -843,7 +843,7 @@ func (p *pusher) send(sub store.PushSub, a *Alert) {
 			return
 		}
 		select {
-		case <-p.s.streams.closing:
+		case <-p.s.life.Done():
 			return
 		case <-time.After(p.retry[try]):
 		}

@@ -21,8 +21,8 @@ import (
 func (s *server) carryRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/me/carry", s.auth(s.getCarry))
 	mux.Handle("PUT /api/me/carry", s.auth(s.putCarry))
-	go s.sweepCarry()
-	go s.sweepRules()
+	s.loop(s.sweepCarry)
+	s.loop(s.sweepRules)
 }
 
 // sweepRules keeps every standing weekly rehearsal's dates twelve weeks
@@ -32,7 +32,7 @@ func (s *server) sweepRules() {
 	defer t.Stop()
 	for {
 		select {
-		case <-s.streams.closing:
+		case <-s.life.Done():
 			return
 		case <-t.C:
 			if err := s.st.ExtendRules(contextBG(), 0, ""); err != nil {
@@ -92,7 +92,7 @@ func (s *server) sweepCarry() {
 	defer t.Stop()
 	for {
 		select {
-		case <-s.streams.closing:
+		case <-s.life.Done():
 			return
 		case <-t.C:
 			if _, err := s.st.SettleCarry(contextBG()); err != nil {

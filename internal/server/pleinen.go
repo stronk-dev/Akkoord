@@ -86,7 +86,7 @@ func (s *server) pleinRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/pleinen/{id}/messages/{msg}/audio", s.auth(s.pleinAudio))
 	mux.Handle("GET /api/pleinen/{id}/messages/{msg}/avatar", s.auth(s.pleinAvatar))
 	mux.Handle("PUT /api/recordings/{id}/hub", s.auth(s.setHubTake))
-	go s.sweepPleinOrphans()
+	s.loop(s.sweepPleinOrphans)
 }
 
 // ---------- listing, joining, proposing ----------
@@ -1073,7 +1073,7 @@ func (s *server) sweepPleinOrphans() {
 	defer t.Stop()
 	for {
 		select {
-		case <-s.streams.closing:
+		case <-s.life.Done():
 			return
 		case <-premiere.C:
 			if s.st.PremiereDue(contextBG(), s.now().UnixMilli()) {

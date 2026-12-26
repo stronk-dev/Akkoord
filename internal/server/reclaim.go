@@ -37,7 +37,7 @@ func (s *server) sweepReclaims() {
 	defer t.Stop()
 	for {
 		select {
-		case <-s.streams.closing:
+		case <-s.life.Done():
 			return
 		case <-t.C:
 			ns, _ := s.st.SettleReclaims(contextBG())

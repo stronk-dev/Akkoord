@@ -144,7 +144,7 @@ func (s *server) moveAppRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/band/opnieuw-delen", s.auth(s.shareIntents))
 	mux.Handle("POST /api/band/opnieuw-delen/{id}", s.auth(s.reshare))
 	mux.Handle("DELETE /api/band/opnieuw-delen/{id}", s.auth(s.dropIntent))
-	go s.sweepMoveRequests()
+	s.loop(s.sweepMoveRequests)
 }
 
 // ---------- the band's own page ----------
@@ -1150,7 +1150,7 @@ func (s *server) sweepMoveRequests() {
 	defer t.Stop()
 	for {
 		select {
-		case <-s.streams.closing:
+		case <-s.life.Done():
 			return
 		case <-t.C:
 			s.packDue(contextBG())

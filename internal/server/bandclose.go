@@ -25,7 +25,7 @@ func (s *server) bandCloseRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/band/opheffen", s.auth(s.getBandClose))
 	mux.Handle("POST /api/band/opheffen", s.auth(s.agreeBandClose))
 	mux.Handle("DELETE /api/band/opheffen", s.auth(s.cancelBandClose))
-	go s.sweepClosures()
+	s.loop(s.sweepClosures)
 }
 
 func (s *server) getBandClose(w http.ResponseWriter, r *http.Request) {
@@ -206,7 +206,7 @@ func (s *server) sweepClosures() {
 	defer t.Stop()
 	for {
 		select {
-		case <-s.streams.closing:
+		case <-s.life.Done():
 			return
 		case <-t.C:
 			s.runCloseSweep(contextBG())
