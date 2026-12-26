@@ -980,7 +980,12 @@ async function catchup(box: HTMLElement, active: () => boolean, state?: Start['b
     box.querySelectorAll<HTMLButtonElement>('[data-change]').forEach(b => b.onclick = () => {
       if (active()) void songRoles(items[+b.dataset.change!]);
     });
-    box.querySelectorAll<HTMLButtonElement>('[data-diff]').forEach(b => b.onclick = () => { if (active()) void songDiff(b, items[+b.dataset.diff!]) });
+    box.querySelectorAll<HTMLButtonElement>('[data-diff]').forEach(b => {
+      const it = items[+b.dataset.diff!];
+      b.onclick = () => { if (active()) void songDiff(b, it) };
+      // A live redraw keeps the lines the person had open (a bandmate's change elsewhere must not fold them).
+      if (openDiffs.has(diffKey(it))) void songDiff(b, it);
+    });
     const button = box.querySelector<HTMLButtonElement>('[data-catchup]');
     if (!button) return;
     button.onclick = async () => {
@@ -1003,9 +1008,14 @@ async function catchup(box: HTMLElement, active: () => boolean, state?: Start['b
 }
 
 /** The lines that changed since I last played the song, marked as in the history compare (histdiff.ts). */
+// The song changes whose lines are open on Vandaag, kept across its live redraws.
+const openDiffs = new Set<string>();
+const diffKey = (it: BandChange) => `${it.song}:${it.base}:${it.head}`;
+
 async function songDiff(b: HTMLButtonElement, it: BandChange) {
   const box = b.nextElementSibling as HTMLElement;
   const open = b.getAttribute('aria-expanded') !== 'true';
+  if (open) openDiffs.add(diffKey(it)); else openDiffs.delete(diffKey(it));
   b.setAttribute('aria-expanded', String(open));
   box.hidden = !open;
   if (!open || box.dataset.loaded) return;
