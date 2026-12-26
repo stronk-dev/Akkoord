@@ -5767,6 +5767,7 @@
   "uiAgenda.overHetEinde": "past the end time (",
   "uiAgenda.notities": "Notes",
   "uiAgenda.set": "Set",
+  "uiAgenda.setVanaf": "Set from {time}",
   "uiAgenda.geenSetlijstGekoppeldDanRekent": "No setlist linked, so the run sheet won’t work out set times.",
   "uiAgenda.draaiboek": "Run sheet ·",
   "uiAgenda.setOpHetPodium": "Set on stage",

@@ -92,9 +92,10 @@ async function sheetBody(ev: Ev, inline = false) {
   const over = p && start ? overCurfew(start, d.curfew, p) : null;
   const band = app.me?.workspace.name ?? '';
   let songNo = 0;
+  // Without a start time no song has a clock time: leave the column out, so a phone keeps no empty gap.
   const songs = p && set ? p.items.map((it, i) => it.kind === 'break'
-    ? `<li class="brk"><span class="t">${start ? clockAt(start, it.at) : ''}</span><i>${uiText('uiLiedjes.pauze')} ${mins(it.dur)}</i></li>`
-    : `<li value="${++songNo}"><span class="t">${start ? clockAt(start, it.at) : ''}</span>${esc(dayTitle(set.entries[i]))}${it.guessed ? ' <span class="small">(~4 min)</span>' : ''}</li>`).join('') : '';
+    ? `<li class="brk">${start ? `<span class="t">${clockAt(start, it.at)}</span>` : ''}<i>${uiText('uiLiedjes.pauze')} ${mins(it.dur)}</i></li>`
+    : `<li value="${++songNo}">${start ? `<span class="t">${clockAt(start, it.at)}</span>` : ''}${esc(dayTitle(set.entries[i]))}${it.guessed ? ' <span class="small">(~4 min)</span>' : ''}</li>`).join('') : '';
   const facts: [string, string][] = [[uiText('firstday.place'), ev.place], ['Adres', d.address ?? ''], ['Parkeren', d.parking ?? ''], ['Catering', d.catering ?? '']];
   const body = `
     <p class="small">${esc(fmtDay(ev.day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}${ev.setlist_name ? ` ${uiText('uiAgenda.setlijst')} ${esc(ev.setlist_name)}` : ''}</p>
@@ -103,7 +104,7 @@ async function sheetBody(ev: Ev, inline = false) {
     <dl class="gs-grid">${facts.filter(f => f[1]).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}
       ${d.contact || d.phone ? `<dt>${uiText('firstcard.contactButton')}</dt><dd>${esc(d.contact ?? '')}${d.phone ? ` <a href="tel:${esc(d.phone.replace(/[^\d+]/g, ''))}">${esc(d.phone)}</a>` : ''}</dd>` : ''}
       ${d.notes ? `<dt>${uiText('uiAgenda.notities')}</dt><dd>${esc(d.notes)}</dd>` : ''}</dl>
-    ${songs ? `<h3>${uiText('uiAgenda.set')}${start ? ` vanaf ${esc(start)}` : ''}</h3><ol class="gs-songs">${songs}</ol>` : ev.setlist ? '' : `<p class="small">${uiText('uiAgenda.geenSetlijstGekoppeldDanRekent')}</p>`}
+    ${songs ? `<h3>${start ? uiText('uiAgenda.setVanaf', { time: esc(start) }) : uiText('uiAgenda.set')}</h3><ol class="gs-songs">${songs}</ol>` : ev.setlist ? '' : `<p class="small">${uiText('uiAgenda.geenSetlijstGekoppeldDanRekent')}</p>`}
     <p class="small">${icon('layout')} <a href="/band/podiumplan?event=${ev.id}">${labelText('bandtab.stageHint')}</a>.</p>`;
   return { body, set, start, band, plan: p };
 }

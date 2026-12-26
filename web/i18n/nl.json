@@ -5767,6 +5767,7 @@
   "uiAgenda.overHetEinde": "over het einde (",
   "uiAgenda.notities": "Notities",
   "uiAgenda.set": "Set",
+  "uiAgenda.setVanaf": "Set vanaf {time}",
   "uiAgenda.geenSetlijstGekoppeldDanRekent": "Geen setlijst gekoppeld: dan rekent het draaiboek geen settijden uit.",
   "uiAgenda.draaiboek": "Draaiboek ·",
   "uiAgenda.setOpHetPodium": "Set op het podium",

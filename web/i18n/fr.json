@@ -5849,6 +5849,7 @@
   "uiAgenda.overHetEinde": "au-delà de l’heure de fin (",
   "uiAgenda.notities": "Notes",
   "uiAgenda.set": "Set",
+  "uiAgenda.setVanaf": "Set à partir de {time}",
   "uiAgenda.geenSetlijstGekoppeldDanRekent": "Aucune setlist liée : la feuille de route ne calcule donc pas les horaires des sets.",
   "uiAgenda.draaiboek": "Feuille de route ·",
   "uiAgenda.setOpHetPodium": "Set sur scène",

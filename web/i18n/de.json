@@ -5767,6 +5767,7 @@
   "uiAgenda.overHetEinde": "über die Endzeit hinaus (",
   "uiAgenda.notities": "Notizen",
   "uiAgenda.set": "Set",
+  "uiAgenda.setVanaf": "Set ab {time}",
   "uiAgenda.geenSetlijstGekoppeldDanRekent": "Keine Setliste verknüpft: Dann rechnet der Ablaufplan keine Setzeiten aus.",
   "uiAgenda.draaiboek": "Ablaufplan ·",
   "uiAgenda.setOpHetPodium": "Set auf der Bühne",
