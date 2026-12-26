@@ -309,7 +309,7 @@ try {
   await p.click(`${box(sid)} [data-machine-pause]`);
   check(await p.until(`const c=document.querySelector('${box(sid)}');return !!c?.querySelector('[data-paused]')&&c.querySelector('[data-machine-pause]').textContent.includes('Hervatten')`, 8000),
     'Pauzeren: the card says Gepauzeerd and offers Hervatten');
-  check(await p.ev(`const c=document.querySelector('${box(sid)}');return c.querySelector('[data-duty="job:peaks"]').checked&&c.querySelector('[data-pause-note]').textContent.includes('Krijgt geen nieuw werk')&&c.querySelector('[data-pause-note]').textContent.includes('blijven aangevinkt')`),
+  check(await p.until(`const c=document.querySelector('${box(sid)}');return !!c&&!!c.querySelector('[data-pause-note]')&&c.querySelector('[data-duty="job:peaks"]').checked&&c.querySelector('[data-pause-note]').textContent.includes('Krijgt geen nieuw werk')&&c.querySelector('[data-pause-note]').textContent.includes('blijven aangevinkt')`),
     'its duties stay ticked and the note says what a pause means');
   check(sql(`SELECT paused_at>0 FROM machines WHERE id='${sid}'`) === '1' && sql(`SELECT count(*) FROM placement_machines WHERE machine_id='${sid}'`) === '1', 'the pause is stored and the duty kept');
   await sleep(2100); // the placement cache
