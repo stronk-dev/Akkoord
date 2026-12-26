@@ -117,6 +117,25 @@ try {
   const lines = `return [...document.querySelectorAll('#vAfspraak [data-b=draaiboek] .gs-time dt')].map((d,i)=>d.textContent+' '+document.querySelectorAll('#vAfspraak [data-b=draaiboek] .gs-time dd b')[i].textContent).join('|')`;
   check(await A.until(`return (${lines.replace('return ', '')})==='17:30 Laden|18:15 Soundcheck|20:00 Deuren open|20:30 Set 1|20:37 Pauze|20:52 Set 2|20:57 Einde|23:00 Uiterlijk klaar'`, 8000), 'set times computed from the setlist (durations, the break)', await A.ev(lines));
   check(await A.ev(`return [...document.querySelectorAll('#vAfspraak [data-b=draaiboek] .gs-songs li')].map(l=>l.querySelector('.t').textContent).join(' ')==='20:30 20:34 20:37 20:52'`), 'each song has its planned time');
+  // A date with a set and no start time: the songs carry no empty time column (it left a 48 px gap on a phone).
+  {
+    const bare = (await A.ev(req('POST', '/api/planner/events', { day: DAY, part: 'middag', kind: 'optreden', place: 'Het Plein', setlist: set.id }))).j;
+    await A.go(`/afspraak/${bare.id}?fase=voor`);
+    await A.until(`return document.querySelectorAll('#vAfspraak [data-b=draaiboek] .gs-songs li').length===4`, 8000);
+    for (const w of [390, 1440]) {
+      await A.size(w, w === 390 ? 844 : 900);
+      check(await A.ev(`const ol=document.querySelector('#vAfspraak [data-b=draaiboek] .gs-songs');return !ol.querySelector('.t')&&[...ol.children].every(li=>li.textContent.trim()!=='')`), `${w}: a set without a start time has no empty time column`);
+      if (process.env.E2E_SHOTS) for (const dark of [false, true]) {
+        await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] });
+        await A.ev(`document.querySelector('#vAfspraak [data-b=draaiboek] .gs-songs')?.scrollIntoView({block:'center'})`);
+        await A.shot(`${process.env.E2E_SHOTS}/gig-set-zonder-tijd-${w}${dark ? '-dark' : ''}.png`);
+      }
+    }
+    await A.send('Emulation.setEmulatedMedia', { features: [] });
+    await A.size(1280, 860);
+    await A.go(`/afspraak/${ev.id}?fase=voor`);
+    await A.until(`return !!document.querySelector('#vAfspraak [data-b=draaiboek] .gs-songs .t')`, 8000);
+  }
   check(await A.ev(`return !!document.querySelector('#vAfspraak [data-b=draaiboek] a[href^="tel:"]')&&!!document.querySelector('#vAfspraak [data-b=draaiboek] a[href^="/band/podiumplan?event="]')`), 'contact phone and the stage plot link on the sheet');
   await A.ev(`window.__printed=0;window.print=()=>{window.__printed++}`);
   await A.click('#vAfspraak [data-b=draaiboek] [data-g=print]');
