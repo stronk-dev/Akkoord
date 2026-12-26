@@ -13,7 +13,7 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { toSegments } from '../../web/src/music/timeline.ts';
-import { page as newPage, check, finish } from './cdp.mjs';
+import { page as newPage, check, finish, sleep } from './cdp.mjs';
 const [BASE, INV] = process.argv.slice(2);
 const FILES = ['tone.mp3', 'tone.aac', 'tone.m4a', 'tone-frag.m4a', 'tone.flac', 'tone.opus.ogg', 'tone.vorbis.ogg', 'tone.webm'];
 
@@ -37,6 +37,16 @@ try {
     // Keep everything (a tone is no song: the proposal skips it all), then export.
     await A.until(`const b=document.querySelector('#reSide .re-segs button.skip');if(!b)return true;b.click();document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'o',bubbles:true}));return false`, 8000);
     await A.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.skips.length===0`, 8000);
+    // Kept everything, then Opnieuw voorstellen on a fresh page (the analysis runs again, its answer comes later):
+    // the answer is a suggestion; it must not skip the parts the editor just kept.
+    await A.go(`/opnames/${id}/bewerken`);
+    await A.until(`return document.querySelector('#reSugg [data-e=propose]')`);
+    await A.ev(`window.__toasts=[];new MutationObserver(()=>{const t=document.getElementById('toast');if(t&&t.textContent)__toasts.push(t.textContent)}).observe(document.body,{subtree:true,childList:true,characterData:true});
+      document.getElementById('reSugg').open=true;document.querySelector('#reSugg [data-e=propose]').click()`);
+    const answered = await A.until(`return __toasts.find(t=>/Inschatting klaar|nummers? gevonden|Geen nummers gevonden/.test(t))`, 20000);
+    await sleep(1500);
+    const kept = await A.ev(`return (await (await fetch('/api/recordings/${id}')).json()).skips.length`);
+    check(answered && kept === 0, `${name}: Opnieuw voorstellen after keeping everything only suggests (nothing is skipped by itself)`, { answered, kept });
     await A.click('[data-e=done]');
     await A.until(`return document.querySelector('#rMain [data-a=export]')`);
     await A.click('[data-a=export]');
