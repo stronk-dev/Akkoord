@@ -92,6 +92,11 @@ try {
   await A.click('#rNew'); await pickOrigin(A);
   await A.until(`return !!document.querySelector('#rForm')`);
   const night = await A.ev(`const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')`);
+  // The file-time clock goes out first and the recorder's own start after it; hold the first on a
+  // slow network, so it arrives last: the recorder's start must still be the clock.
+  await A.ev(`if(!window.__slowClock){window.__slowClock=1;const f=window.fetch;window.fetch=function(u,o){
+    if(String(u.url||u).includes('/api/media/clock')&&String(o?.body||'').includes('file_end'))return new Promise(r=>setTimeout(r,1500)).then(()=>f.call(this,u,o));
+    return f.call(this,u,o)}}`);
   await A.ev(`const rate=8000,sec=6,data=new Int16Array(rate*sec);let seed=3;
     for(let i=0;i<data.length;i++){seed=(seed*1664525+1013904223)>>>0;data[i]=((seed>>>16)&255)-128}
     const enc=new TextEncoder(),parts=[];
