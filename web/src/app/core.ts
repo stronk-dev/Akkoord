@@ -919,6 +919,20 @@ export function anchorPopup(el: HTMLElement, r: DOMRect, opts: { align?: 'start'
 export type CtxItem = '-' | { action?: string; label: string; icon?: string; lead?: string; hint?: string; kbd?: string; badge?: string | number; dot?: boolean; run?: () => void; sub?: CtxItem[]; on?: boolean; danger?: boolean; off?: boolean };
 type MenuAt = { x: number; y: number } | { anchor: HTMLElement; align?: 'start' | 'end' };
 let ctxClose: (() => void) | null = null;
+// A live update can redraw the list a menu was opened from (a bandmate's change elsewhere): its trigger
+// is then replaced by the same button drawn again. That one is the trigger: same tag, same attributes
+// (its state, look and tip aside), and the only one on the page. A trigger whose attributes hold a
+// position (a row index that moves when a row is added above) names itself in data-menu-key instead.
+const SIG_SKIP = /^(aria-expanded|aria-pressed|aria-current|class|style|tabindex|title|data-tip|disabled|hidden)$/;
+const sigAttrs = (el: Element) => el.hasAttribute('data-menu-key') ? [el.getAttributeNode('data-menu-key')!] : [...el.attributes].filter(a => !SIG_SKIP.test(a.name));
+const triggerSig = (el: Element) => el.tagName + '\n' + sigAttrs(el).map(a => a.name + '=' + a.value).sort().join('\n');
+function redrawnTrigger(old: HTMLElement, sig: string): HTMLElement | null {
+  const attrs = sigAttrs(old);
+  if (!attrs.length && !old.id) return null; // nothing tells two plain buttons apart
+  const sel = old.tagName.toLowerCase() + attrs.map(a => `[${CSS.escape(a.name)}="${CSS.escape(a.value)}"]`).join('');
+  const found = [...document.querySelectorAll<HTMLElement>(sel)].filter(el => el !== old && triggerSig(el) === sig);
+  return found.length === 1 ? found[0] : null;
+}
 let lastShut: { el: HTMLElement | null; t: number } = { el: null, t: 0 };
 
 function menuEl(items: CtxItem[], label: string) {
@@ -939,13 +953,14 @@ function menuEl(items: CtxItem[], label: string) {
 export type MenuOpts = { sheet?: boolean; focus?: number; statuses?: string[]; dialog?: HTMLDialogElement; origin?: HTMLElement };
 /** Opens a menu at a point (context menu) or against a trigger. Returns a closer. */
 export function openMenu(items: CtxItem[], at: MenuAt, label = uiText('context.actions'), opts: MenuOpts = {}): () => void {
-  const anchor = 'anchor' in at ? at.anchor : null;
+  let anchor = 'anchor' in at ? at.anchor : null;
+  const anchorSig = anchor ? triggerSig(anchor) : '';
   // A click on the trigger of an open menu closes it (the pointerdown already did): don't reopen.
   if (anchor && lastShut.el === anchor && Date.now() - lastShut.t < 600) { lastShut = { el: null, t: 0 }; return () => {} }
   lastShut = { el: null, t: 0 };
   ctxClose?.(); tipHide();
   const identity = owner();
-  const back = (anchor ?? document.activeElement) as HTMLElement | null;
+  let back = (anchor ?? document.activeElement) as HTMLElement | null;
   const stack: { m: HTMLElement; release: (restore: boolean) => void; items: CtxItem[]; from?: HTMLButtonElement }[] = [];
   let hoverT = 0;
   const btns = (m: HTMLElement) => [...m.querySelectorAll<HTMLButtonElement>(':scope>button:not([disabled])')];
@@ -956,6 +971,7 @@ export function openMenu(items: CtxItem[], at: MenuAt, label = uiText('context.a
   const close = (focusBack = false) => {
     clearTimeout(hoverT); closeFrom(0);
     document.removeEventListener('pointerdown', out, true); removeEventListener('blur', onBlur); removeEventListener('resize', onBlur); removeEventListener('scroll', onScroll, true);
+    redraws?.disconnect();
     anchor?.setAttribute('aria-expanded', 'false');
     removeEventListener('popstate', onBlur);
     opts.dialog?.removeEventListener('close', onBlur);
@@ -965,11 +981,30 @@ export function openMenu(items: CtxItem[], at: MenuAt, label = uiText('context.a
   const onBlur = () => close();
   const sheet = !opts.dialog && matchMedia(PHONE).matches;
   // The trigger, or the row a context menu was opened on.
-  const origin = anchor ?? opts.origin ?? null;
-  const openedAt = origin?.getBoundingClientRect();
+  let origin = anchor ?? opts.origin ?? null;
+  let openedAt = origin?.getBoundingClientRect();
+  // The trigger was redrawn (see redrawnTrigger): follow the new one and stay open; the scroll that
+  // comes with the redraw (the page grew, the browser keeps the row in place) is not the person's.
+  let redrawnAt = -1e9;
+  const place0 = () => { if (anchor && !sheet && stack[0]) anchorPopup(stack[0].m, anchor.getBoundingClientRect(), { align: (at as { align?: 'start' | 'end' }).align }) };
+  const follow = () => {
+    if (!anchor || anchor.isConnected) return !!anchor;
+    const next = redrawnTrigger(anchor, anchorSig);
+    if (!next) return false;
+    if (back === anchor) back = next;
+    anchor = origin = next;
+    anchor.setAttribute('aria-expanded', 'true');
+    redrawnAt = performance.now();
+    if (!sheet) { closeFrom(1); place0() } // a submenu beside the old spot goes; a phone sheet keeps its level
+    openedAt = anchor.getBoundingClientRect();
+    return true;
+  };
+  const redraws = anchor ? new MutationObserver(() => { if (anchor && !anchor.isConnected) follow() }) : null;
   const onScroll = (e: Event) => {
     const target = e.target;
     if (target instanceof Node && stack.some(s => s.m.contains(target))) return;
+    if (anchor && !anchor.isConnected && !follow()) { close(); return }
+    if (anchor && performance.now() - redrawnAt < 600) { place0(); openedAt = anchor.getBoundingClientRect(); return }
     // A late scroll can arrive after a tap, or scroll messages under a sticky
     // header. A panel that grows above a row makes the browser scroll to keep
     // the row in place (scroll anchoring). Keep the menu while its trigger or
@@ -1074,6 +1109,7 @@ export function openMenu(items: CtxItem[], at: MenuAt, label = uiText('context.a
   open(items, 0, m => sheet ? m.classList.add('sheet') : anchor ? anchorPopup(m, anchor.getBoundingClientRect(), { align: (at as { align?: 'start' | 'end' }).align }) : placePopup(m, (at as { x: number }).x, (at as { y: number }).y));
   if (anchor) anchor.setAttribute('aria-expanded', 'true');
   setTimeout(() => { if (!stack.length) return; document.addEventListener('pointerdown', out, true); addEventListener('blur', onBlur); addEventListener('resize', onBlur); addEventListener('scroll', onScroll, true) });
+  redraws?.observe(document.body, { childList: true, subtree: true });
   addEventListener('popstate', onBlur);
   opts.dialog?.addEventListener('close', onBlur);
   // A mounted view can dispose its old menu after another view opened one.

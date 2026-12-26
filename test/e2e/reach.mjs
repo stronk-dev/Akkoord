@@ -477,11 +477,37 @@ async function runStep(p, s, vp) {
     await settle(p);
     return rec;
   }
+  const nav = await navWatch(p), asked = nav.req;
   const r = await act(p, s.spec, s.op === 'type' ? (s.enter ? 'enter' : 'type') : ['paste','replace','undo','ctx'].includes(s.op) ? s.op : 'click', s.text);
   rec.scrolled = !!r?.scrolled;
   rec.ok = true;
   await settle(p);
+  // The tap asked for a fresh page (a band switch does, bands.ts switchTo): a person waits for it to come
+  // in before the next tap. On a busy runner it can take longer than settle's look at the old page.
+  if (nav.req > asked) {
+    const end = Date.now() + 20000;
+    while (nav.loaded < nav.req && Date.now() < end) await sleep(100);
+    await p.until(`return document.readyState==='complete'&&document.body.dataset.ready==='1'`, STEP_WAIT).catch(() => {});
+    await settle(p);
+  }
   return rec;
+}
+
+// Navigations the page itself asks for (location.assign, a reload), per tab: requested and loaded.
+const navs = new Map();
+async function navWatch(p) {
+  let w = navs.get(p.sessionId);
+  if (w) return w;
+  w = { main: null, req: 0, loaded: 0 };
+  navs.set(p.sessionId, w);
+  listeners.add(m => {
+    if (m.sessionId !== p.sessionId) return;
+    if (m.method === 'Page.frameRequestedNavigation' && w.main && m.params.frameId === w.main && m.params.disposition === 'currentTab') w.req++;
+    else if (m.method === 'Page.frameNavigated' && !m.params.frame.parentId) w.main = m.params.frame.id;
+    else if (m.method === 'Page.loadEventFired') w.loaded = w.req;
+  });
+  w.main = (await p.send('Page.getFrameTree').catch(() => null))?.frameTree.frame.id ?? null;
+  return w;
 }
 
 // The shortest of the journey's paths (steps, then any alts) from `from`.
