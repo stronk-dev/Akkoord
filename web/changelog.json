@@ -5,7 +5,8 @@
     "title": "Doortypen terwijl de pagina bijwerkt",
     "items": [
       "Typ je ergens in een veld en verandert een bandgenoot ondertussen iets op dezelfde pagina, dan blijf je in je veld: wat je typte blijft staan en de cursor staat waar hij stond. Dat geldt op elke pagina, bijvoorbeeld bij Liedje toevoegen in een set en bij Over de band op de bandpagina.",
-      "Had je een uitklapdeel open en typ je ondertussen verder, dan blijft dat deel open als de pagina opnieuw wordt getekend."
+      "Had je een uitklapdeel open en typ je ondertussen verder, dan blijft dat deel open als de pagina opnieuw wordt getekend.",
+      "Open je een opmerking bij een take, dan schuift het venster van de opmerking nu altijd boven de speler onderin. Eerder kon de speler, als die net later verscheen, over het venster heen vallen."
     ]
   },
   {
