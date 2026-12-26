@@ -30,7 +30,7 @@ async function keepTyping(p, done, ms = 9000) {
   for (let i = 0; i < 3; i++) { await press(p, 'b'); typed += 'b'; await sleep(40) }
   return typed;
 }
-const state = (p, sel) => p.ev(`const e=document.querySelector(${JSON.stringify(sel)});const a=document.activeElement;return {focused:!!e&&a===e,active:a?.id||a?.tagName,value:e?.value,caret:e?[e.selectionStart,e.selectionEnd]:null,len:e?.value.length}`);
+const state = (p, sel) => p.ev(`const e=document.querySelector(${JSON.stringify(sel)});const a=document.activeElement;return {focused:!!e&&a===e,active:a?.id||a?.tagName,value:e?.value,caret:e?[e.selectionStart,e.selectionEnd]:null,len:e?.value.length,shown:e?e.getClientRects().length:0}`);
 
 try {
   const A = await page(BASE), B = await page(BASE);
@@ -89,7 +89,8 @@ try {
   }
 
   // ---- 3. Band → Instellingen: Wat er gebeurt open while the band name is being typed ----
-  for (const [w, h] of [[390, 844], [1440, 900]]) {
+  // (Wide only: a phone shows one group of Instellingen at a time, and the name and Opheffen are in two.)
+  for (const [w, h] of [[1440, 900]]) {
     await A.size(w, h);
     await A.go('/band/instellingen');
     await A.until(`const f=document.getElementById('bNameIn');if(f&&!f.getClientRects().length)document.querySelector('[data-unfold=bandnaam]')?.click();return !!f&&!!f.getClientRects().length`);

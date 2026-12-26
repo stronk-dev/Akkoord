@@ -226,18 +226,17 @@ export function caretOf(f: TypedLike): [number, number, string] | null {
 interface DrawnLike extends TypedLike { defaultValue: string }
 /** A redraw drew the field again as the page first drew it, over what the person typed in it: the same
  *  starting text, the new one untouched, the old one changed by the person. Their text goes back.
- *  (Only while they did not send it themselves: no Enter or other step in the field, none of their own
- *  changes went out since they began; a send that empties its field is their own step.) */
+ *  (Only while they did not send it themselves: no Enter or other step in the field; a send that
+ *  empties its field is their own step.) */
 export function redrawnBlank(lost: DrawnLike, next: DrawnLike): boolean {
   if (!isTextField(next) || next === lost || next.tagName.toUpperCase() !== lost.tagName.toUpperCase() || (next.type ?? '') !== (lost.type ?? '')) return false;
   return next.defaultValue === lost.defaultValue && next.value === next.defaultValue && lost.value !== lost.defaultValue;
 }
 
-let writing = 0;
-// committed: a key in the field that is a step of its own (Enter in a one-line field, Ctrl+Enter, Escape);
-// wrote: one of the person's own changes went out since they started in the field. Either makes a
-// field drawn empty their own send, not a bandmate's redraw.
-let typed: { el: HTMLInputElement | HTMLTextAreaElement; key: FieldKey; committed: boolean; wrote: boolean } | null = null;
+// committed: a key in the field that is a step of its own (Enter in a one-line field, Ctrl+Enter, Escape):
+// a field drawn empty after it is their own send, not a redraw over their typing. (A send by a tap is a
+// click elsewhere, which lets go of the field altogether.)
+let typed: { el: HTMLInputElement | HTMLTextAreaElement; key: FieldKey; committed: boolean } | null = null;
 let lostAt = 0;
 
 function keyOf(el: Element): FieldKey {
@@ -264,13 +263,13 @@ function restoreTyped() {
   const next = (t.el.isConnected ? t.el : findAgain(t.key, document, t.el.value)) as HTMLInputElement | HTMLTextAreaElement | null;
   if (!next || !next.getClientRects().length || next.disabled) return; // maybe in the next draw
   const same = next === t.el || sameField(t.el, next);
-  const retype = !same && !t.committed && !t.wrote && redrawnBlank(t.el, next);
+  const retype = !same && !t.committed && redrawnBlank(t.el, next);
   if (!same && !retype) return;
   const caret = caretOf(t.el);
   if (retype) { next.value = t.el.value; next.dispatchEvent(new Event('input', { bubbles: true })) } // the page follows the text as if typed
   next.focus({ preventScroll: true });
   if (caret) try { next.setSelectionRange(caret[0], caret[1], caret[2] as 'forward' | 'backward' | 'none') } catch { /* a number field has no caret */ }
-  typed = { el: next, key: t.key, committed: false, wrote: false };
+  typed = { el: next, key: t.key, committed: false };
   lostAt = 0;
 }
 
@@ -279,12 +278,11 @@ let keeping = false;
 export function initKeepTyping() {
   if (keeping || typeof MutationObserver !== 'function' || typeof document === 'undefined') return;
   keeping = true;
-  addEventListener('akkoord-writing', e => { const n = (e as CustomEvent<number>).detail; if (n > writing && typed) typed.wrote = true; writing = n });
   addEventListener('keydown', e => { if (typed && e.target === typed.el && !typingKey(e)) typed.committed = true }, true);
   addEventListener('focusin', e => {
     const el = e.target as Element;
     if (typed && el === typed.el) return;
-    typed = isTextField(el) ? { el: el as HTMLInputElement | HTMLTextAreaElement, key: keyOf(el), committed: false, wrote: false } : null;
+    typed = isTextField(el) ? { el: el as HTMLInputElement | HTMLTextAreaElement, key: keyOf(el), committed: false } : null;
     lostAt = 0;
   }, true);
   // A tap elsewhere is the person's own next step (also where a tap moves no focus, as on Safari); a scroll is not.
