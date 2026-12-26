@@ -923,14 +923,25 @@ let ctxClose: (() => void) | null = null;
 // is then replaced by the same button drawn again. That one is the trigger: same tag, same attributes
 // (its state, look and tip aside), and the only one on the page. A trigger whose attributes hold a
 // position (a row index that moves when a row is added above) names itself in data-menu-key instead.
-const SIG_SKIP = /^(aria-expanded|aria-pressed|aria-current|class|style|tabindex|title|data-tip|disabled|hidden)$/;
+// Two such buttons (one per block) are told apart by the nearest block above that names itself.
+const SIG_SKIP = /^(aria-expanded|aria-pressed|aria-current|class|style|tabindex|title|data-tip|disabled|hidden|data-armed|data-label)$/;
 const sigAttrs = (el: Element) => el.hasAttribute('data-menu-key') ? [el.getAttributeNode('data-menu-key')!] : [...el.attributes].filter(a => !SIG_SKIP.test(a.name));
-const triggerSig = (el: Element) => el.tagName + '\n' + sigAttrs(el).map(a => a.name + '=' + a.value).sort().join('\n');
-function redrawnTrigger(old: HTMLElement, sig: string): HTMLElement | null {
-  const attrs = sigAttrs(old);
-  if (!attrs.length && !old.id) return null; // nothing tells two plain buttons apart
-  const sel = old.tagName.toLowerCase() + attrs.map(a => `[${CSS.escape(a.name)}="${CSS.escape(a.value)}"]`).join('');
-  const found = [...document.querySelectorAll<HTMLElement>(sel)].filter(el => el !== old && triggerSig(el) === sig);
+const ownSig = (el: Element) => el.tagName + '\n' + sigAttrs(el).map(a => a.name + '=' + a.value).sort().join('\n');
+function scopeSig(el: Element) {
+  for (let up = el.parentElement; up && up !== document.body; up = up.parentElement)
+    if (up.id || [...up.attributes].some(a => a.name.startsWith('data-') && !SIG_SKIP.test(a.name))) return ownSig(up);
+  return '';
+}
+export type TriggerKey = { sel: string; sig: string; scope: string } | null;
+export function triggerKey(el: HTMLElement): TriggerKey {
+  const attrs = sigAttrs(el);
+  if (!attrs.length) return null; // nothing tells two plain buttons apart
+  return { sel: el.tagName.toLowerCase() + attrs.map(a => `[${CSS.escape(a.name)}="${CSS.escape(a.value)}"]`).join(''), sig: ownSig(el), scope: scopeSig(el) };
+}
+export function redrawnTrigger(key: TriggerKey): HTMLElement | null {
+  if (!key) return null;
+  let found = [...document.querySelectorAll<HTMLElement>(key.sel)].filter(el => ownSig(el) === key.sig);
+  if (found.length > 1) found = found.filter(el => scopeSig(el) === key.scope);
   return found.length === 1 ? found[0] : null;
 }
 let lastShut: { el: HTMLElement | null; t: number } = { el: null, t: 0 };
@@ -954,7 +965,7 @@ export type MenuOpts = { sheet?: boolean; focus?: number; statuses?: string[]; d
 /** Opens a menu at a point (context menu) or against a trigger. Returns a closer. */
 export function openMenu(items: CtxItem[], at: MenuAt, label = uiText('context.actions'), opts: MenuOpts = {}): () => void {
   let anchor = 'anchor' in at ? at.anchor : null;
-  const anchorSig = anchor ? triggerSig(anchor) : '';
+  const anchorKey = anchor ? triggerKey(anchor) : null;
   // A click on the trigger of an open menu closes it (the pointerdown already did): don't reopen.
   if (anchor && lastShut.el === anchor && Date.now() - lastShut.t < 600) { lastShut = { el: null, t: 0 }; return () => {} }
   lastShut = { el: null, t: 0 };
@@ -989,7 +1000,7 @@ export function openMenu(items: CtxItem[], at: MenuAt, label = uiText('context.a
   const place0 = () => { if (anchor && !sheet && stack[0]) anchorPopup(stack[0].m, anchor.getBoundingClientRect(), { align: (at as { align?: 'start' | 'end' }).align }) };
   const follow = () => {
     if (!anchor || anchor.isConnected) return !!anchor;
-    const next = redrawnTrigger(anchor, anchorSig);
+    const next = redrawnTrigger(anchorKey);
     if (!next) return false;
     if (back === anchor) back = next;
     anchor = origin = next;
@@ -1267,8 +1278,19 @@ export function fitTabs(bar: HTMLElement) {
 /** Two-click confirm on a button (no modal dialogs). */
 export function arm(btn: HTMLElement, label: string, run: () => void) {
   if (btn.dataset.armed) { delete btn.dataset.armed; btn.textContent = btn.dataset.label!; run(); return }
-  btn.dataset.label = btn.textContent!; btn.dataset.armed = '1'; btn.textContent = label;
-  setTimeout(() => { if (btn.dataset.armed) { delete btn.dataset.armed; btn.textContent = btn.dataset.label! } }, 4000);
+  // A live redraw can draw the button anew between the two taps: the new one stays armed (see redrawnTrigger),
+  // so the second tap still confirms.
+  const key = triggerKey(btn);
+  let cur = btn;
+  const set = (b: HTMLElement) => { b.dataset.label = b.textContent!; b.dataset.armed = '1'; b.textContent = label };
+  set(btn);
+  const redraws = key ? new MutationObserver(() => {
+    if (cur.isConnected || !cur.dataset.armed) return;
+    const next = redrawnTrigger(key);
+    if (next && !next.dataset.armed) { set(next); cur = next }
+  }) : null;
+  redraws?.observe(document.body, { childList: true, subtree: true });
+  setTimeout(() => { redraws?.disconnect(); if (cur.dataset.armed) { delete cur.dataset.armed; cur.textContent = cur.dataset.label! } }, 4000);
 }
 
 export async function copy(text: string): Promise<boolean> {
