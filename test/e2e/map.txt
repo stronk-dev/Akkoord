@@ -2958,6 +2958,11 @@ internal/server/setlists.go     achterdehand
 # Achter de hand beyond the set panel (M44): Setlijsten, Liedjes, Vul aan, Gespeeld, Podium followers and sub nights.
 test/e2e/setdraft.mjs           SELF
 test/e2e/redrawmenu.mjs         SELF
+test/e2e/redrawkeep.mjs         SELF
+web/src/app/keepview.ts         redrawkeep bandclose
+web/src/app/setlists.ts         redrawkeep
+web/src/app/bandpage.ts         redrawkeep
+web/src/app/band.ts             redrawkeep
 web/src/app/songs.ts            redrawmenu
 web/src/app/recordings.ts       redrawmenu
 web/src/app/setdraftpure.ts     setdraft

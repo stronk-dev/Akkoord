@@ -302,7 +302,7 @@ try {
   await lies.go(rpn?.path ?? '/liedjes');
   const ready = await lies.until(`const p=document.getElementById('rmPop'),a=document.getElementById('recAudio'),m=document.getElementById('recMini');
     if(!p||p.hidden||!m||m.hidden||!a.src.includes('/${rec}/')||!p.textContent.includes('klinkt al goed'))return;const r=p.getBoundingClientRect(),q=m.getBoundingClientRect();
-    return {text:p.textContent,paused:a.paused,t:a.currentTime,play:!!m.querySelector('[data-m=play]'),overlap:r.bottom>q.top+1&&r.top<q.bottom-1}`, 12000);
+    return {text:p.textContent,paused:a.paused,t:a.currentTime,play:!!m.querySelector('[data-m=play]'),overlap:r.bottom>q.top+1&&r.top<q.bottom-1,pop:[Math.round(r.top),Math.round(r.bottom)],dock:[Math.round(q.top),Math.round(q.bottom)],focus:document.activeElement?.id||document.activeElement?.tagName}`, 12000);
   check(!!ready && ready.text.includes('hier de 2e stem') && ready.text.includes('0:02–0:05') && ready.paused && Math.abs(ready.t - 2) < 0.4 && ready.play,
     '390: the reply\'s notice opens the song at the take remark, the take ready in the dock at 0:02, paused (J6)', ready);
   check(ready?.overlap === false, '390: the popover and the dock do not cover each other', ready);
