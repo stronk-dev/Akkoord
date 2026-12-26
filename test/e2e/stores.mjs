@@ -146,10 +146,15 @@ try {
   await shots(p, 'counts', box);
 
   // ---- each store its own switch ----
-  // Off takes two taps; the second must reach the armed switch, not one the box drew again in between.
-  await p.click(`${box} [data-seal="s3"] [data-seal-switch]`);
-  if (!await p.until(`return !!document.querySelector('${box} [data-seal="s3"] [data-seal-switch][data-armed]')`, 5000))
-    await p.click(`${box} [data-seal="s3"] [data-seal-switch]`);
+  // Off takes two taps. The box can be drawn again between them (here: kelder's count finishing): the
+  // switch drawn anew stays armed, so the second tap still switches off.
+  await p.ev(`const b=document.querySelector('${box} [data-seal="s3"] [data-seal-switch]');window.__sw=b;b.click()`);
+  check(await p.until(`return !!document.querySelector('${box} [data-seal="s3"] [data-seal-switch][data-armed]')`, 5000), 'the first tap arms S3\'s switch');
+  await p.click(`${box} [data-seal="machine"] [data-seal-recount]`);
+  const redrawn = await p.until(`return !window.__sw.isConnected&&!!document.querySelector('${box} [data-seal="s3"] [data-seal-switch]')`, 3500);
+  if (redrawn) check(await p.ev(`return !!document.querySelector('${box} [data-seal="s3"] [data-seal-switch][data-armed]')`), 'the box drew again: S3\'s switch is still armed',
+    await p.ev(`return document.querySelector('${box} [data-seal="s3"] [data-seal-switch]')?.outerHTML`));
+  else console.log('note: the box did not draw again within the arming time');
   await p.click(`${box} [data-seal="s3"] [data-seal-switch]`);
   check(await p.until(`return document.querySelector('${box} [data-seal="s3"]')?.dataset.on==='0'&&document.querySelector('${box} [data-seal="machine"]')?.dataset.on==='1'`, 15000),
     'switching S3 off leaves kelder\'s encryption on');
