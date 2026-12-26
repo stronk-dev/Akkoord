@@ -73,7 +73,14 @@ try {
   const revs0 = (await call(A, 'GET', `/api/songs/${song.id}/revisions`)).j.length;
   await A.click(`.ritem[data-id="${i1}"] [data-a=promote]`);
   await A.until(`return [...document.querySelectorAll('.rprom option')].some(o=>o.textContent==='Refrein')`);
-  await A.ev(`const s=document.querySelector('.rprom select');s.value='Refrein';s.dispatchEvent(new Event('change',{bubbles:true}))`);
+  await A.ev(`const s=document.querySelector('.rprom select');s.value='Refrein';s.dispatchEvent(new Event('change',{bubbles:true}));window.__prom=s`);
+  // B writes another note meanwhile: A's agenda draws again, the section A picked stays picked.
+  await B.send('Page.bringToFront');
+  await B.type(`.rnote[data-id="${i1}"] textarea`, 'en zachter in het eind');
+  await B.ev(`document.querySelector('.rnote[data-id="${i1}"]').requestSubmit()`);
+  await A.send('Page.bringToFront');
+  check(await A.until(`return document.querySelector('.ritem[data-id="${i1}"] .rnotes')?.textContent.includes('zachter in het eind')&&!window.__prom.isConnected`), 'promote: a note from B redraws the agenda while A picks a section');
+  check(await A.ev(`return document.querySelector('.rprom select')?.value`) === 'Refrein', 'promote: the picked section survives the redraw', await A.ev(`return document.querySelector('.rprom select')?.value`));
   await A.click(`.rprom [data-a=doprom]`);
   const body = await A.until(`const d=await (await fetch('/api/songs/${song.id}')).json();return d.body.includes('> samen')&&d.body`);
   check(body && body.includes('[Refrein]\n> samen stoppen op 4\nF'), 'promote: "> note" under [Refrein] in the song text', body);
