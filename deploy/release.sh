@@ -1,14 +1,16 @@
 #!/bin/sh
-# make release: name what is on master. Checks master is clean and the tests
-# pass on a clean checkout of HEAD (tracked files only, in a temporary worktree), turns docs/CHANGELOG.md's "## Onuitgebracht" section into a dated
+# make release: name what is on master. Checks master is clean, turns
+# docs/CHANGELOG.md's "## Onuitgebracht" section into a dated
 # release section, does the same with the admin note in
 # internal/version/adminnotes.md (refused without a Dutch "nl:" line, shown in
 # Beheer under the running version), commits that, and creates a local annotated calendar tag
 # (v2026.12.16; v2026.12.16.2 for a second release on the same day).
 # Nothing is pushed: run `git push --atomic origin master refs/tags/$tag` yourself.
-# RELEASE_E2E=1 also runs the full browser suite first.
+# It runs no test suite on this machine: every landing on master is verified
+# on the remote runner first (AGENTS.md, Test scope and handoff).
+# RELEASE_VERIFY=1 runs `make verify-remote` (unit, vet, browser) first.
 #
-# README images: after the tests, when anything the gallery shows changed since
+# README images: when anything the gallery shows changed since
 # the last commit that touched docs/img, it runs the remote gallery job,
 # which installs only the images that really changed (gallery.mjs), and puts
 # them in the release commit. SKIP_SHOTS=1 explicitly skips the refresh.
@@ -35,17 +37,6 @@ die() { echo "release: $*" >&2; exit 1; }
 clean() {
   [ "$(git rev-parse HEAD)" = "$head" ] && [ -z "$(git status --porcelain)" ] || die "checkout changed or dirty"
 }
-# The tests run on a clean checkout of HEAD in a temporary worktree: only
-# committed, tracked code counts, never untracked or git-excluded local files
-# (private notes, scratch packages) or uncommitted edits.
-test_head() {
-  src=$(mktemp -d "${TMPDIR:-/tmp}/akkoord-release.XXXXXX") || die "cannot make a temporary folder"
-  git worktree add -q --detach "$src" "$head" || { rmdir "$src"; die "cannot check out $head for the tests"; }
-  status=0
-  (cd "$src" && make test "$@") || status=$?
-  git worktree remove --force "$src" || echo "release: remove the test checkout $src yourself (git worktree remove --force $src)" >&2
-  return "$status"
-}
 read_remote() {
   refs=$(git ls-remote origin refs/heads/master 'refs/tags/v*') || die "cannot read origin"
   [ "$(printf '%s\n' "$refs" | awk '$2=="refs/heads/master"{print $1}')" = "$head" ] || die "HEAD differs from origin/master"
@@ -65,7 +56,7 @@ check_tag() {
   fi
 }
 if ! git diff --quiet HEAD -- 2>/dev/null; then
-  die "uncommitted changes to tracked files; commit or stash them first (the release tests only committed code)"
+  die "uncommitted changes to tracked files; commit or stash them first"
 fi
 mode=${1:-local}
 branch=$(git rev-parse --abbrev-ref HEAD)
@@ -108,9 +99,10 @@ else
     tag="v$day.$n"; n=$((n+1))
   done
 fi
-echo "release: testing before $tag"
-test_head || { echo "release: make test failed" >&2; exit 1; }
-if [ "${RELEASE_E2E:-}" = 1 ]; then make e2e || { echo "release: make e2e failed" >&2; exit 1; }; fi
+if [ "${RELEASE_VERIFY:-}" = 1 ]; then
+  echo "release: verifying $head remotely before $tag"
+  make verify-remote || { echo "release: make verify-remote failed" >&2; exit 1; }
+fi
 clean
 if [ "$mode" = --reviewed ]; then
   read_remote
