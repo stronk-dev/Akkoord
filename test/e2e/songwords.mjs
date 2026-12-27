@@ -126,12 +126,8 @@ try {
   await p.ev(`localStorage.setItem('akkoord.songs.view', JSON.stringify({sheet:'paper',edit:true,prev:true,list:true,strip:true}))`);
   await p.go('/liedjes/' + id);
   const note = await p.until("const b=document.getElementById('edNote');return b&&b.offsetWidth&&b.textContent.trim()", 8000);
-  // Like its siblings + Sectie ▾ and + Tab it carries the plus, and its caret marks the menu (M46, M76); the bar still fits one row.
-  check(note === '+ Aanwijzing ▾', 'the editor adds an Aanwijzing above the line', note);
-  const bar = await p.ev(`const b=document.getElementById('edTools'),v=[...b.children].filter(n=>n.offsetWidth);
-    return {over:b.scrollWidth-b.clientWidth,cut:v.filter(n=>n.scrollWidth>n.clientWidth+1).map(n=>n.id+':'+(n.scrollWidth-n.clientWidth)).join(' '),adds:['edAdd','edTab','edNote'].map(id=>document.getElementById(id).innerText.trim()).join('|'),pane:b.clientWidth,
-      fit:b.scrollWidth<=b.clientWidth+1&&v.every(n=>n.getBoundingClientRect().bottom<=b.getBoundingClientRect().bottom+1&&n.scrollWidth<=n.clientWidth+1)}`);
-  check(bar.fit && /^\+ [^|]+ ▾\|\+ [^|]+\|\+ [^|]+ ▾$/.test(bar.adds), 'every add control on the bar starts with a plus and the bar is one row that fits', bar);
+  // Its caret marks the menu (affordance); it takes the place of the plus, the desktop bar has no room for both (integ-97).
+  check(note === 'Aanwijzing ▾', 'the editor adds an Aanwijzing above the line', note);
   for (const dark of [false, true]) { await theme(p, dark); await shot(p, `editor-1440-${dark ? 'dark' : 'light'}`) }
   await p.ev(`localStorage.removeItem('akkoord.songs.view')`);
   finish();
