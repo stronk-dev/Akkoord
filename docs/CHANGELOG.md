@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- `make release` no longer stops for a missing admin note: without a Dutch `nl:` line under `## Onuitgebracht` in internal/version/adminnotes.md it writes "Geen actie nodig voor beheerders." and goes on.
+
 - Tour Geld: a band with dates of its own sees no example evenings and no example strip, also when its dates fall in the next year and the pot shows this one.
 
 - Tour Plannen: the calendar step opens today's month, so near a year's end it no longer drops out on a wide screen.

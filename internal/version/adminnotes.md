@@ -7,8 +7,9 @@ developer: what changes for the server, and what the admin has to do, if
 anything. Bands see nothing of it: what members see goes in
 web/changelog.json, developer detail in docs/CHANGELOG.md.
 
-Add to the "## Onuitgebracht" section while working. `make release` refuses
-a version without its `nl:` line and renames the section to the tag. Lines:
+Add to the "## Onuitgebracht" section while working. `make release` renames
+the section to the tag; without an `nl:` line it writes "Geen actie nodig voor
+beheerders.". Lines:
 
 - `markers: action, security` (optional): Actie nodig when the admin has
   to do something before or after updating, Beveiliging when the version

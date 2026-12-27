@@ -48,17 +48,6 @@ test('release refreshes README images only when their inputs changed', t => {
   // nested make writes its own generic error to stderr.
   commit('docs/CHANGELOG.md', '## Onuitgebracht\n\n- Test change\n');
   commit('Makefile', '.PHONY: verify-remote\nverify-remote:\n\t@echo "--- FAIL: TestReleaseExample"\n\t@exit 1\n');
-  // No version without a Dutch note for the admins, refused before testing.
-  for (const note of [null, '# Admin notes\n\n## Onuitgebracht\n\nen: English only.\n\n## v2026.12.01 (2026-12-01)\n\nnl: Oud.\n']) {
-    if (note) commit('internal/version/adminnotes.md', note);
-    const head = git('rev-parse', 'HEAD');
-    const refused = spawnSync('sh', ['deploy/release.sh'], { cwd: root, encoding: 'utf8' });
-    assert.equal(refused.status, 1);
-    assert.match(refused.stderr, /admin note/);
-    assert.doesNotMatch(refused.stdout, /FAIL/, 'refused before the tests');
-    assert.equal(git('rev-parse', 'HEAD'), head);
-    assert.equal(git('tag', '--list'), '');
-  }
   commit('internal/version/adminnotes.md', '# Admin notes\n\n## Onuitgebracht\n\nmarkers: action\nnl: Maak eerst een back-up.\n');
   const before = git('rev-parse', 'HEAD');
   const failed = spawnSync('sh', ['deploy/release.sh'], { cwd: root, encoding: 'utf8', env: { ...process.env, RELEASE_VERIFY: '1' } });
@@ -110,7 +99,8 @@ test('reviewed release keeps one immutable tag when two maintainers race', async
   writeFileSync(join(a,'Makefile'),'.PHONY: test verify-remote\ntest:\n\t@false\nverify-remote:\n\t@test "$$BROKEN" != 1\n');
   writeFileSync(join(a,'docs/CHANGELOG.md'),'## Onuitgebracht\n\n- A rehearsal view\n');
   mkdirSync(join(a,'internal/version'),{recursive:true});
-  writeFileSync(join(a,'internal/version/adminnotes.md'),'# Admin notes\n\n## Onuitgebracht\n\nnl: Niets te doen.\n');
+  // No note of its own: the release writes that the admin has nothing to do.
+  writeFileSync(join(a,'internal/version/adminnotes.md'),'# Admin notes\n\n## Onuitgebracht\n');
   for (const [file,body] of Object.entries({
     'internal/db/migrations/0003_room.sql':'SELECT 1;',
     'internal/version/version.go':'const ComputeProtocol = "v1"\nconst StorageProtocol = "v2"\nconst JobsProtocol = "v3"',
@@ -148,7 +138,7 @@ test('reviewed release keeps one immutable tag when two maintainers race', async
   const tag=git(a,'tag','--list');
   assert.match(tag,/^v\d{4}\.\d\d\.\d\d$/);
   // The release commit dated the admin note under the tag, ready for the next one.
-  assert.match(readFileSync(join(a,'internal/version/adminnotes.md'),'utf8'),new RegExp('## Onuitgebracht\\n\\n## '+tag.replaceAll('.','\\.')+' \\(\\d{4}-\\d\\d-\\d\\d\\)\\n\\nnl: Niets te doen\\.'));
+  assert.match(readFileSync(join(a,'internal/version/adminnotes.md'),'utf8'),new RegExp('## Onuitgebracht\\n\\n## '+tag.replaceAll('.','\\.')+' \\(\\d{4}-\\d\\d-\\d\\d\\)\\n\\nnl: Geen actie nodig voor beheerders\\.'));
   assert.equal(git(b,'tag','--list'),tag);
   const push=cwd=>new Promise(resolve=>execFile('git',['push','origin','refs/tags/'+tag],{cwd,env},err=>resolve(!err)));
   const results=await Promise.all([push(a),push(b)]);

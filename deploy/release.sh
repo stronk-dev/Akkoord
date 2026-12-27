@@ -2,7 +2,8 @@
 # make release: name what is on master. Checks master is clean, turns
 # docs/CHANGELOG.md's "## Onuitgebracht" section into a dated
 # release section, does the same with the admin note in
-# internal/version/adminnotes.md (refused without a Dutch "nl:" line, shown in
+# internal/version/adminnotes.md (without a Dutch "nl:" line it writes "Geen
+# actie nodig voor beheerders."; shown in
 # Beheer under the running version), commits that, and creates a local annotated calendar tag
 # (v2026.12.16; v2026.12.16.2 for a second release on the same day).
 # Nothing is pushed: run `git push --atomic origin master refs/tags/$tag` yourself.
@@ -92,7 +93,8 @@ if [ "$mode" = --reviewed ]; then
   check_tag
 else
   [ -n "$body" ] || die "'## Onuitgebracht' is empty; nothing to release"
-  note "## Onuitgebracht" || die "write the admin note for this version first: a Dutch 'nl:' line under '## Onuitgebracht' in $an"
+  # Without a note of its own the version says the admin has nothing to do.
+  note "## Onuitgebracht" || default_note=1
   day=$(date +%Y.%m.%d)
   tag="v$day"; n=2
   while git show-ref --verify --quiet "refs/tags/$tag" || printf '%s\n' "${refs:-}" | awk -v ref="refs/tags/$tag" '$2==ref{found=1} END{exit !found}'; do
@@ -136,6 +138,10 @@ case $plan in refresh*)
   fi
 esac
 today=$(date +%Y-%m-%d)
+if [ -n "${default_note:-}" ]; then
+  echo "release: no admin note under '## Onuitgebracht'; writing: nl: Geen actie nodig voor beheerders."
+  awk '/^## Onuitgebracht/&&!done{print; print ""; print "nl: Geen actie nodig voor beheerders."; done=1; next} {print}' "$an" > "$an.tmp" && mv "$an.tmp" "$an"
+fi
 for f in "$cl" "$an"; do
   awk -v h="## $tag ($today)" '/^## Onuitgebracht/&&!done{print "## Onuitgebracht\n"; print h; done=1; next} {print}' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
 done

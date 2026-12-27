@@ -398,7 +398,7 @@ Every release carries a short note for the people who run a server, written for 
 
 - Versions from before the notes existed say that no note was written for them.
 - A build that is not a release (from a branch, or between tags) shows the note collecting for the next release, or says none is ready.
-- The notes live in [internal/version/adminnotes.md](internal/version/adminnotes.md); `make release` refuses a version without a Dutch note.
+- The notes live in [internal/version/adminnotes.md](internal/version/adminnotes.md); a version without a Dutch note gets "Geen actie nodig voor beheerders." from `make release`.
 
 ### Updating from Beheer on one box
 
