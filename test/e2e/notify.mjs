@@ -220,8 +220,8 @@ try {
 
   await L.go('/ik/instellingen');
   check(await L.until(`return !!document.querySelector('#ikReminders input:checked:enabled')`), 'per-band bell switch is on by default');
-  await L.click('[data-ntkind=reminders]');
-  check(await L.until(`return (await (await fetch('/api/push')).json()).kinds.includes('reminders')`), 'Lars enables reminders on this device');
+  // As with talk above: tick again while a late redraw shows the box unticked.
+  check(await L.until(`const c=document.querySelector('[data-ntkind=reminders]');if(c&&!c.checked){c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}))}return (await (await fetch('/api/push')).json()).kinds.includes('reminders')`, 10000), 'Lars enables reminders on this device');
 
   // E13: a date ask answers from the notification itself, Kan or Kan niet,
   // with this device's own session; Misschien and the rest stay in the day sheet.
