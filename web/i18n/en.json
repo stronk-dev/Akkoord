@@ -15471,7 +15471,7 @@
   "basis.proxyTrustNone": "Set AKKOORD_TRUSTED_PROXY to {peer}, the address your proxy connects from. Without it all visitors share one limit.",
   "basis.proxyTrustOther": "AKKOORD_TRUSTED_PROXY is {set}, but your proxy connects from {peer}.",
   "basis.proxyUntested": "Headers are fine. Not tested yet: a 16 MB upload and the live connection through the proxy.",
-  "basis.proxyUpload": "A 16 MB upload was refused (error {status}): recordings then stay stuck at 0 %. Allow at least 32 MB (nginx: client_max_body_size 32m).",
+  "basis.proxyUpload": "A 16 MB upload was refused (error {status}): recordings then stay stuck at 0 %. Allow 72 MB for the whole site (nginx: client_max_body_size 72m in the server block).",
   "basis.proxyStream": "The live connection arrived delayed: turn off buffering for /api/live (nginx: proxy_buffering off).",
   "basis.proxyOn": "Headers, uploads and live connection are fine.",
   "basis.tested": "Tested on {when}.",

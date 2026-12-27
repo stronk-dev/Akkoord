@@ -139,7 +139,7 @@ location / {
     proxy_http_version 1.1;
     proxy_buffering off;          # /api/live is a server-sent event stream
     proxy_read_timeout 1h;
-    client_max_body_size 32m;     # uploads come in 16 MiB chunks
+    client_max_body_size 72m;     # the largest single upload is 64 MiB (a lesson recording)
 }
 ```
 
@@ -181,7 +181,7 @@ Akkoord speaks plain HTTP and expects a reverse proxy in front for TLS. Any prox
 
 - **Forward the scheme.** Send `X-Forwarded-Proto: https`, so session cookies are marked secure. The app trusts this header because it only listens on localhost: don't expose its port to the network directly.
 - **Forward the client address** in `X-Real-IP` and set `AKKOORD_TRUSTED_PROXY`, or every visitor shares one rate limit. Behind Cloudflare take it from `CF-Connecting-IP`, only for Cloudflare's ranges ([Behind Cloudflare](#choosing-a-reverse-proxy)).
-- **Body size.** Recordings, photos and videos are uploaded in 16 MiB chunks: allow at least 32 MiB for `/api/recordings/{id}/chunk` and `/api/media/{id}/chunk` (in Nginx: `client_max_body_size 32m;` in a location for those paths). A proxy 413 leaves the upload stuck at 0%.
+- **Body size.** Allow 72 MiB for the whole site (in Nginx: `client_max_body_size 72m;` in the server block). Recordings, photos and videos come in 16 MiB chunks, but a lesson recording is one request of up to 64 MiB, a song file up to 25 MiB, a profile photo 2 MiB, and the proxy test in Beheer sends 16 MiB to its own path. A proxy 413 leaves an upload stuck at 0% and the proxy test red.
 - **Long-lived responses.** `/api/live` is a server-sent event stream: turn off response buffering for it and allow long read timeouts (in Nginx: `proxy_buffering off; proxy_read_timeout 1h;`). Details in [The live stream](#the-live-stream).
 - **Range requests** for `/api/recordings/…` must pass through unchanged (no compression, no buffering of whole files).
 - **Caching.** Bundles under `/assets/` are content-hashed and served `immutable`; HTML is `no-cache, no-transform`; `/api` is `no-store`. A CDN can follow these headers as they are.

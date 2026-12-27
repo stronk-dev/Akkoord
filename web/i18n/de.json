@@ -15471,7 +15471,7 @@
   "basis.proxyTrustNone": "Setze AKKOORD_TRUSTED_PROXY auf {peer}, die Adresse, von der dein Proxy kommt. Ohne teilen sich alle Besucher ein Limit.",
   "basis.proxyTrustOther": "AKKOORD_TRUSTED_PROXY steht auf {set}, aber dein Proxy kommt von {peer}.",
   "basis.proxyUntested": "Header in Ordnung. Noch nicht getestet: ein Upload von 16 MB und die Live-Verbindung durch den Proxy.",
-  "basis.proxyUpload": "Ein Upload von 16 MB wurde abgelehnt (Fehler {status}): Aufnahmen bleiben dann bei 0 % hängen. Erlaube mindestens 32 MB (nginx: client_max_body_size 32m).",
+  "basis.proxyUpload": "Ein Upload von 16 MB wurde abgelehnt (Fehler {status}): Aufnahmen bleiben dann bei 0 % hängen. Erlaube 72 MB für die ganze Seite (nginx: client_max_body_size 72m im server-Block).",
   "basis.proxyStream": "Die Live-Verbindung kam verzögert an: schalte das Puffern für /api/live aus (nginx: proxy_buffering off).",
   "basis.proxyOn": "Header, Uploads und Live-Verbindung in Ordnung.",
   "basis.tested": "Getestet am {when}.",

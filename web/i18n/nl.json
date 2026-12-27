@@ -15471,7 +15471,7 @@
   "basis.proxyTrustNone": "Zet AKKOORD_TRUSTED_PROXY op {peer}, het adres waarvandaan je proxy binnenkomt. Zonder delen alle bezoekers één limiet.",
   "basis.proxyTrustOther": "AKKOORD_TRUSTED_PROXY staat op {set}, maar je proxy komt binnen vanaf {peer}.",
   "basis.proxyUntested": "Kopjes in orde. Nog niet getest: een upload van 16 MB en de live-verbinding door de proxy.",
-  "basis.proxyUpload": "Een upload van 16 MB werd geweigerd (fout {status}): opnames blijven dan op 0 % hangen. Sta minstens 32 MB toe (nginx: client_max_body_size 32m).",
+  "basis.proxyUpload": "Een upload van 16 MB werd geweigerd (fout {status}): opnames blijven dan op 0 % hangen. Sta 72 MB toe voor de hele site (nginx: client_max_body_size 72m in het server-blok).",
   "basis.proxyStream": "De live-verbinding kwam vertraagd door: zet buffering uit voor /api/live (nginx: proxy_buffering off).",
   "basis.proxyOn": "Kopjes, uploads en live-verbinding in orde.",
   "basis.tested": "Getest op {when}.",

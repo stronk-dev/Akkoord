@@ -15617,7 +15617,7 @@
   "basis.proxyTrustNone": "Règle AKKOORD_TRUSTED_PROXY sur {peer}, l’adresse depuis laquelle ton proxy se connecte. Sans cela, tous les visiteurs partagent une seule limite.",
   "basis.proxyTrustOther": "AKKOORD_TRUSTED_PROXY vaut {set}, mais ton proxy se connecte depuis {peer}.",
   "basis.proxyUntested": "En-têtes corrects. Pas encore testé : un envoi de 16 Mo et la connexion en direct à travers le proxy.",
-  "basis.proxyUpload": "Un envoi de 16 Mo a été refusé (erreur {status}) : les enregistrements restent alors bloqués à 0 %. Autorise au moins 32 Mo (nginx : client_max_body_size 32m).",
+  "basis.proxyUpload": "Un envoi de 16 Mo a été refusé (erreur {status}) : les enregistrements restent alors bloqués à 0 %. Autorise 72 Mo pour tout le site (nginx : client_max_body_size 72m dans le bloc server).",
   "basis.proxyStream": "La connexion en direct est arrivée en retard : désactive la mise en mémoire tampon pour /api/live (nginx : proxy_buffering off).",
   "basis.proxyOn": "En-têtes, envois et connexion en direct corrects.",
   "basis.tested": "Testé le {when}.",
