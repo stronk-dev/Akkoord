@@ -18,6 +18,7 @@ export interface ToolHost {
   /** Esc with a tool's own review open: leave it (nothing is saved). */
   leave(): void;
   /** More items under the tools (Volgen, while the editor bar has no room for it). */
+  /** Items on top of the menu (Volgen while the bar has no room for it). */
   extras?(): CtxItem[];
 }
 
@@ -61,7 +62,7 @@ export function initTools(host: ToolHost): ToolsCtl {
   pal.textContent=uiText('chart.tools')+' ▾';
   pal.setAttribute('aria-haspopup','menu');
   pal.dataset.tip=uiText('uiLiedjes.gereedschapEenPlekOpHet');
-  pal.onclick=()=>menu(pal,[...ORDER.map((t):CtxItem=>({
+  pal.onclick=()=>menu(pal,[...host.extras?.()??[],...ORDER.map((t):CtxItem=>({
     label:TOOL_NAME[t],icon:ICON[t],hint:TIP[t],kbd:KEY[t],on:t===tool,
     run:()=>{
       if (t==='align' && !document.getElementById('fillPane')) {
@@ -69,7 +70,7 @@ export function initTools(host: ToolHost): ToolsCtl {
         host.align();
       } else pick(t);
     },
-  })),...host.extras?.()??[]],uiText('chart.tools'));
+  }))],uiText('chart.tools'));
   const opt=document.createElement('div');
   opt.id='toolOpt';opt.className='toolopt';opt.hidden=true;
   const dock=document.createElement('div');

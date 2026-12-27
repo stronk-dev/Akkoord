@@ -148,6 +148,8 @@ try {
   const inMenu = await p.until(`const b=[...document.querySelectorAll('.ctx [role=menuitem]')].find(e=>e.offsetWidth&&e.querySelector('.mi-l')?.firstChild?.textContent==='Akkoorden meeschuiven met tekst');
     if(b)b.scrollIntoView({block:'nearest'});return b&&b.querySelector('.mi-b')?.textContent`, 3000);
   check(inMenu === 'Aan' || inMenu === 'Uit', 'Gereedschap shows Volgen with its state on a narrow editor', inMenu);
+  const firstItem = await p.ev(`return [...document.querySelectorAll('.ctx [role=menuitem]')].find(e=>e.offsetWidth)?.querySelector('.mi-l')?.firstChild?.textContent`);
+  check(firstItem === 'Akkoorden meeschuiven met tekst', 'Volgen is the first item of Gereedschap, never below the fold', firstItem);
   for (const dark of [false, true]) { await theme(p, dark); await shot(p, `editor-1440-tools-${dark ? 'dark' : 'light'}`) }
   await theme(p, false);
   await esc(p);

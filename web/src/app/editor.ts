@@ -945,10 +945,10 @@ function followItem(): CtxItem {
     hint:uiText('uiLiedjes.akkoordenVolgenDeTekstEn'),run:toggleFollow};
 }
 
-/** The Gereedschap menu's extra items: Volgen, while the desktop bar has no room for it. */
+/** The Gereedschap menu's first items: Volgen, while the desktop bar has no room for it (on top, never below the fold). */
 export function toolMenuExtras(): CtxItem[] {
   const bar = document.getElementById('edTools');
-  return bar?.dataset.follow === 'menu' ? ['-', followItem()] : [];
+  return bar?.dataset.follow === 'menu' ? [followItem(), '-'] : [];
 }
 
 /** Volgen stays on the bar when every control still fits one row; otherwise Gereedschap holds it. */
