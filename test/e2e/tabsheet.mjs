@@ -54,6 +54,8 @@ try {
     check(await src()===song,'opening then accepting an empty card leaves the original intact');
 
     await edit();
+    // The bar settles (Volgen moves into Gereedschap on a narrow pane) before it is measured.
+    await p.until(`const b=document.getElementById('edTools');return b&&b.offsetWidth&&b.scrollWidth<=b.clientWidth+1&&[...b.children].every(n=>!n.offsetWidth||n.scrollWidth<=n.clientWidth+1)`, 3000);
     const toolbar=await p.ev(`const b=document.getElementById('edTools'), visible=[...b.children].filter(n=>n.offsetWidth);
       return {over:b.scrollWidth-b.clientWidth,pane:b.clientWidth,cut:visible.filter(n=>n.scrollWidth>n.clientWidth+1).map(n=>n.id+':'+(n.scrollWidth-n.clientWidth)).join(' '),widths:visible.map(n=>n.id+':'+Math.round(n.getBoundingClientRect().width)).join(' '),order:visible.map(n=>n.id).join(' '),ids:visible.sort((a,b)=>a.getBoundingClientRect().left-b.getBoundingClientRect().left).map(n=>n.id).join(' '),
         fit:b.scrollWidth<=b.clientWidth+1&&visible.every(n=>n.getBoundingClientRect().bottom<=b.getBoundingClientRect().bottom+1 &&

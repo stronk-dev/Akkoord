@@ -990,7 +990,8 @@ export function initEditor(h: EditorHooks) {
   refreshPartLabel();
   // The bar and its controls: a control that appears, hides or gets a longer label re-measures (next frame, once).
   let fitFrame = 0;
-  const fitSoon = () => { if (!fitFrame) fitFrame = requestAnimationFrame(() => { fitFrame = 0; fitEditorBar() }) };
+  // Measure at once (observer callbacks run before paint), and once more next frame for late layout.
+  const fitSoon = () => { fitEditorBar(); if (!fitFrame) fitFrame = requestAnimationFrame(() => { fitFrame = 0; fitEditorBar() }) };
   const fitWatch = new ResizeObserver(fitSoon);
   for (const id of ['edTools', 'edAdd', 'edTab', 'edNote', 'edField', 'edParts', 'edFollow', 'edHelp']) fitWatch.observe($(id));
   document.fonts?.ready.then(fitSoon);

@@ -301,8 +301,8 @@ try {
   // A revised band line reaches the open gig, including the end time.
   // The card redraws once more when the confirmation's live update lands: wait for its band line's edit button.
   check(await M.until(`const b=document.querySelector('.afline[data-party=band] [data-edit]');if(!b)return false;b.click();return true`, 10000), 'the band line can be edited again', await M.ev(`return document.querySelector('.afcard')?.innerText.slice(0,300)`));
-  await M.until(`return !!document.querySelector('.afline[data-party=band] form [name=set_start]')`);
-  await M.ev(`const f=document.querySelector('.afline[data-party=band] form');f.elements.set_start.value='22:30';f.elements.set_end.value='23:30';f.requestSubmit()`);
+  // A live redraw may close the form between waiting and filling it: find, fill and send in one step, reopening it if needed.
+  check(await M.until(`const f=document.querySelector('.afline[data-party=band] form');if(f&&f.elements.set_start){f.elements.set_start.value='22:30';f.elements.set_end.value='23:30';f.requestSubmit();return true}document.querySelector('.afline[data-party=band] [data-edit]')?.click();return false`, 10000), 'the revised band line is sent');
   check(await K.until(`return document.querySelector('#vAfspraak .afhead')?.textContent.includes('22:30–23:30')&&!!document.querySelector('#afAgreement .afline.mine [data-confirm]')`,10000), 'the open gig follows the new times and asks for a fresh confirmation');
   await K.click('#afAgreement .afline.mine [data-confirm]');
   check(await K.until(`return document.querySelector('#afAgreement .afstate')?.dataset.s==='rond'`), 'Kees: agreed again on the gig');
