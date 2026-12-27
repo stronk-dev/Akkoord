@@ -10,6 +10,7 @@ interface Refusal {
   until?: number;
   available_from?: string;
   band_blocked?: boolean;
+  refused?: string;
   invites_paused?: boolean;
   everyone?: boolean;
   as_band?: boolean;
@@ -63,6 +64,9 @@ export function serverProblem(reply: unknown, scope: Scope = 'common'): string |
   if (!reply || typeof reply !== 'object') return;
   const r = reply as Refusal;
   if (r.band_blocked) return t('firstsub.bandBlocked');
+  if (r.refused === 'tor') return t('abuse.tor');
+  if (r.refused === 'busy') return t('abuse.busy');
+  if (r.refused === 'disposable') return t('abuse.disposable');
   if (r.reach === 'blocked') return t('firstsub.blocked');
   if (r.reach === 'frozen') return t('uiError.frozen');
   if (r.reach === 'probation') {

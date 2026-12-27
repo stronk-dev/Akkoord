@@ -287,10 +287,14 @@ func (s *server) postNotice(w http.ResponseWriter, r *http.Request) {
 	trim := func(k string) string { return strings.TrimSpace(f.Get(k)) }
 	v := noticeFormView{U: trim("u"), Lesbrief: trim("lesbrief"), Category: trim("category"), Explanation: trim("explanation"), Work: trim("work"), Role: trim("role"),
 		Name: trim("name"), Contact: trim("contact"), Good: f.Get("good_faith") == "1"}
-	fail := func(msg string) {
+	failWith := func(code int, msg string) {
 		v.Error = msg
-		s.renderNoticeForm(w, r, http.StatusBadRequest, v)
+		if code == http.StatusTooManyRequests {
+			w.Header().Set("Retry-After", "3600")
+		}
+		s.renderNoticeForm(w, r, code, v)
 	}
+	fail := func(msg string) { failWith(http.StatusBadRequest, msg) }
 	if msg := s.checkFormToken(f.Get("token")); msg != "" {
 		fail(msg)
 		return
@@ -342,13 +346,29 @@ func (s *server) postNotice(w http.ResponseWriter, r *http.Request) {
 	if cat != "auteursrecht" {
 		work, v.Role = "", ""
 	}
+	// Afweer (abuse.go): honest refusals that keep what was typed.
+	switch s.writeRefusal(r) {
+	case refuseBusy:
+		failWith(http.StatusTooManyRequests, noticeNL.line("abuse.busy"))
+		return
+	case refuseTor:
+		failWith(http.StatusForbidden, noticeNL.line("abuse.tor"))
+		return
+	}
+	if addr, err := mail.Address(v.Contact); err == nil && s.disposable(ctx, addr) {
+		fail(noticeNL.line("abuse.disposable"))
+		return
+	}
 	if admitted, rate := s.noticeGuard.admit(s.limits.client(r), f.Get("token"), time.Now().Unix(), noticePerClient); !admitted {
 		if rate {
-			w.Header().Set("Retry-After", "3600")
-			http.Error(w, "Je hebt vandaag al genoeg meldingen gestuurd. Probeer het morgen opnieuw.", http.StatusTooManyRequests)
+			failWith(http.StatusTooManyRequests, "Je hebt vandaag al genoeg meldingen gestuurd. Probeer het morgen opnieuw.")
 			return
 		}
 		fail("Dit formulier is al verstuurd. Vul het opnieuw in voor een nieuwe melding.")
+		return
+	}
+	if !s.admitSend(r, famNotice) {
+		failWith(http.StatusTooManyRequests, noticeNL.line("abuse.busy"))
 		return
 	}
 	if f.Get("website") != "" { // the honeypot: a bot gets a page that looks fine, nothing is stored

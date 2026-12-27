@@ -117,7 +117,7 @@ export async function openSecondWay(reason: 'join' | 'gig' | 'row' = 'row') {
       b.disabled = true;
       const r = await api('PUT', '/api/mail/address', { address: v });
       b.disabled = false;
-      msg(r.ok ? `${uiText('uiShell.weStuurdenEenLinkNaar')} ${v}${uiText('uiShell.tikEropOmJeAdres')}` : r.status === 429 ? uiText('uiShell.teVeelPogingenProbeerHet') : uiText('uiShell.datAdresLukteNietControleer'));
+      msg(r.ok ? `${uiText('uiShell.weStuurdenEenLinkNaar')} ${v}${uiText('uiShell.tikEropOmJeAdres')}` : (r.j as any)?.refused === 'disposable' ? uiText('abuse.disposable') : r.status === 429 ? uiText('uiShell.teVeelPogingenProbeerHet') : uiText('uiShell.datAdresLukteNietControleer'));
     }
   });
 }

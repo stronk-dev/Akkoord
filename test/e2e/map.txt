@@ -973,6 +973,14 @@ web/src/app/notify.ts           notify
 internal/mail/**                mail mailrecover
 test/e2e/eml.mjs                mail mailrecover
 web/brand/akkoord-logo-mail.png mail mailrecover
+# Afweer (M79): disposable addresses, sends per client, bans, Tor; Beheer → Bewaken → Afgeweerd.
+internal/abuse/**               afweer
+internal/server/abuse.go        afweer mail publicrelease buiten
+internal/server/abuse_test.go   NONE
+internal/store/abuse.go         afweer
+web/src/app/adminabuse.ts       afweer admin
+web/src/app/adminabuse.test.ts  NONE
+test/e2e/afweer.mjs             SELF
 # Volgen per e-mail (E64): fans follow a band's public page by mail.
 internal/server/mailfollow.go   mail publicrelease signedout buiten profile verhuizenapp
 internal/server/followgate.go   mail publicrelease buiten

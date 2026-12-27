@@ -75,6 +75,7 @@ func (s *server) privacyModules(ctx context.Context) []privacyModule {
 		{"push", "Pushdienst", push, `- **De pushdienst van je browsermaker** (Google, Mozilla, Apple of Microsoft) bezorgt een melding als je meldingen op een apparaat aanzet en Akkoord dicht is. Het bericht is versleuteld: de pushdienst ziet dat er iets binnenkomt, niet wat. Er staan nooit songteksten of berichten in.`},
 		{"relay", "Mailserver", mail, `- **De mailserver van de beheerder** verstuurt de mail als je een e-mailadres toevoegt. Mail is niet versleuteld zoals een pushmelding: de mailserver en je eigen mailprovider kunnen hem lezen. Er staan nooit songteksten of berichten in.`},
 		{"agenda", "Openbare agenda", agenda, `- **Openbare agenda** (/uitagenda, met een iCal- en een RSS-feed): optredens, open jams en open repetities die de band Openbaar maakt, met soort, band, dag en tijd, regio en de tekst van de band. Nooit het adres, en nooit wie er komen of meespelen.`},
+		{"abuse", "Afweer van misbruik", true, `- **Afweer van misbruik**: tast een internetadres de server af of overspoelt het de formulieren, dan houden we dat adres (bij IPv6 het blok van 64 bits) in het geheugen zolang de blokkade duurt, hoogstens een dag. Alleen de beheerder ziet het, en alleen zolang de blokkade duurt. Het staat in geen logboek of back-up.`},
 		{"frameworks", "Video en live", fw, `- **Video en live via Frameworks**. Bij gebruik gaan video’s en livebeelden naar Frameworks. Tijdens het kijken krijgt Frameworks je IP-adres. Akkoord stuurt geen accountgegevens, namen, liedteksten of chatberichten. Bij een openbare uitzending, de openbare opname en een uitzending met een kijklink kan iedereen die kijkt de chat met namen meelezen. Alleen ingelogde kijkers kunnen schrijven.`},
 	}
 }
@@ -126,7 +127,8 @@ func (s *server) policyDestinations(ctx context.Context) []policyDestination {
 		k = songLookupKeys{}
 	}
 	cat, _ := s.st.Catalogue(ctx)
-	uses := map[string]bool{"always": true, "musicbrainz": cat.MusicBrainz, "chordonomicon": cat.Chordonomicon, "choco": cat.ChoCo, "push": !s.st.PushOff(ctx), "spotify": k.SpotifyID != "" && k.SpotifySecret != "", "deezer": k.Deezer, "youtube": k.YouTubeKey != "", "version_check": s.st.VersionCheckOn(ctx)}
+	uses := map[string]bool{"always": true, "musicbrainz": cat.MusicBrainz, "chordonomicon": cat.Chordonomicon, "choco": cat.ChoCo, "push": !s.st.PushOff(ctx), "spotify": k.SpotifyID != "" && k.SpotifySecret != "", "deezer": k.Deezer, "youtube": k.YouTubeKey != "", "version_check": s.st.VersionCheckOn(ctx),
+		"abuse_disposable": s.st.Abuse(ctx).DisposableFetch, "abuse_tor": s.st.Abuse(ctx).TorFetch}
 	var out []policyDestination
 	for _, h := range netcheck.Destinations() {
 		out = append(out, policyDestination{h, uses[h.Use]})

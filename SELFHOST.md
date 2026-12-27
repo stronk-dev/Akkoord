@@ -24,7 +24,7 @@ What one server needs, in order. Beheer checks the five Basis items from your ow
 - **Optional:** `ffmpeg` and `ffprobe` (below), [Litestream](https://litestream.io) for database backups (see [Uitgebreid](#backups-with-litestream)).
 - **Or:** Docker, with the published images ([below](#with-docker)).
 
-The core works without any external service. Akkoord sends no telemetry and checks for no updates unless an admin switches on the [optional version check](#the-optional-version-check) (off by default). What a browser may load from elsewhere is listed in [AGENTS.md](AGENTS.md) (rule 5): for signed-in members only, the LRCLIB lookup in the song importer and the YouTube and Spotify players. Fonts ship with the binary.
+The core works without any external service. Akkoord sends no telemetry and checks for no updates unless an admin switches on the [optional version check](#the-optional-version-check) (off by default). The [abuse lists](#afweer-the-abuse-defences) (disposable mail domains, Tor exits, an MX check) are likewise off until an admin switches them on. What a browser may load from elsewhere is listed in [AGENTS.md](AGENTS.md) (rule 5): for signed-in members only, the LRCLIB lookup in the song importer and the YouTube and Spotify players. Fonts ship with the binary.
 
 ## Build and run
 
@@ -443,6 +443,18 @@ Akkoord does not look for new versions by itself. If you want to be told, switch
 - **What you see.** Bewaken says whether this server runs the newest release, links to the admin note of a newer one, and says why a check failed. An answer older than three days is shown with its date, never as the current state. A newer release reaches every admin once as a notice in the bell (and by push or e-mail with *Serverpunten (beheer)* on), and Overzicht lists it until the server runs it.
 - **It never updates anything.** Updating stays your step: the [verified upgrades](deploy/UPDATES.md) or the steps above. A firewall that blocks `api.github.com` only stops the check; Bewaken then says it could not reach the host.
 
+### Afweer: the abuse defences
+
+The public forms (following by e-mail, `/melden`, *Vraag het de band*, the requests) and sign-in resist abuse without any setting: a disposable address is refused openly (built-in CC0 list), each internet address (an IPv6 /64) sends each kind of form at most 5 times an hour and 20 a day, and an address that probes paths Akkoord never serves (`/.env`, `/wp-login.php`, any `.php` …) or keeps tripping the sign-in limit is blocked from the forms and sign-in for an hour, then 4 hours, then a day at most. Reading public pages goes on; signed-in sessions and the address you use as admin are never blocked. Beheer → Bewaken → Afgeweerd (`/beheer?tab=bewaken&view=afgeweerd`) shows what was held back over the last day and week, who is blocked now (with *Opheffen*), the domains you allow and the hourly caps on mail strangers can cause (20 and 60 by default).
+
+Three switches there are off by default, each a fixed outgoing request when on:
+
+- **Lijsten van wegwerpadressen elke dag bijwerken**: once a day (hourly after a failure) a plain GET of two lists on `raw.githubusercontent.com` with the User-Agent `Akkoord`; they only add domains.
+- **Tor-uitgangen weren bij schrijven**: once a day the Tor bulk exit list from `check.torproject.org`. Tor users can read but not send a public form or start a new account; existing accounts sign in. A list older than 7 days refuses nobody.
+- **Mailserver van een getypt adres controleren**: at each typed address, one MX lookup of that domain through the server's resolver, at most 2 seconds; a failed lookup refuses nobody.
+
+Behind a reverse proxy, set `AKKOORD_TRUSTED_PROXY` to its address so that the limits see each visitor's own address (X-Real-IP); without it every visitor shares the proxy's address and its limits (such a shared private or loopback address is never banned, but the sends per address are then shared by everyone). Bans, counts and lists live in memory only and are never logged.
+
 ## Security
 
 Report vulnerabilities privately: see [SECURITY.md](SECURITY.md). Each server answers `/.well-known/security.txt` with the project's contact. Keep the server and Go up to date, and keep the listen address on localhost.
@@ -607,6 +619,7 @@ the dataset downloads. A blocked service affects only the workflows that use it.
 | catalogue | `ftp.musicbrainz.org` `huggingface.co` `cas-bridge.xethub.hf.co` `us.aws.cdn.hf.co` `zenodo.org` |
 | lookup | `musicbrainz.org` `coverartarchive.org` `archive.org` `api.deezer.com` `itunes.apple.com` `accounts.spotify.com` `api.spotify.com` `www.googleapis.com` `www.youtube.com` `*.archive.org` |
 | updates | `api.github.com` (only with the optional version check on) |
+| abuse | `raw.githubusercontent.com` (only with the daily disposable-list download on) `check.torproject.org` (only with the Tor list on); the MX check asks the server's own resolver, only with it on |
 | push | `fcm.googleapis.com` `updates.push.services.mozilla.com` `web.push.apple.com` `push.services.mozilla.com` `*.push.services.mozilla.com` `*.push.apple.com` `*.notify.windows.com` |
 
 A cover lookup at `coverartarchive.org` follows its redirect to `archive.org` and then to one

@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-27-afweer",
+    "date": "2026-12-27",
+    "title": "Openbare formulieren beter beschermd",
+    "items": [
+      "Volgen per e-mail, melden en Vraag het de band weigeren een tijdelijk e-mailadres. Je ziet dan meteen: Gebruik een vast e-mailadres; tijdelijke adressen werken hier niet. Dat geldt ook als je in Ik → Account een e-mailadres toevoegt.",
+      "Stuurt iemand vanaf één internetverbinding heel vaak hetzelfde formulier, dan vraagt Akkoord om het over een uur opnieuw te proberen. Wat je typte blijft staan.",
+      "Beheerders zien onder Beheer → Bewaken → Afgeweerd wat er werd tegengehouden en wie nu tijdelijk geblokkeerd is, met Opheffen. Daar staan ook drie extra controles die standaard uit staan: lijsten van tijdelijke adressen bijwerken, Tor-uitgangen weren en de mailserver van een adres controleren."
+    ]
+  },
+  {
     "id": "2026-12-26-kleine-punten",
     "date": "2026-12-26",
     "title": "Kleine verbeteringen",

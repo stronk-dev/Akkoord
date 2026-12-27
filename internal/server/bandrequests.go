@@ -291,6 +291,11 @@ func (s *server) postBandRequest(w http.ResponseWriter, r *http.Request) {
 // most perClient requests a day through guard g. Answers the refusal itself.
 func (s *server) admitRequest(w http.ResponseWriter, r *http.Request, g *requestGuard, challenge string) (netip.Addr, bool) {
 	ip := s.limits.client(r)
+	// Afweer (abuse.go): banned or a Tor exit (no new accounts from Tor).
+	if why := s.writeRefusal(r); why != "" {
+		refuseJSON(w, why)
+		return ip, false
+	}
 	now := s.now().Unix()
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -317,6 +322,10 @@ func (s *server) admitRequest(w http.ResponseWriter, r *http.Request, g *request
 	if len(recent) >= perClient {
 		w.Header().Set("Retry-After", "3600")
 		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "too many requests from here", "rate": true})
+		return ip, false
+	}
+	if !s.admitSend(r, famRequest) {
+		refuseJSON(w, refuseBusy)
 		return ip, false
 	}
 	g.by[ip] = append(g.by[ip], now)

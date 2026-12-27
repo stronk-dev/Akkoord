@@ -908,6 +908,25 @@ var noticePhrases = map[string][4]string{
 		"Das sieht nicht wie eine E-Mail-Adresse aus. Prüfe sie und versuche es noch einmal.",
 		"Cela ne ressemble pas à une adresse e-mail. Vérifie-la et réessaie.",
 	},
+	// Afweer (abuse.go): the honest refusals on the public forms.
+	"abuse.disposable": {
+		"Gebruik een vast e-mailadres; tijdelijke adressen werken hier niet.",
+		"Use a permanent email address; temporary addresses do not work here.",
+		"Nutze eine feste E-Mail-Adresse; Wegwerfadressen funktionieren hier nicht.",
+		"Utilise une adresse e-mail permanente ; les adresses temporaires ne fonctionnent pas ici.",
+	},
+	"abuse.tor": {
+		"Via Tor kun je hier lezen, maar dit formulier niet versturen.",
+		"Through Tor you can read here, but not send this form.",
+		"Über Tor kannst du hier lesen, aber dieses Formular nicht senden.",
+		"Via Tor, tu peux lire ici, mais pas envoyer ce formulaire.",
+	},
+	"abuse.busy": {
+		"Er komt nu te veel vanaf jouw internetverbinding. Probeer het over een uur opnieuw.",
+		"Too much is coming from your internet connection right now. Try again in an hour.",
+		"Gerade kommt zu viel von deiner Internetverbindung. Versuch es in einer Stunde noch einmal.",
+		"Trop de demandes arrivent de ta connexion internet en ce moment. Réessaie dans une heure.",
+	},
 	"follow.confirmSubject": {"Bevestig: %s volgen per e-mail", "Confirm: follow %s by email", "Bestätigen: %s per E-Mail folgen", "Confirmer : suivre %s par e-mail"},
 	"follow.confirmLine": {
 		"Iemand wil %s per e-mail volgen met dit adres. Was jij dat? Bevestig het dan met de knop.",

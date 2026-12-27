@@ -269,10 +269,13 @@ var errMailLimit = errors.New("mail limit reached")
 
 // publicMailHourly: the budget of mail a stranger can cause without proof
 // of work, apart from the shared hourly cap (M50); workedMailHourly: the
-// follow confirmations whose gate work was done (followgate.go).
+// follow confirmations whose gate work was done (followgate.go). These are
+// the defaults: the admin may change both in Beheer → Bewaken → Afgeweerd
+// (store.MailCaps, within sane bounds), the last fuse behind the limits per
+// client (abuse.go).
 const (
-	publicMailHourly = 20
-	workedMailHourly = 60
+	publicMailHourly = store.MailPublicHourly
+	workedMailHourly = store.MailWorkedHourly
 )
 
 // publicMail: the kinds a stranger can cause from a public page without
@@ -293,12 +296,13 @@ var (
 func (m *mailer) deliver(ctx context.Context, st mailSettings, acct int64, kind, to string, msg mail.Message) error {
 	t := m.now().Unix()
 	var over bool
+	publicCap, workedCap := m.s.st.MailCaps(ctx)
 	switch {
 	case kind == "security" || kind == "recover":
 	case kind == "follow_confirm":
-		over = m.s.st.MailKindCount(ctx, t-3600, []string{kind}, false) >= workedMailHourly
+		over = m.s.st.MailKindCount(ctx, t-3600, []string{kind}, false) >= workedCap
 	case slices.Contains(publicMail, kind):
-		over = m.s.st.MailKindCount(ctx, t-3600, publicMail, false) >= publicMailHourly
+		over = m.s.st.MailKindCount(ctx, t-3600, publicMail, false) >= publicCap
 	default:
 		over = m.s.st.MailKindCount(ctx, t-3600, outsideCap, true) >= st.Hourly
 	}

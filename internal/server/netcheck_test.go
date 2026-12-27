@@ -5,10 +5,12 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/stronk-dev/akkoord/internal/abuse"
 	"github.com/stronk-dev/akkoord/internal/catalogue"
 	"github.com/stronk-dev/akkoord/internal/netcheck"
 )
@@ -77,7 +79,7 @@ func TestNetworkCheck(t *testing.T) {
 	}
 	// Beheer decides by use whether a host matters on this server.
 	for _, h := range netcheck.Hosts {
-		ok := map[string][]string{"catalogue": {"musicbrainz", "chordonomicon", "choco"}, "lookup": {"always", "deezer", "spotify", "youtube"}, "push": {"push"}, "updates": {"version_check"}}[h.Group]
+		ok := map[string][]string{"catalogue": {"musicbrainz", "chordonomicon", "choco"}, "lookup": {"always", "deezer", "spotify", "youtube"}, "push": {"push"}, "updates": {"version_check"}, "abuse": {"abuse_disposable", "abuse_tor"}}[h.Group]
 		if !slices.Contains(ok, h.Use) {
 			t.Errorf("%s: unknown use %q", h.Host, h.Use)
 		}
@@ -94,6 +96,11 @@ func TestNetworkCheck(t *testing.T) {
 			ok = pushHost(&url.URL{Scheme: "https", Host: h})
 		case "updates":
 			ok = h == versionCheckHost
+		case "abuse": // the optional abuse lists (abuse.go)
+			for _, src := range abuse.DisposableSources {
+				ok = ok || strings.Contains(src.URL, "://"+h+"/")
+			}
+			ok = ok || strings.Contains(abuse.TorListURL, "://"+h+"/")
 		}
 		if !ok {
 			t.Errorf("probed host %s (%s) is not on its fixed list", h, g)

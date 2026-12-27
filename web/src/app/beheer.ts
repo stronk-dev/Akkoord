@@ -34,6 +34,7 @@ import { drawFrameworks } from './adminframeworks.ts';
 import { drawMailAdmin } from './adminmail.ts';
 import { drawLifecycle, lifecycleCards, lifecycleCSS, type Shutdown } from './adminlifecycle.ts';
 import { drawUpdate, updateCSS } from './adminupdate.ts';
+import { drawAbuse, abuseCSS } from './adminabuse.ts';
 import { versionNotesHtml, versionNotesCSS, type VersionNotes, versionCheckHtml, versionCheckCSS, drawVersionCheck, type VersionCheck } from './adminversion.ts';
 import { drawBackup } from './adminbackup.ts';
 import { drawServerLog, lastStopHtml, requestIds, serverLogCSS, type LastStop } from './adminserverlog.ts';
@@ -98,6 +99,8 @@ const PAUSES: [string, string, string][] = uiTable(() => ([
 ]));
 const ACTION: Record<string, string> = uiTable(() => ({
   band_capabilities:uiText('uiBeheer.uitzonderingenVanBand'), public_agenda:uiText('uiScene.openbareAgenda'), public_discover:uiText('beheer.actPublicDiscover'), release_covers:uiText('beheer.actReleaseCovers'), release_secret_caps:uiText('beheer.actReleaseSecretCaps'), push:uiText('beheer.actPush'), version_check:uiText('beheer.actVersionCheck'),
+  abuse_disposable_fetch:uiText('afweer.actDisposable'), abuse_tor_fetch:uiText('afweer.actTor'), abuse_mx:uiText('afweer.actMx'), abuse_allow:uiText('afweer.actAllow'),
+  mail_public_hourly:uiText('afweer.actCapPublic'), mail_worked_hourly:uiText('afweer.actCapWorked'), abuse_lift:uiText('afweer.actLift'),
   storage_revoke: uiText('uiBeheer.toegangVanOpslagmachineIngetrokken'), storage: uiText('uiBeheer.opslagkeuzeGewijzigd'),
   job_retry: uiText('uiBeheer.verwerkingOpnieuwGestart'), parts_policy: uiText('uiBeheer.automatischeVerwerkingVanPartijenGewijzigd'),
   pause: uiText('uiBeheer.pauzeAan'), unpause: uiText('uiBeheer.pauzeUit'), access: uiText('beheer.actAccess'), set: uiText('beheer.actSet'), plan: uiText('beheer.actPlan'), plan_delete: uiText('beheer.actPlanDelete'),
@@ -168,6 +171,7 @@ ${updateCSS}
 ${serverLogCSS}
 ${versionNotesCSS}
 ${versionCheckCSS}
+${abuseCSS}
 .admver{flex-direction:row!important;flex-wrap:wrap;align-items:baseline;gap:4px 14px!important}.admver p{margin:0}
 .admstrip{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg)}
 .admstripword{display:inline-flex;gap:6px;align-items:center;font-weight:700}
@@ -532,6 +536,7 @@ async function drawTab() {
     case 'bewaken': {
       if(view==='problemen'){await drawProblems(panel,positive(params.get('item')));break}
       if(view==='status'){await drawHealth(panel);break}
+      if(view==='afgeweerd'){panel.innerHTML='<div id="admAbuseBox"></div>';await drawAbuse($('admAbuseBox'),adm,m=>toast(m));break}
       panel.innerHTML='<div id="admRuns"><section class="admcard" id="admJobs"></section></div>';
       const jobs=$('admJobs');
       const queue=params.get('jobs');

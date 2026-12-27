@@ -181,6 +181,8 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 		// Vervangen door (machinereplace.go).
 		"PUT /api/admin/machines/{id}/replace": s.adminReplaceMachine, "DELETE /api/admin/machines/{id}/replace": s.adminReplaceMachine, "POST /api/admin/machines/{id}/replace/retry": s.adminReplaceMachine, "POST /api/admin/machines/{id}/replace/cleanup": s.adminReplaceMachine,
 	}
+	// Afgeweerd: the abuse defences (abuse.go).
+	h["GET /api/admin/abuse"], h["PUT /api/admin/abuse"], h["POST /api/admin/abuse/lift"] = s.adminAbuse, s.adminAbuse, s.adminAbuseLift
 	// The optional version check, off by default (versioncheck.go).
 	for _, m := range []string{"GET", "PUT", "POST"} {
 		h[m+" /api/admin/version-check"] = s.adminVersionCheck
@@ -265,6 +267,7 @@ func (s *server) adminGate(h http.HandlerFunc, fresh bool) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
+		s.abuse.guard.Admin(s.limits.client(r), s.now()) // the address an admin uses is never banned
 		if bandless {
 			gate(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, m)))
 			return

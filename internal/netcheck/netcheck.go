@@ -140,7 +140,7 @@ func Network(cause string) bool {
 // Host is one fixed destination with the journey it serves.
 type Host struct {
 	Host  string `json:"host"`
-	Group string `json:"group"` // catalogue | lookup | push | updates
+	Group string `json:"group"` // catalogue | lookup | push | updates | abuse
 	Label string `json:"label"`
 	// Use names the setting the host serves (a dataset, a lookup provider,
 	// push, or always), so Beheer can tell whether it matters here.
@@ -171,6 +171,9 @@ var Hosts = []Host{
 	{"web.push.apple.com", "push", "Safari en iOS", "push"},
 	// The optional version check, off by default (server/versioncheck.go).
 	{"api.github.com", "updates", "Versiecontrole", "version_check"},
+	// The optional abuse lists, each off by default (server/abuse.go).
+	{"raw.githubusercontent.com", "abuse", "Lijsten van wegwerpadressen", "abuse_disposable"},
+	{"check.torproject.org", "abuse", "Lijst van Tor-uitgangen", "abuse_tor"},
 }
 
 // Destinations also lists subscription-specific names. Wildcards are

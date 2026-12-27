@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/stronk-dev/akkoord/internal/mail"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
@@ -130,6 +131,20 @@ func (s *server) postQuestion(w http.ResponseWriter, r *http.Request) {
 		again(http.StatusBadRequest, "pub.ask.long")
 		return
 	}
+	// Afweer (abuse.go): honest refusals that keep what was typed.
+	switch s.writeRefusal(r) {
+	case refuseBusy:
+		w.Header().Set("Retry-After", "3600")
+		again(http.StatusTooManyRequests, "pub.abuse.busy")
+		return
+	case refuseTor:
+		again(http.StatusForbidden, "pub.abuse.tor")
+		return
+	}
+	if addr, err := mail.Address(a.Contact); err == nil && s.disposable(r.Context(), addr) {
+		again(http.StatusBadRequest, "pub.abuse.disposable")
+		return
+	}
 	ip := s.limits.client(r)
 	if ok, rate := s.askGuard.admit(ip, a.Token, time.Now().Unix(), askPerClient); !ok {
 		w.Header().Set("Retry-After", "3600")
@@ -138,6 +153,11 @@ func (s *server) postQuestion(w http.ResponseWriter, r *http.Request) {
 		} else {
 			again(http.StatusBadRequest, "pub.ask.dup")
 		}
+		return
+	}
+	if !s.admitSend(r, famAsk) {
+		w.Header().Set("Retry-After", "3600")
+		again(http.StatusTooManyRequests, "pub.abuse.busy")
 		return
 	}
 	conv, told, code, err := s.st.AddBandQuestion(r.Context(), ws, store.BandQuestion{Name: a.Name, Contact: a.Contact, Period: a.Period, Body: a.Body})

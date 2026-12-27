@@ -74,6 +74,9 @@ export function refusedText(j: any): string | null {
   if ((j.readonly || j.refused === 'readonly') && j.reason === 'move') return uiText('moved.notSaved');
   if (j.readonly || j.refused === 'readonly') return bandStateText({ state: 'readonly', reason: j.reason }) + msg;
   if (j.draft || j.refused === 'draft') return uiText('draft.blocked');
+  if (j.refused === 'tor') return uiText('abuse.tor');
+  if (j.refused === 'busy') return uiText('abuse.busy');
+  if (j.refused === 'disposable') return uiText('abuse.disposable');
   if (j.refused === 'allowlist') return uiText('uiIk.dezeServerLaatAlleenToegestane');
   if (j.refused === 'plan') return uiText('uiIk.hetPlanVanDezeBand2');
   if (j.refused === 'members') return uiText('uiIk.dezeBandHeeftHetMaximum');

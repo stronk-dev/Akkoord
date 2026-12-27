@@ -147,6 +147,22 @@ The map outline of the European Netherlands comes from Natural Earth
 (1:10m, https://www.naturalearthdata.com), which is in the public domain.
 `
 
+// abuseNotice credits the built-in list of disposable mail domains
+// (internal/abuse/disposable/SOURCE).
+const abuseNotice = `
+==============================================================================
+Disposable mail domains (internal/abuse/disposable)
+==============================================================================
+
+The list of disposable mail domains that public forms refuse comes from
+https://github.com/disposable-email-domains/disposable-email-domains
+(disposable_email_blocklist.conf, commit c08bf2d, 2026-12-15), dedicated to
+the public domain under CC0 1.0 Universal
+(https://creativecommons.org/publicdomain/zero/1.0/). When the admin switches
+the daily download on, that list and https://github.com/7c/fakefilter are
+fetched again; they only add domains.
+`
+
 func serveNotices(w http.ResponseWriter, r *http.Request) {
 	b, err := fs.ReadFile(web.Files, "notices.txt")
 	if err != nil {
@@ -161,6 +177,7 @@ func serveNotices(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Write([]byte(indexLicences))
 	w.Write([]byte(mapNotice))
+	w.Write([]byte(abuseNotice))
 }
 
 func (s *server) adminAbout(w http.ResponseWriter, r *http.Request) {

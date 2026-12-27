@@ -147,6 +147,7 @@ type server struct {
 	// Avond aanvragen (mediation.go): the same guard for the organiser form
 	eveGuard    requestGuard
 	followGuard requestGuard // the follow form's gate (followgate.go)
+	abuse       shield       // Afweer: disposable addresses, sends per client, bans, Tor (abuse.go)
 	organiserMu sync.RWMutex // handover vs. status checks and subsequent actions
 	// public band pages (publicpage.go): -public-pages=false switches them off
 	publicOff    bool
@@ -361,7 +362,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 
 	// Public API (no session).
 	proxy, _ := netip.ParseAddr(os.Getenv("AKKOORD_TRUSTED_PROXY"))
-	limits := &attempts{proxy: proxy}
+	limits := &attempts{proxy: proxy, refuse: s.abuseSignin, tripped: s.abuseLockout}
 	s.limits = limits
 	s.watchLim = newWatchLimit(proxy, sync.OnceValue(func() []byte { return s.st.RequestSecret(contextBG()) })) // the watch page's limits (watchlimit.go)
 	mux.HandleFunc("GET /api/invites/{token...}", limits.limit(s.getInvite))
@@ -627,15 +628,16 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.loop(s.sweepReclaims)
 	s.loop(s.sweepMoves)
 	s.opsKickCh = make(chan struct{}, 1)
-	s.loop(s.watchOps)     // the server calls its admins (opsnotices.go)
-	s.loop(s.watchVersion) // the optional version check, off by default (versioncheck.go)
+	s.loop(s.watchOps)        // the server calls its admins (opsnotices.go)
+	s.loop(s.watchVersion)    // the optional version check, off by default (versioncheck.go)
+	s.loop(s.watchAbuseLists) // the optional abuse lists, off by default (abuse.go)
 
 	// A Lesbrief links to the signed-out report form only where it exists.
 	if rq, err := http.NewRequest("GET", "/melden", nil); err == nil {
 		_, pat := mux.Handler(rq)
 		s.reportForm = pat != "" && pat != "/"
 	}
-	return Handler{Handler: securityHeaders(s.closedGate(s.movedGate(bandPrefix(csrf(s.unknownPage(mux)))))), hub: s.streams, jobs: s.jobs, push: s.push}
+	return Handler{Handler: securityHeaders(s.trapGate(s.closedGate(s.movedGate(bandPrefix(csrf(s.unknownPage(mux))))))), hub: s.streams, jobs: s.jobs, push: s.push}
 }
 
 // serveBrand serves logo, favicons and app icons. Names are stable, so cache

@@ -89,6 +89,7 @@ func (s *server) bandFollows(ctx context.Context, p store.BandPage) bool {
 type followBlock struct {
 	Action, Lang  string
 	Sent, Invalid bool
+	Error         string       // the refusal to show above the form (invalid, disposable, Tor, busy)
 	NoForm        bool         // mail follow is off: only the other ways (the band page's one Volgen door)
 	More          []followLink // the other ways to follow, under the form
 	L             map[string]string
@@ -114,7 +115,13 @@ func followForm(r *http.Request, name, action, lang string) *followBlock {
 	case "verstuurd":
 		b.Sent = true
 	case "ongeldig":
-		b.Invalid = true
+		b.Invalid, b.Error = true, b.L["invalid"]
+	case "tijdelijk": // a disposable address (abuse.go)
+		b.Error = l.line("abuse.disposable")
+	case "tor":
+		b.Error = l.line("abuse.tor")
+	case "bezet": // banned for a while
+		b.Error = l.line("abuse.busy")
 	}
 	return b
 }
@@ -131,7 +138,7 @@ const followTemplate = `{{define "follow"}}<section class="volg" id="volgen" ari
 .volgmore{display:flex;flex-wrap:wrap;gap:4px 18px;margin:14px 0 0}.volgmore a{display:inline-flex;align-items:center;min-height:44px;font-weight:650;color:inherit}
 </style><h2 id="volgH">{{.L.title}}</h2>{{if not .NoForm}}<p class="volgsub">{{.L.lead}}</p>
 {{if .Sent}}<p class="volgmsg ok" id="volgSent" role="status">{{.L.sent}}</p>{{else}}
-{{if .Invalid}}<p class="volgmsg err" id="volgErr" role="alert">{{.L.invalid}}</p>{{end}}
+{{if .Error}}<p class="volgmsg err" id="volgErr" role="alert">{{.Error}}</p>{{end}}
 <form id="volgForm" method="post" action="{{.Action}}"><input type="hidden" name="lang" value="{{.Lang}}"><label for="volgAddr">{{.L.address}}</label>
 <div class="volgrow"><input id="volgAddr" name="address" type="email" required maxlength="254" autocomplete="email" inputmode="email"><button class="volgbtn" type="submit">{{.L.button}}</button></div>
 <div class="volghp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div></form>{{end}}{{end}}
@@ -218,8 +225,24 @@ func (s *server) takeFollow(w http.ResponseWriter, r *http.Request, o followOwne
 		http.Redirect(w, r, back+"?volgen=ongeldig#volgen", http.StatusSeeOther)
 		return
 	}
+	// Afweer (abuse.go): a ban or a Tor exit is told so; a disposable
+	// address is refused openly, before the gate's work.
+	if why := s.writeRefusal(r); why != "" {
+		http.Redirect(w, r, back+"?volgen="+map[string]string{refuseBusy: "bezet", refuseTor: "tor"}[why]+"#volgen", http.StatusSeeOther)
+		return
+	}
+	if s.disposable(ctx, address) {
+		http.Redirect(w, r, back+"?volgen=tijdelijk#volgen", http.StatusSeeOther)
+		return
+	}
 	kind := s.followProof(w, r, o, address, back) // the gate (followgate.go)
 	if kind == "" {
+		return
+	}
+	// Over the sends per client: the usual "kijk in je mail", nothing sent
+	// (the form answers alike for every address).
+	if !s.admitSend(r, famFollow) {
+		http.Redirect(w, r, done, http.StatusSeeOther)
 		return
 	}
 	l := formLanguage(r)

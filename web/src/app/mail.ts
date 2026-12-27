@@ -130,10 +130,10 @@ async function saveAddress(f: HTMLFormElement) {
   const input = f.querySelector<HTMLInputElement>('#mailAddr')!, b = f.querySelector<HTMLButtonElement>('button.pri')!;
   const msg = (t: string) => { const m = document.getElementById('mailMsg'); if (m) m.textContent = t };
   b.disabled = true;
-  const r = await changing<MailInfo & { invalid?: boolean; off?: boolean }>(() => api('PUT', '/api/mail/address', { address: input.value }));
+  const r = await changing<MailInfo & { invalid?: boolean; off?: boolean; refused?: string }>(() => api('PUT', '/api/mail/address', { address: input.value }));
   b.disabled = false;
   if (!r) return;
-  if (!r.ok) { msg(r.j?.invalid ? uiText('uiIk.datIsGeenGeldigE') : r.status === 429 ? uiText('uiIk.wachtEvenVoorJeEen') : r.j?.off ? uiText('uiIk.eMailStaatUitOp') : uiText('firstday.failedSave')); return }
+  if (!r.ok) { msg(r.j?.refused === 'disposable' ? uiText('abuse.disposable') : r.j?.invalid ? uiText('uiIk.datIsGeenGeldigE') : r.status === 429 ? uiText('uiIk.wachtEvenVoorJeEen') : r.j?.off ? uiText('uiIk.eMailStaatUitOp') : uiText('firstday.failedSave')); return }
   editing = false;
   info = r.j;
   toast(uiText('uiIk.weSturenEenLinkNaarBevestig', { address: r.j.address ?? uiText('uiIk.jeAdres') }), 6000, 'nod');

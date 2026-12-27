@@ -143,12 +143,18 @@ type attempts struct {
 	proxy  netip.Addr
 	minute int64
 	fams   map[string]*attemptCount
+	// The abuse guard (abuse.go): refuse says a client may not sign in now
+	// (banned); tripped hears once a minute per client that the sign-in
+	// family's limit refused it (a lockout). Both nil in a bare attempts.
+	refuse  func(*http.Request, netip.Addr) bool
+	tripped func(netip.Addr)
 }
 
 // attemptCount is one family's minute: failures per client and per network.
 type attemptCount struct {
-	byIP  map[netip.Addr]int
-	byNet map[netip.Addr]int
+	byIP    map[netip.Addr]int
+	byNet   map[netip.Addr]int
+	tripped map[netip.Addr]bool
 }
 
 // attemptFamily names the budget a public path draws on.
@@ -215,6 +221,11 @@ func (a *attempts) limit(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ip, fam := a.client(r), attemptFamily(r.URL.Path)
 		nw := netOf(ip)
+		if fam == "signin" && a.refuse != nil && a.refuse(r, ip) { // banned for a while (abuse.go)
+			w.Header().Set("Retry-After", "3600")
+			writeJSON(w, 429, map[string]any{"error": "try again later", "refused": refuseBusy})
+			return
+		}
 		a.mu.Lock()
 		minute := time.Now().Unix() / 60
 		if a.minute != minute {
@@ -226,12 +237,19 @@ func (a *attempts) limit(next http.HandlerFunc) http.HandlerFunc {
 		}
 		c := a.fams[fam]
 		if c == nil {
-			c = &attemptCount{byIP: map[netip.Addr]int{}, byNet: map[netip.Addr]int{}}
+			c = &attemptCount{byIP: map[netip.Addr]int{}, byNet: map[netip.Addr]int{}, tripped: map[netip.Addr]bool{}}
 			a.fams[fam] = c
 		}
 		_, known := c.byIP[ip]
 		if c.byIP[ip] >= perIP || c.byNet[nw] >= perNet || !known && len(c.byIP) >= maxClients {
+			lockout := fam == "signin" && c.byIP[ip] >= perIP && !c.tripped[ip]
+			if lockout {
+				c.tripped[ip] = true
+			}
 			a.mu.Unlock()
+			if lockout && a.tripped != nil {
+				a.tripped(ip)
+			}
 			if !strings.HasPrefix(r.URL.Path, "/api/") { // a person on a link page gets the busy page (W92)
 				busyPage(w, r, secondsLeft(time.Now()))
 				return

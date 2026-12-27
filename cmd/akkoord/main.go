@@ -100,6 +100,7 @@ func main() {
 		})
 		fakeParts := flag.Bool("fake-parts", false, "TEST INSTANCES ONLY: split small PCM WAV fixtures into synthetic frequency bands")
 		fakeVersion := flag.String("fake-version-check", "", "TEST INSTANCES ONLY: answer the optional version check in memory with this newest release tag (fail: as a blocked host; NEWEST,RUNNING also compares with RUNNING)")
+		fakeAbuse := flag.Bool("fake-abuse-lists", false, "TEST INSTANCES ONLY: answer the optional abuse list downloads and the MX check in memory, and start one ban on a documentation address")
 		fakeSpotify := flag.Bool("fake-spotify", false, "TEST INSTANCES ONLY: a stand-in for Spotify's consent page, token endpoint and Web API on this origin")
 		fakeCatalogue := flag.Bool("fake-catalogue-worker", false, "TEST INSTANCES ONLY: an in-process storage worker that offers the catalogue, with synthetic dataset downloads")
 		ffprobe := flag.String("ffprobe", "", `ffprobe for recording metadata (default: "ffprobe" on PATH; "none" disables)`)
@@ -218,6 +219,11 @@ func main() {
 				slog.Warn("fake version check enabled, test instances only")
 				versionStandIn = server.WithFakeVersionCheck(*fakeVersion)
 			}
+			abuseStandIn := server.Option(nil)
+			if *fakeAbuse {
+				slog.Warn("fake abuse lists enabled, test instances only")
+				abuseStandIn = server.WithFakeAbuseLists()
+			}
 			catalogueStandIn := server.Option(nil)
 			if *fakeCatalogue {
 				slog.Warn("fake catalogue worker enabled, test instances only")
@@ -255,7 +261,7 @@ func main() {
 			}
 			err = serve(*addr, *dataPath, server.WithFakeParts(*fakeParts), server.WithS3(remote), server.WithRecordings(*recDir, *recMax<<20),
 				server.WithRecordingReserve(reserve), server.WithFFmpeg(ff, fp), server.WithPublicURL(*publicURL),
-				server.WithMedia(*mediaDir, *mediaMax<<20, *mediaQuota<<30, *mediaURL), server.WithPublicPages(*publicPages), server.WithBackupStamp(*backupStamp), server.WithPresence(*presenceGrace, *presenceAway), server.WithLiveMax(*liveMax), catalogueStandIn, server.WithMachines(machineAddrs), server.WithMachineAdvertise(machineAdv), storage, mailOpt, fwOpt, spotifyStandIn, versionStandIn,
+				server.WithMedia(*mediaDir, *mediaMax<<20, *mediaQuota<<30, *mediaURL), server.WithPublicPages(*publicPages), server.WithBackupStamp(*backupStamp), server.WithPresence(*presenceGrace, *presenceAway), server.WithLiveMax(*liveMax), catalogueStandIn, server.WithMachines(machineAddrs), server.WithMachineAdvertise(machineAdv), storage, mailOpt, fwOpt, spotifyStandIn, versionStandIn, abuseStandIn,
 				server.WithMoves(transfer.NewAppMoves(*dataPath, *recDir, *mediaDir), filepath.Join(filepath.Dir(*dataPath), "moves")))
 		}
 	}

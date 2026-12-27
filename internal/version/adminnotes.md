@@ -23,6 +23,22 @@ shown as plain text: no Markdown.
 
 ## Onuitgebracht
 
+nl: Nieuwe bescherming van de openbare formulieren (volgen per e-mail, melden,
+Vraag het de band, aanvragen) en van inloggen. Tijdelijke e-mailadressen
+worden geweigerd, één internetadres kan een formulier niet eindeloos
+versturen, en wie de server aftast wordt een tijd geblokkeerd. Je ziet het
+onder Beheer → Bewaken → Afgeweerd, met Opheffen. Daar staan drie extra
+controles die standaard uit staan: lijsten bijwerken, Tor weren en de
+mailserver van een adres controleren. Achter een reverse proxy: zet
+AKKOORD_TRUSTED_PROXY.
+en: New protection for the public forms (following by email, reporting, Ask
+the band, requests) and for signing in. Temporary email addresses are
+refused, one internet address cannot send a form endlessly, and whoever
+probes the server is blocked for a while. See Beheer → Bewaken → Afgeweerd,
+with Opheffen. Three extra checks there are off by default: updating the
+lists, keeping Tor out and checking an address's mail server. Behind a
+reverse proxy: set AKKOORD_TRUSTED_PROXY.
+
 ## v2026.12.26 (2026-12-26)
 
 nl: Beheer → Bewaken toont nu welke versie draait en bij elke versie een

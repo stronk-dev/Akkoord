@@ -208,6 +208,8 @@ const JOBS = {
   // The band's own numbers (numbers.go): band 1 releases, band 2 listens and follows; an invaller and aanhang see nothing.
   cijfers:        { est: 40, setup: c => [c.newBand('Cijferband'), c.newBand('Buurband')] },
   // Following tells you (following.go): band 1 releases, band 2 follows; mail as .eml files.
+  // Afweer (abuse.go): a disposable address refused openly, Beheer → Bewaken → Afgeweerd; the lists answered in memory.
+  afweer:         { est: 45, server: c => ['-fake-smtp-dir', c.db + '.mail', '-fake-abuse-lists'], setup: c => [c.newBand('De Wolven'), c.bin, c.db, c.db + '.mail'] },
   volgen:         { est: 45, server: c => ['-fake-smtp-dir', c.db + '.mail'], setup: c => [c.newBand('De Wolven'), c.direct(1), c.newBand('Buurband'), c.bin, c.db, c.db + '.mail'] },
   // A band's channel (posts.go): band 1 posts and moderates, band 2 replies.
   kanaal:         { est: 25, setup: c => [c.newBand('Kanaalband'), c.direct(1), c.newBand('Buurband')] },

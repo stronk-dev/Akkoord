@@ -8,7 +8,7 @@ export const tabs = [
 ] as const;
 export type Tab = typeof tabs[number][0];
 export const views: Partial<Record<Tab, string[][]>> = uiTable(() => ({
-  bewaken: [['status',t('beheerRoute.statusBackups')],['taken',t('beheerRoute.jobs')],['problemen',t('beheerRoute.problems')]],
+  bewaken: [['status',t('beheerRoute.statusBackups')],['taken',t('beheerRoute.jobs')],['problemen',t('beheerRoute.problems')],['afgeweerd',t('afweer.title')]],
   inrichten: [['liedjes',t('beheerRoute.songs')],['spotify','Spotify'],['partijen',t('uiBeheer.partijen')],['meldingen',t('beheerRoute.notices')],['email',t('beheerRoute.email')],['video',t('uiBeheer.videoEnLive')],['overdragen',t('terms.lifecycle')]],
   publiek: [['informatie',t('beheerRoute.serverSupport')],['agenda',t('beheerRoute.agenda')],['luisteren',t('beheerRoute.listening')],['covers',t('uiBeheer.coversUitbrengen')],['beleid',t('beheerRoute.policy')]],
   mensen: [['accounts',t('beheerRoute.accounts')],['keten',t('beheer.chain')]],
@@ -23,7 +23,7 @@ const focusRoutes: Record<string,[Tab,string?]> = {
   admReqs:['toelaten','aanvragen'], admHeld:['toelaten','uitnodigingen'], admProbs:['bewaken','problemen'],
   admRuns:['bewaken','taken'], admJobs:['bewaken','taken'], admPartPolicy:['inrichten','partijen'], admSpotify:['inrichten','spotify'], admSpotifyKeys:['inrichten','spotify'],
   admCatalogue:['inrichten','liedjes'], admDiscovery:['inrichten','liedjes'], admIndex:['inrichten','liedjes'],
-  admPushBox:['inrichten','meldingen'], admMailBox:['inrichten','email'], admFWBox:['inrichten','video'], admNotice:['publiek','informatie'],
+  admAbuse:['bewaken','afgeweerd'], admAbuseBox:['bewaken','afgeweerd'], admPushBox:['inrichten','meldingen'], admMailBox:['inrichten','email'], admFWBox:['inrichten','video'], admNotice:['publiek','informatie'],
   admAgendaBox:['publiek','agenda'], admHosting:['plannen'], admDiscoverBox:['publiek','luisteren'], admCoversBox:['publiek','covers']
 };
 export function adminRoute(search:string) {

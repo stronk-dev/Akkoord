@@ -327,6 +327,10 @@ func (s *server) putMailAddress(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]any{"error": "not an e-mail address", "invalid": true})
 		return
 	}
+	if s.disposable(ctx, addr) { // Afweer (abuse.go): openly, with the line the app shows
+		writeJSON(w, 400, map[string]any{"error": "disposable address", "refused": "disposable"})
+		return
+	}
 	old, had := s.st.MailAddress(ctx, acct)
 	if had && old.Verified != 0 && !s.fresh(w, r) { // replacing a confirmed address: as a credential change
 		return
