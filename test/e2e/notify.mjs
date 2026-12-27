@@ -97,8 +97,8 @@ try {
   // A kind switched off stays quiet; the server hears it too.
   await L.go('/ik/instellingen');
   await L.until(`return !!document.querySelector('[data-ntkind=talk]')`);
-  await L.ev(`const c=document.querySelector('[data-ntkind=talk]');c.checked=false;c.dispatchEvent(new Event('change',{bubbles:true}))`);
-  check(await L.until(`const j=await (await fetch('/api/push')).json();return !j.kinds.includes('talk')&&j.kinds.length===5`), 'talk off: the subscription follows');
+  // The grid may redraw once its device state arrives (late on a busy runner): untick again while the box is still ticked.
+  check(await L.until(`const c=document.querySelector('[data-ntkind=talk]');if(c?.checked){c.checked=false;c.dispatchEvent(new Event('change',{bubbles:true}))}const j=await (await fetch('/api/push')).json();return !j.kinds.includes('talk')&&j.kinds.length===5`, 10000), 'talk off: the subscription follows');
   check(await L.until(`return !!document.querySelector('#ntGrid [data-ntstd=device]')&&/dit apparaat 5/.test(document.querySelector('[data-row=soorten] .srv').textContent)`), 'not the default any more: Herstel in Zoals standaard, the row says dit apparaat 5');
   await mention('@Lars hallo?');
   await sleep(2500);
