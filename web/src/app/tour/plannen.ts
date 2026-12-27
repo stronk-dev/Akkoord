@@ -46,7 +46,8 @@ register({
   steps: [
     { anchor: 'plan-date', kind: 'kijk', title: 'tour.plannen1Title', lead: 'tour.plannen1Lead', text: 'tour.plannen1Text', vars: names,
       route: () => { const e = komDate(); return phone() || !e ? '/agenda' : `/planner/${month(e.day)}` } },
-    { anchor: 'calendar', route: '/planner', kind: 'kijk', title: 'tour.plannen2Title', lead: 'tour.plannen2Lead', text: 'tour.plannen2Text', vars: names },
+    // Today's month: /planner alone keeps the month step 8.1 opened, which lacks today near a year's end.
+    { anchor: 'calendar', route: () => `/planner/${month(today())}`, kind: 'kijk', title: 'tour.plannen2Title', lead: 'tour.plannen2Lead', text: 'tour.plannen2Text', vars: names },
     // Kom je? on an example: tap Kan, the example answers in the browser.
     { anchor: 'plan-kom', kind: 'probeer', title: 'tour.plannen3Title', lead: 'tour.plannen3Lead', text: 'tour.plannen3Text', vars: names,
       route: () => afspraakPath(komDate()?.id ?? 0), skipIf: () => !example(komDate()),
