@@ -7,6 +7,7 @@ What bands see in the app is not listed here.
 ## Onuitgebracht
 
 - `make release` no longer stops for a missing admin note: without a Dutch `nl:` line under `## Onuitgebracht` in internal/version/adminnotes.md it writes "Geen actie nodig voor beheerders." and goes on.
+- Editor bar (M78): the desktop add controls read `+ Sectie ▾`, `+ Tab` and `+ Aanwijzing ▾`. When the row no longer fits (a 537 px pane at 1440 beside the list and the preview), `#edTools[data-follow=menu]` hides `#edFollow` and the Gereedschap menu lists Volgen with its Aan/Uit state (`ToolHost.extras`, `toolMenuExtras` in `editor.ts`); a ResizeObserver on the bar re-measures. No migration, no route.
 
 - Tour Geld: a band with dates of its own sees no example evenings and no example strip, also when its dates fall in the next year and the pot shows this one.
 

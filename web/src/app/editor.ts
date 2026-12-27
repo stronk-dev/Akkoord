@@ -935,6 +935,31 @@ export function refreshPartLabel() {
   const name = uiText('uiLiedjes.partijen2') + (mine ? ' · ' + capital(mine) : '');
   b.textContent = name + ' ▾';
   b.dataset.tip = name;
+  fitEditorBar();
+}
+
+// Volgen in the tools menu (M78): the desktop bar keeps + Sectie, + Tab and + Aanwijzing with their
+// carets in one row; when Volgen no longer fits beside them, it moves into Gereedschap.
+function followItem(): CtxItem {
+  return {label:uiText('uiLiedjes.volgen'),icon:'link',on:follow,badge:uiText(follow?'editorBar.on':'editorBar.off'),
+    hint:uiText('uiLiedjes.akkoordenVolgenDeTekstEn'),run:toggleFollow};
+}
+
+/** The Gereedschap menu's extra items: Volgen, while the desktop bar has no room for it. */
+export function toolMenuExtras(): CtxItem[] {
+  const bar = document.getElementById('edTools');
+  return bar?.dataset.follow === 'menu' ? ['-', followItem()] : [];
+}
+
+/** Volgen stays on the bar when every control still fits one row; otherwise Gereedschap holds it. */
+export function fitEditorBar() {
+  const bar = document.getElementById('edTools'), btn = document.getElementById('edFollow');
+  if (!bar || !btn || !bar.offsetWidth || document.getElementById('textPane')?.classList.contains('filling')) return;
+  delete bar.dataset.follow;
+  if (!btn.offsetWidth) return;
+  const tight = bar.scrollWidth > bar.clientWidth + 1 ||
+    [...bar.children].some(n => (n as HTMLElement).offsetWidth && n.scrollWidth > n.clientWidth + 1);
+  if (tight) bar.dataset.follow = 'menu';
 }
 
 function toggleFollow() {
@@ -956,13 +981,19 @@ export function initEditor(h: EditorHooks) {
   $('edTools').innerHTML =
     `<button type="button" id="edAdd" aria-haspopup="menu"><span class="edCompact">${icon('plus')}<span>${uiText('uiAgenda.invoegen')}</span><i class="edMark" aria-hidden="true">${icon('down')}</i></span><span class="edDesk">+ ${uiText('uiLiedjes.sectie')} ▾</span></button>` +
     `<button type="button" id="edTab" class="edDesk pri" aria-keyshortcuts="B" data-tip="${uiAttribute('uiLiedjes.tabOnderDeRegelInvoegen')} (B)">+ ${uiText('uiLiedjes.tab')}</button>` +
-    `<button type="button" id="edNote" class="edDesk" aria-haspopup="menu" data-tip="${uiAttribute('uiLiedjes.eenNotitieVoorDeBand')}">${uiText('uiLiedjes.notitie')} ▾</button>` +
+    `<button type="button" id="edNote" class="edDesk" aria-haspopup="menu" data-tip="${uiAttribute('uiLiedjes.eenNotitieVoorDeBand')}">+ ${uiText('uiLiedjes.notitie')} ▾</button>` +
     `<button type="button" id="edField" class="edDesk" aria-haspopup="dialog" data-tip="${uiAttribute('uiLiedjes.titelToonsoortStemmingNotitiesLink')}">${uiText('editorBar.field')}</button>` +
     `<button type="button" id="edParts" class="edDesk" aria-haspopup="menu"></button>` +
     `<button type="button" id="edFollow" class="edDesk" aria-pressed="${follow}" aria-label="${uiAttribute('uiLiedjes.volgen')}" data-tip="${uiAttribute('uiLiedjes.akkoordenVolgenDeTekstEn')}">${uiText('editorBar.follow')}</button>` +
     `<button type="button" id="edMore" class="edCompact" aria-label="${uiAttribute('uiLiedjes.meerTekstgereedschap')}" aria-haspopup="menu">${icon('dots')}</button>`;
   $('edTools').append($('edHelp'));
   refreshPartLabel();
+  // The bar and its controls: a control that appears, hides or gets a longer label re-measures (next frame, once).
+  let fitFrame = 0;
+  const fitSoon = () => { if (!fitFrame) fitFrame = requestAnimationFrame(() => { fitFrame = 0; fitEditorBar() }) };
+  const fitWatch = new ResizeObserver(fitSoon);
+  for (const id of ['edTools', 'edAdd', 'edTab', 'edNote', 'edField', 'edParts', 'edFollow', 'edHelp']) fitWatch.observe($(id));
+  document.fonts?.ready.then(fitSoon);
   $('edAdd').onclick=()=>{
     const sections=SECTIONS.map(s=>({label:s,run:()=>insertSection(s)}));
     const collection=h.fromCollectie?[{label:uiText('uiLiedjes.uitCollectie'),icon:'list',run:h.fromCollectie}]:[];
@@ -987,8 +1018,7 @@ export function initEditor(h: EditorHooks) {
     menu($('edParts'),[{label},...partItems()],uiText('uiLiedjes.partijen2'),'end');
   };
   $('edMore').onclick=()=>menu($('edMore'),[
-    {label:uiText('uiLiedjes.volgen'),icon:'link',on:follow,badge:uiText(follow?'editorBar.on':'editorBar.off'),
-      hint:uiText('uiLiedjes.akkoordenVolgenDeTekstEn'),run:toggleFollow},
+    followItem(),
     {label:uiText('uiLiedjes.gegevens'),icon:'list',hint:uiText('uiLiedjes.titelToonsoortStemmingNotitiesLink'),run:hooks.metadata},
     ...(!$('edHelp').offsetWidth?[{label:uiText('copy.help'),icon:'info',run:()=>$('edHelp').click()}]:[]),
     '-', {label:folds.heading()}, ...partItems(),

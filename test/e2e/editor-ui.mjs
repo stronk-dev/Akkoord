@@ -29,7 +29,8 @@ export async function toggleChordMove(p,wasOn) {
       throw Error('Incorrect chord movement button');
     await p.click('#edFollow');
   } else {
-    await p.click('#edMore');
+    // On a phone ⋯ holds Volgen; on a narrow desktop editor Gereedschap does (M78).
+    await p.click(await p.ev("return edMore.offsetWidth?'#edMore':'#toolPal'"));
     const found=await p.until(`const b=[...document.querySelectorAll('.ctx [role=menuitem]')].find(e=>e.offsetWidth&&e.querySelector('.mi-l')?.firstChild?.textContent==='${label}');
       return b?.querySelector('.mi-b')?.textContent==='${wasOn?'Aan':'Uit'}' && (b.getAttribute('aria-current')==='true')===${wasOn} && !!b.querySelector('.small')`);
     if(!found)throw Error('Incorrect chord movement preference');
@@ -37,7 +38,7 @@ export async function toggleChordMove(p,wasOn) {
   }
   return p.until(`const msg=document.getElementById('toast');
     return !msg.hidden && msg.textContent.startsWith('${wasOn?'Akkoorden blijven staan':'Akkoorden schuiven mee'}') &&
-    (${direct} ? edFollow.getAttribute('aria-pressed')==='${!wasOn}' : document.activeElement===edMore) &&
+    (${direct} ? edFollow.getAttribute('aria-pressed')==='${!wasOn}' : document.activeElement===(edMore.offsetWidth?edMore:toolPal)) &&
     localStorage.getItem('akkoord.ed.follow')==='${wasOn?'0':'1'}' &&
     document.getElementById('src').value===${JSON.stringify(before)}`);
 }
@@ -65,11 +66,17 @@ export async function tapEditorLine(p, prefix) {
 export async function bassToolbar(p,check,shot) {
   const toolbar=await p.ev(`const row=document.querySelector('#edTools');
     const controls=[...row.querySelectorAll('button')].filter(b=>b.offsetWidth);
-    return {labels:controls.map(b=>b.innerText.trim()), fit:row.scrollWidth<=row.clientWidth+1&&
+    return {pane:row.clientWidth,follow:row.dataset.follow||'',labels:controls.map(b=>b.innerText.trim()), fit:row.scrollWidth<=row.clientWidth+1&&
       controls.every(b=>b.getBoundingClientRect().bottom<=row.getBoundingClientRect().bottom+1&&b.scrollWidth<=b.clientWidth+1)}`);
-  check(toolbar.fit && toolbar.labels.includes('+ Tab') && toolbar.labels.includes('Volgen') &&
-    toolbar.labels.some(s=>s.includes('Partijen')&&s.includes('Bas')), 'desktop shows + Tab, Partijen with Bas and Volgen in one row',toolbar);
+  // Volgen stays on a wide bar; beside + Sectie ▾, + Tab and + Aanwijzing ▾ in a narrow pane it sits in Gereedschap (M78).
+  const followOk = toolbar.labels.includes('Volgen') ? toolbar.follow==='' : toolbar.follow==='menu';
+  check(toolbar.fit && followOk && toolbar.labels.includes('+ Tab') && toolbar.labels.includes('+ Aanwijzing ▾') &&
+    toolbar.labels.some(s=>s.includes('Partijen')&&s.includes('Bas')), 'desktop shows + Tab, + Aanwijzing, Partijen with Bas in one row and Volgen on the bar or in Gereedschap',toolbar);
   await shot('bass-toolbar');
+  if(toolbar.follow==='menu') {
+    const before=await p.ev("return localStorage.getItem('akkoord.ed.follow')!=='0'");
+    check(await toggleChordMove(p,before) && await toggleChordMove(p,!before),'Gereedschap holds Volgen on a '+toolbar.pane+' px editor and toggles it both ways');
+  }
   if(!toolbar.labels.includes('+ Tab')) return;
   await p.click('#edParts');
   check(await p.until(`return [...document.querySelectorAll('.ctx')].some(m=>m.innerText.includes('Bas')&&/jouw partij/i.test(m.innerText))`),

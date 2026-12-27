@@ -1,7 +1,7 @@
 import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // The editor offers one labelled tools menu. Only the active tool
 // needs space for its options, above the text or below it on a phone.
-import { esc, menu } from './core.ts';
+import { esc, menu, type CtxItem } from './core.ts';
 import { t as tr } from './i18n.ts';
 import { icon } from './icons.ts';
 import { TOOL_NAME, type EraseWhat, type ToolId } from '../song/tools.ts';
@@ -17,6 +17,8 @@ export interface ToolHost {
   mode(on: boolean): void;
   /** Esc with a tool's own review open: leave it (nothing is saved). */
   leave(): void;
+  /** More items under the tools (Volgen, while the editor bar has no room for it). */
+  extras?(): CtxItem[];
 }
 
 /** The options line's choices: what Wissen takes, how far Transponeren goes. */
@@ -59,7 +61,7 @@ export function initTools(host: ToolHost): ToolsCtl {
   pal.textContent=uiText('chart.tools')+' ▾';
   pal.setAttribute('aria-haspopup','menu');
   pal.dataset.tip=uiText('uiLiedjes.gereedschapEenPlekOpHet');
-  pal.onclick=()=>menu(pal,ORDER.map(t=>({
+  pal.onclick=()=>menu(pal,[...ORDER.map((t):CtxItem=>({
     label:TOOL_NAME[t],icon:ICON[t],hint:TIP[t],kbd:KEY[t],on:t===tool,
     run:()=>{
       if (t==='align' && !document.getElementById('fillPane')) {
@@ -67,7 +69,7 @@ export function initTools(host: ToolHost): ToolsCtl {
         host.align();
       } else pick(t);
     },
-  })),uiText('chart.tools'));
+  })),...host.extras?.()??[]],uiText('chart.tools'));
   const opt=document.createElement('div');
   opt.id='toolOpt';opt.className='toolopt';opt.hidden=true;
   const dock=document.createElement('div');

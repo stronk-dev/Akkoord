@@ -123,12 +123,44 @@ try {
 
   // The editor at a desk: the ">" line is an Aanwijzing.
   await p.size(1440, 900);
+  // My part on the bar (Partijen · Bas) fills the narrow pane, as for a bass player (M78).
+  const me = (await call(p, 'GET', '/api/me')).j;
+  const lineup = (await call(p, 'GET', '/api/songroles/' + id)).j;
+  await call(p, 'PUT', '/api/songroles/' + id, { key: '', base: lineup.base, part: { label: 'Bas', instrument: 'bas', cue: '', players: [{ id: me.id }], state: 'assigned' } });
   await p.ev(`localStorage.setItem('akkoord.songs.view', JSON.stringify({sheet:'paper',edit:true,prev:true,list:true,strip:true}))`);
   await p.go('/liedjes/' + id);
   const note = await p.until("const b=document.getElementById('edNote');return b&&b.offsetWidth&&b.textContent.trim()", 8000);
-  // Its caret marks the menu (affordance); it takes the place of the plus, the desktop bar has no room for both (integ-97).
-  check(note === 'Aanwijzing ▾', 'the editor adds an Aanwijzing above the line', note);
+  // Like + Sectie and + Tab it carries the plus, and its caret marks the menu (affordance, M78).
+  check(note === '+ Aanwijzing ▾', 'the editor adds an Aanwijzing above the line', note);
+  const barAt = () => p.ev(`const b=document.getElementById('edTools'),v=[...b.children].filter(n=>n.offsetWidth);
+    return {pane:b.clientWidth,ids:v.map(n=>n.id).join(' '),adds:['edAdd','edTab','edNote'].map(id=>document.getElementById(id).innerText.trim()).join('|'),follow:b.dataset.follow||'',
+      cut:v.filter(n=>n.scrollWidth>n.clientWidth+1).map(n=>n.id+':'+(n.scrollWidth-n.clientWidth)).join(' '),
+      fit:b.scrollWidth<=b.clientWidth+1&&v.every(n=>n.getBoundingClientRect().bottom<=b.getBoundingClientRect().bottom+1&&n.scrollWidth<=n.clientWidth+1)}`);
+  const adds = /^\+ [^|]+ ▾\|\+ [^|]+\|\+ [^|]+ ▾$/;
+  // A narrow pane beside the list and the preview: the three add controls in one row, Volgen in Gereedschap (M78).
+  await p.until("return document.getElementById('edParts').textContent.includes('Bas')", 8000);
+  await sleep(300);
+  const narrow = await barAt();
+  check(narrow.fit && adds.test(narrow.adds) && !narrow.ids.includes('edFollow') && narrow.follow === 'menu', 'a narrow editor keeps + Sectie ▾, + Tab and + Aanwijzing ▾ in one row and moves Volgen to Gereedschap', narrow);
   for (const dark of [false, true]) { await theme(p, dark); await shot(p, `editor-1440-${dark ? 'dark' : 'light'}`) }
+  await theme(p, false);
+  await p.click('#toolPal');
+  const inMenu = await p.until(`const b=[...document.querySelectorAll('.ctx [role=menuitem]')].find(e=>e.offsetWidth&&e.querySelector('.mi-l')?.firstChild?.textContent==='Akkoorden meeschuiven met tekst');
+    if(b)b.scrollIntoView({block:'nearest'});return b&&b.querySelector('.mi-b')?.textContent`, 3000);
+  check(inMenu === 'Aan' || inMenu === 'Uit', 'Gereedschap shows Volgen with its state on a narrow editor', inMenu);
+  for (const dark of [false, true]) { await theme(p, dark); await shot(p, `editor-1440-tools-${dark ? 'dark' : 'light'}`) }
+  await theme(p, false);
+  await esc(p);
+  await sleep(200);
+  // A wide pane (no preview beside it): Volgen stays on the bar, in the same row.
+  await p.ev(`localStorage.setItem('akkoord.songs.view', JSON.stringify({sheet:'paper',edit:true,prev:false,list:true,strip:true}))`);
+  await p.go('/liedjes/' + id);
+  await p.until("const b=document.getElementById('edNote');return b&&b.offsetWidth", 8000);
+  await sleep(300);
+  const wide = await barAt();
+  check(wide.fit && adds.test(wide.adds) && wide.ids.includes('edFollow') && wide.follow === '', 'a wide editor keeps Volgen on the bar beside the three add controls', wide);
+  for (const dark of [false, true]) { await theme(p, dark); await shot(p, `editor-1440-wide-${dark ? 'dark' : 'light'}`) }
+  await theme(p, false);
   await p.ev(`localStorage.removeItem('akkoord.songs.view')`);
   finish();
 } catch (e) { finish(e) }

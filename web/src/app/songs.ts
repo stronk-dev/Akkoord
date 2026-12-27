@@ -78,7 +78,7 @@ import { library, gridHtml, Detail, FretEditor, cpGrip } from './picker.ts';
 import { openOwnPart, refreshOwnPart, type OwnPartCtx } from './ownpart.ts';
 import { myRows, laneName, ownLanes, type PartRow } from './ownpartpure.ts';
 import { laneView, type LaneView } from '../song/ownpitch.ts';
-import { initEditor, refreshFolds, refreshPartLabel, highlight, setDiff, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, applyNotes, insertBlock, editorHistory, editorNative, setToolMode, selectedRows, editTabAt, insertTab, caretAt } from './editor.ts';
+import { initEditor, refreshFolds, refreshPartLabel, highlight, setDiff, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, applyNotes, insertBlock, editorHistory, editorNative, setToolMode, selectedRows, editTabAt, insertTab, caretAt, toolMenuExtras } from './editor.ts';
 import { openAlign, chordItems, type AlignHost } from './uitlijnen.ts';
 import { openFill, closeFill, fillButton, fillBadge, tapSource, type FillCtl, type ToolRun } from './aanvullen.ts';
 import { initTools, type ToolOptions, type ToolsCtl } from './gereedschap.ts';
@@ -5806,6 +5806,7 @@ function bind() {
     selection: selectedRows,
     mode: on => { setToolMode(on); $('vSongs').classList.toggle('tooling', on) },
     leave: () => { if (trying?.fill?.isTool()) tryEnd(); else trying?.fill?.cancelRepair() },
+    extras: toolMenuExtras,
   });
   // A tap on the sheet names the spot while a tool is active (the sheet shows the text as it would be saved).
   const sheetRow = (t: HTMLElement): number | undefined => {
