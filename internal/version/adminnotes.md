@@ -23,6 +23,8 @@ shown as plain text: no Markdown.
 
 ## Onuitgebracht
 
+## v2026.12.27 (2026-12-27)
+
 nl: Nieuwe bescherming van de openbare formulieren (volgen per e-mail, melden,
 Vraag het de band, aanvragen) en van inloggen. Tijdelijke e-mailadressen
 worden geweigerd, één internetadres kan een formulier niet eindeloos
