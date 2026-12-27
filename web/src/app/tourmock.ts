@@ -171,6 +171,9 @@ function overlay(path: string, q: URLSearchParams, j: any): any {
     if (!want(n, key)) return j;
     if (!empty) {
       if (served.has(key)) becameReal(key);
+      // The band has dates of its own (design §6.5: a real date wins): no example dates for the rest of the
+      // chapter, also where a narrower window (the pot's year near its end) holds none of them.
+      if (n === 'events' && !served.has(key)) needs.delete('events');
       // The band's own dates, set or takes: no example songs beside them either (quietly, F22).
       if (autoSongs && SONG_REFS.has(n) && needs.has('songs')) {
         needs.delete('songs');
