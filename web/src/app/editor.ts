@@ -955,7 +955,7 @@ export function toolMenuExtras(): CtxItem[] {
 export function fitEditorBar() {
   const bar = document.getElementById('edTools'), btn = document.getElementById('edFollow');
   if (!bar || !btn || !bar.offsetWidth || document.getElementById('textPane')?.classList.contains('filling')) return;
-  delete bar.dataset.follow;
+  if (bar.dataset.follow) delete bar.dataset.follow;
   if (!btn.offsetWidth) return;
   const tight = bar.scrollWidth > bar.clientWidth + 1 ||
     [...bar.children].some(n => (n as HTMLElement).offsetWidth && n.scrollWidth > n.clientWidth + 1);
@@ -994,6 +994,8 @@ export function initEditor(h: EditorHooks) {
   const fitWatch = new ResizeObserver(fitSoon);
   for (const id of ['edTools', 'edAdd', 'edTab', 'edNote', 'edField', 'edParts', 'edFollow', 'edHelp']) fitWatch.observe($(id));
   document.fonts?.ready.then(fitSoon);
+  // Controls added later (Gereedschap, Aanvullen) and labels that change inside a shrunk button resize nothing: watch the content too.
+  new MutationObserver(fitSoon).observe($('edTools'), { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'hidden', 'style'] });
   $('edAdd').onclick=()=>{
     const sections=SECTIONS.map(s=>({label:s,run:()=>insertSection(s)}));
     const collection=h.fromCollectie?[{label:uiText('uiLiedjes.uitCollectie'),icon:'list',run:h.fromCollectie}]:[];
