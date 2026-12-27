@@ -322,8 +322,14 @@ func (g *Guard) Lift(key string, now time.Time) bool {
 }
 
 // Send admits one send of a form family from ip: at most SendsPerHour an
-// hour and SendsPerDay a day. A refused send is not recorded.
+// hour and SendsPerDay a day. A refused send is not recorded. An address
+// many visitors share (Shared) is not limited here: behind a proxy that is
+// not set as trusted it is every visitor at once, and the forms' own caps
+// and the server-wide mail caps still hold.
 func (g *Guard) Send(ip netip.Addr, family string, now time.Time) bool {
+	if Shared(ip) {
+		return true
+	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.init()

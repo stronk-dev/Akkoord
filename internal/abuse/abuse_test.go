@@ -266,6 +266,11 @@ func TestGuardNeverBansSharedAddresses(t *testing.T) {
 			t.Errorf("%s was banned", a)
 		}
 	}
+	for range SendsPerDay + 1 {
+		if !g.Send(netip.MustParseAddr("127.0.0.1"), "follow", now) {
+			t.Fatal("a shared address was limited")
+		}
+	}
 	if !Shared(netip.MustParseAddr("::ffff:10.0.0.1")) || Shared(netip.MustParseAddr("203.0.113.7")) {
 		t.Fatal("Shared")
 	}

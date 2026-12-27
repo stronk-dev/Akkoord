@@ -453,7 +453,7 @@ Three switches there are off by default, each a fixed outgoing request when on:
 - **Tor-uitgangen weren bij schrijven**: once a day the Tor bulk exit list from `check.torproject.org`. Tor users can read but not send a public form or start a new account; existing accounts sign in. A list older than 7 days refuses nobody.
 - **Mailserver van een getypt adres controleren**: at each typed address, one MX lookup of that domain through the server's resolver, at most 2 seconds; a failed lookup refuses nobody.
 
-Behind a reverse proxy, set `AKKOORD_TRUSTED_PROXY` to its address so that the limits see each visitor's own address (X-Real-IP); without it every visitor shares the proxy's address and its limits (such a shared private or loopback address is never banned, but the sends per address are then shared by everyone). Bans, counts and lists live in memory only and are never logged.
+Behind a reverse proxy, set `AKKOORD_TRUSTED_PROXY` to its address so that the limits see each visitor's own address (X-Real-IP); without it every visitor shares the proxy's address and its limits (such a shared private or loopback address is never banned or limited per address, so only the forms' own caps and the hourly mail caps hold). Bans, counts and lists live in memory only and are never logged.
 
 ## Security
 
