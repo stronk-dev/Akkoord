@@ -145,10 +145,11 @@ type server struct {
 	askGuard    noticeGuard  // Vraag het de band on the public page (publicquestion.go)
 	photoGuard  noticeGuard  // Sta jij hierop? and the consent link (publicphotos.go)
 	// Avond aanvragen (mediation.go): the same guard for the organiser form
-	eveGuard    requestGuard
-	followGuard requestGuard // the follow form's gate (followgate.go)
-	abuse       shield       // Afweer: disposable addresses, sends per client, bans, Tor (abuse.go)
-	organiserMu sync.RWMutex // handover vs. status checks and subsequent actions
+	eveGuard     requestGuard
+	followGuard  requestGuard   // the follow form's gate (followgate.go)
+	followDrafts followDraftBox // a refused follow form's typed address, for one render
+	abuse        shield         // Afweer: disposable addresses, sends per client, bans, Tor (abuse.go)
+	organiserMu  sync.RWMutex   // handover vs. status checks and subsequent actions
 	// public band pages (publicpage.go): -public-pages=false switches them off
 	publicOff    bool
 	previewCards releaseCardCache

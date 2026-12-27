@@ -338,7 +338,7 @@ async function send(root: HTMLElement, code:string, retry = true) {
     const field: Record<string, string> = { day: uiText('uiAgenda.kiesEenDatumVanafMorgen'), start: uiText('uiAgenda.vulEenBeginEnEindtijd'), town: uiText('uiAgenda.vulDePlaatsInEn'),
       email: uiText('uiAgenda.controleerJeEMailadresOf'), phone: uiText('uiAgenda.vulJeNaamEnEen'), adult: uiText('uiAgenda.eenAanvraagKanAlleenAls'), bands: uiText('uiAgenda.kijkDeGetallenNogEven'), kind: uiText('uiAgenda.kiesWatVoorAvondHet') };
     msg.textContent = r.status === 404 ? uiText('uiAgenda.dezeCodeWerktNietMeer') : r.status === 429 ? (serverProblem(r.j, 'booking') ?? uiText('uiAgenda.teVeelAanvragenVanafDit'))
-      : field[r.j?.field] ?? (!r.status || r.status >= 500 ? uiText('common.offline') : uiText('uiAgenda.versturenLukteNietKijkDe'));
+      : serverProblem(r.j, 'booking') ?? field[r.j?.field] ?? (!r.status || r.status >= 500 ? uiText('common.offline') : uiText('uiAgenda.versturenLukteNietKijkDe'));
     mascot('shake');
   } finally { if (btn.isConnected) btn.disabled = false }
 }
@@ -491,7 +491,7 @@ async function drawStatus(root: HTMLElement, code: string, again?: Status, reque
   const post = async (path: string, b: object) => {
     const x = await api<Status>('POST', path, { ...key, ...b }, true);
     if (x.ok) { mascot('nod'); await drawStatus(root, code, x.j); return }
-    $('avMsg').textContent = x.status === 409 ? uiText('uiAgenda.erIsIntussenIetsVeranderd') : x.status === 429 ? uiText('common.tooMany') : uiText('uiAgenda.datLukteNietProbeerHet');
+    $('avMsg').textContent = serverProblem(x.j) ?? (x.status === 409 ? uiText('uiAgenda.erIsIntussenIetsVeranderd') : x.status === 429 ? uiText('common.tooMany') : uiText('uiAgenda.datLukteNietProbeerHet'));
     mascot('shake');
     if (x.status === 409) setTimeout(() => drawStatus(root, code,undefined,s.request), 1200);
   };

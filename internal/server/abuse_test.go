@@ -1,10 +1,13 @@
 package server
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"net"
 	"net/http"
+	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
@@ -499,4 +502,136 @@ func TestAbusePrivacyAndLicence(t *testing.T) {
 		t.Fatal("/licenties does not credit the disposable list")
 	}
 	var _ = store.MailPublicMin
+}
+
+// A refused follow keeps what was typed: the address comes back in the
+// form on the page the browser is sent to, never in its address (a
+// one-time draft on the server behind an opaque cookie).
+func TestFollowRefusalKeepsTheAddress(t *testing.T) {
+	e := abuseEnv(t)
+	jar, _ := cookiejar.New(nil)
+	c := &http.Client{Jar: jar}
+	post := func(address string) (string, string) {
+		req, _ := http.NewRequest("POST", e.ts.URL+"/p/"+e.slug+"/volgen", strings.NewReader(url.Values{"address": {address}}.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Sec-Fetch-Site", "same-origin")
+		req.Header.Set("Accept-Language", "nl")
+		req.Header.Set("X-Real-IP", "198.51.100.40")
+		res, err := c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		b, _ := io.ReadAll(res.Body)
+		return res.Request.URL.String(), string(b)
+	}
+	at, page := post("fan@mailinator.com")
+	if strings.Contains(at, "mailinator") || !strings.Contains(at, "volgen=tijdelijk") {
+		t.Fatalf("landed on %q", at)
+	}
+	if !strings.Contains(page, `id="volgAddr" name="address" type="email" value="fan@mailinator.com"`) {
+		t.Fatal("the refused address is not back in the form")
+	}
+	// Once: a reload shows the empty form.
+	res, err := c.Get(at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if strings.Contains(string(b), "fan@mailinator.com") {
+		t.Fatal("the draft outlived its one render")
+	}
+	// Not valid either: kept as typed.
+	if _, page = post("geen adres"); !strings.Contains(page, `value="geen adres"`) {
+		t.Fatal("an invalid address is not kept")
+	}
+	// Another visitor never sees it.
+	_, other, _ := pubGet(t, at, map[string]string{"Accept-Language": "nl"})
+	if strings.Contains(other, "mailinator") {
+		t.Fatal("the draft leaked")
+	}
+}
+
+// An organiser's address (the evening request's news consent and the later
+// subscribe) is refused openly when disposable.
+func TestAbuseOrganiserAddresses(t *testing.T) {
+	e := abuseEnv(t)
+	ctx := context.Background()
+	var st struct{ Rev int64 }
+	want(t, e.anna.do("GET", "/api/admin/mail", nil, &st), 200)
+	want(t, e.anna.do("PUT", "/api/admin/mail", map[string]any{"rev": st.Rev, "organisers": true}, nil), 200)
+	c := newClient(t, e.ts.URL)
+	code, id := testEvening(t, e.st, "")
+	var res map[string]any
+	if n := c.do("POST", "/api/avond/mail", map[string]any{"code": code, "request": id, "email": "club@mailinator.com", "consent": true}, &res); n != 400 || res["refused"] != "disposable" {
+		t.Fatalf("subscribe with a disposable address = %d %v", n, res)
+	}
+	want(t, c.do("POST", "/api/avond/mail", map[string]any{"code": code, "request": id, "email": "club@example.org", "consent": true}, nil), 200)
+
+	standingMediator(t, e.st)
+	e.st.SetNumber(ctx, store.CLI, "pow_bits", 8)
+	var f struct {
+		Bits      int
+		Challenge string
+	}
+	want(t, c.do("GET", "/api/avond/form", nil, &f), 200)
+	time.Sleep(powMinAge + 200*time.Millisecond) // the form's minimum age
+	res = nil
+	n := c.do("POST", "/api/avond", map[string]any{"challenge": f.Challenge, "nonce": solve(f.Challenge, f.Bits), "kind": "feest",
+		"day": time.Now().AddDate(0, 0, 40).Format(time.DateOnly), "start": "20:00", "end": "01:00", "town": "Houten", "region": "utrecht",
+		"bands": 1, "name": "Olga Organisator", "phone": "06 1234 5678", "adult": true, "consent": true, "email": "olga@yopmail.com"}, &res)
+	if n != 400 || res["refused"] != "disposable" || res["field"] != "email" {
+		t.Fatalf("an evening request with a disposable address = %d %v", n, res)
+	}
+}
+
+// New accounts through an invite (a band invite, a musician invite) are
+// refused to a banned address and a Tor exit; a pairing code for an
+// existing account and a signed-in session are not.
+func TestAbuseJoinNewAccounts(t *testing.T) {
+	e := abuseEnv(t)
+	ctx := context.Background()
+	const banned = "203.0.113.70"
+	e.srv.abuse.guard.Trap(netip.MustParseAddr(banned), "/.env", time.Now())
+	e.srv.abuse.guard.Trap(netip.MustParseAddr(banned), "/pma", time.Now())
+	join := func(body map[string]any, ip string) (int, string) {
+		b, _ := json.Marshal(body)
+		req, _ := http.NewRequest("POST", e.ts.URL+"/api/join", bytes.NewReader(b))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Akkoord", "1")
+		req.Header.Set("X-Real-IP", ip)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		out, _ := io.ReadAll(res.Body)
+		return res.StatusCode, string(out)
+	}
+	link, err := e.st.CreateInvite(ctx, e.ws, 0, time.Hour, store.TierLid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok := link.Token
+	if n, body := join(map[string]any{"token": tok, "name": "Bram", "age16": true}, banned); n != 429 || !strings.Contains(body, `"refused":"busy"`) {
+		t.Fatalf("a band invite from a banned address = %d %s", n, body)
+	}
+	mcode, _, err := e.st.CreateAccountInvite(ctx, account(e.anna), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, body := join(map[string]any{"token": mcode, "name": "Robin", "age16": true}, banned); n != 429 || !strings.Contains(body, `"refused":"busy"`) {
+		t.Fatalf("a musician invite from a banned address = %d %s", n, body)
+	}
+	// From an ordinary address the band invite works as before.
+	if n, body := join(map[string]any{"token": tok, "name": "Bram", "age16": true}, "198.51.100.70"); n/100 != 2 {
+		t.Fatalf("a band invite from an ordinary address = %d %s", n, body)
+	}
+	// A pairing code for Anna's own account still signs a device in.
+	var dev struct{ Token string }
+	want(t, e.anna.do("POST", "/api/devices", nil, &dev), 200)
+	if n, body := join(map[string]any{"token": dev.Token}, banned); n != 200 {
+		t.Fatalf("a device link for an existing account = %d %s", n, body)
+	}
 }

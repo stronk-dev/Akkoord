@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"io"
 	"log/slog"
@@ -73,6 +74,14 @@ func (s *server) join(w http.ResponseWriter, r *http.Request) {
 	}
 	if !readJSON(w, r, &req) {
 		return
+	}
+	// Afweer (abuse.go): a banned address or a Tor exit starts no new account
+	// through an invite; a device code for an existing account still works.
+	if s.signedInAccount(r) == 0 && s.joinMakesAccount(r.Context(), req.Token) {
+		if why := s.writeRefusal(r); why != "" {
+			refuseJSON(w, why)
+			return
+		}
 	}
 	name := cleanName(req.Name, 40)
 	if isMusicianCode(req.Token) {
@@ -158,6 +167,17 @@ func age16Err(w http.ResponseWriter) {
 // and the CLI's setup links are never held back; a band invite is, while
 // the admin paused joining, or while the band may not grow (paused band,
 // allowlist, plan, member limit).
+// joinMakesAccount: whether redeeming token without a session makes a new
+// account (a band, seat or musician invite), not signing a device into an
+// existing one (a pairing code). Unknown codes fail later as before.
+func (s *server) joinMakesAccount(ctx context.Context, token string) bool {
+	if isMusicianCode(token) {
+		return true
+	}
+	in, err := s.st.Invite(ctx, token)
+	return err == nil && !in.Device
+}
+
 func (s *server) joinOpen(w http.ResponseWriter, r *http.Request, token string) bool {
 	in, err := s.st.Invite(r.Context(), token)
 	// A personal invite (DESIGN §6.1) admits at once, so it is held back

@@ -2,12 +2,14 @@ package server
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"net/http"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/invite"
@@ -90,6 +92,7 @@ type followBlock struct {
 	Action, Lang  string
 	Sent, Invalid bool
 	Error         string       // the refusal to show above the form (invalid, disposable, Tor, busy)
+	Address       string       // what this visitor typed before a refusal (followDrafts), shown once
 	NoForm        bool         // mail follow is off: only the other ways (the band page's one Volgen door)
 	More          []followLink // the other ways to follow, under the form
 	L             map[string]string
@@ -103,12 +106,12 @@ func (s *server) mailFollowBlock(r *http.Request, p store.BandPage, band, action
 	if !s.bandFollows(r.Context(), p) {
 		return nil
 	}
-	return followForm(r, band, action, lang)
+	return s.followForm(r, band, action, lang)
 }
 
-func followForm(r *http.Request, name, action, lang string) *followBlock {
+func (s *server) followForm(r *http.Request, name, action, lang string) *followBlock {
 	l, band := languageOf(lang), name
-	b := &followBlock{Action: action, Lang: noticeCodes[l], L: map[string]string{
+	b := &followBlock{Action: action, Lang: noticeCodes[l], Address: s.followDrafts.take(r), L: map[string]string{
 		"title": l.line("follow.title", band), "lead": l.line("follow.lead"), "address": l.line("follow.address"),
 		"button": l.line("follow.button"), "sent": l.line("follow.sent"), "invalid": l.line("follow.invalid"), "jump": l.line("follow.jump")}}
 	switch r.URL.Query().Get("volgen") {
@@ -140,7 +143,7 @@ const followTemplate = `{{define "follow"}}<section class="volg" id="volgen" ari
 {{if .Sent}}<p class="volgmsg ok" id="volgSent" role="status">{{.L.sent}}</p>{{else}}
 {{if .Error}}<p class="volgmsg err" id="volgErr" role="alert">{{.Error}}</p>{{end}}
 <form id="volgForm" method="post" action="{{.Action}}"><input type="hidden" name="lang" value="{{.Lang}}"><label for="volgAddr">{{.L.address}}</label>
-<div class="volgrow"><input id="volgAddr" name="address" type="email" required maxlength="254" autocomplete="email" inputmode="email"><button class="volgbtn" type="submit">{{.L.button}}</button></div>
+<div class="volgrow"><input id="volgAddr" name="address" type="email"{{if .Address}} value="{{.Address}}"{{end}} required maxlength="254" autocomplete="email" inputmode="email"><button class="volgbtn" type="submit">{{.L.button}}</button></div>
 <div class="volghp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div></form>{{end}}{{end}}
 {{if .More}}<p class="volgmore">{{range .More}}<a id="{{.ID}}" href="{{.Href}}">{{.Label}}</a>{{end}}</p>{{end}}</section>{{end}}`
 
@@ -220,19 +223,25 @@ func (s *server) takeFollow(w http.ResponseWriter, r *http.Request, o followOwne
 		http.Redirect(w, r, done, http.StatusSeeOther)
 		return
 	}
+	// A refusal goes back to the page with what was typed kept for its next
+	// render (followDrafts): never in the address bar.
+	refuse := func(why string) {
+		s.followDrafts.keep(w, r, r.PostForm.Get("address"), s.now())
+		http.Redirect(w, r, back+"?volgen="+why+"#volgen", http.StatusSeeOther)
+	}
 	address, err := mail.Address(r.PostForm.Get("address"))
 	if err != nil {
-		http.Redirect(w, r, back+"?volgen=ongeldig#volgen", http.StatusSeeOther)
+		refuse("ongeldig")
 		return
 	}
 	// Afweer (abuse.go): a ban or a Tor exit is told so; a disposable
 	// address is refused openly, before the gate's work.
 	if why := s.writeRefusal(r); why != "" {
-		http.Redirect(w, r, back+"?volgen="+map[string]string{refuseBusy: "bezet", refuseTor: "tor"}[why]+"#volgen", http.StatusSeeOther)
+		refuse(map[string]string{refuseBusy: "bezet", refuseTor: "tor"}[why])
 		return
 	}
 	if s.disposable(ctx, address) {
-		http.Redirect(w, r, back+"?volgen=tijdelijk#volgen", http.StatusSeeOther)
+		refuse("tijdelijk")
 		return
 	}
 	kind := s.followProof(w, r, o, address, back) // the gate (followgate.go)
@@ -259,6 +268,67 @@ func (s *server) takeFollow(w http.ResponseWriter, r *http.Request, o followOwne
 		s.mail.followConfirmMail(o, address, tok, l, kind)
 	}
 	http.Redirect(w, r, done, http.StatusSeeOther)
+}
+
+// followDraftBox keeps the address a visitor typed into a follow form that
+// was refused, for the one render of the page the browser is sent back to:
+// in memory, behind an opaque single-use cookie, at most ten minutes, so the
+// address never travels in a URL and nobody else can see it.
+type followDraftBox struct {
+	mu sync.Mutex
+	m  map[string]followDraft
+}
+
+type followDraft struct {
+	address string
+	until   time.Time
+}
+
+const (
+	followDraftCookie = "ak_volgen"
+	followDraftTTL    = 10 * time.Minute
+	followDraftMax    = 5000
+)
+
+func (d *followDraftBox) keep(w http.ResponseWriter, r *http.Request, address string, now time.Time) {
+	address = strings.TrimSpace(address)
+	if address == "" || len(address) > 254 {
+		return
+	}
+	id := rand.Text()
+	d.mu.Lock()
+	if d.m == nil {
+		d.m = map[string]followDraft{}
+	}
+	for k, v := range d.m {
+		if !now.Before(v.until) {
+			delete(d.m, k)
+		}
+	}
+	if len(d.m) >= followDraftMax {
+		d.mu.Unlock()
+		return
+	}
+	d.m[id] = followDraft{address, now.Add(followDraftTTL)}
+	d.mu.Unlock()
+	http.SetCookie(w, &http.Cookie{Name: followDraftCookie, Value: id, Path: "/", MaxAge: int(followDraftTTL / time.Second),
+		HttpOnly: true, Secure: secure(r), SameSite: http.SameSiteLaxMode})
+}
+
+// take returns the draft once; a reload shows the empty form.
+func (d *followDraftBox) take(r *http.Request) string {
+	c, err := r.Cookie(followDraftCookie)
+	if err != nil || c.Value == "" {
+		return ""
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	v, ok := d.m[c.Value]
+	delete(d.m, c.Value)
+	if !ok || !time.Now().Before(v.until) {
+		return ""
+	}
+	return v.address
 }
 
 // formLanguage: the language of the page the form was on, for the mails.

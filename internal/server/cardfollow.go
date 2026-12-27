@@ -47,7 +47,7 @@ func (s *server) cardFollowBlock(r *http.Request, acct int64, lang string) *foll
 	if err != nil {
 		return nil
 	}
-	return followForm(r, c.Name, "/muzikant/"+s.st.CardPage(ctx, acct).Slug+"/volgen", lang)
+	return s.followForm(r, c.Name, "/muzikant/"+s.st.CardPage(ctx, acct).Slug+"/volgen", lang)
 }
 
 // postCardFollow: the form's post; the same answer for every address.

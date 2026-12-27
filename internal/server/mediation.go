@@ -290,6 +290,10 @@ func (s *server) postEvening(w http.ResponseWriter, r *http.Request) {
 			bad("email", "email")
 			return
 		}
+		if s.disposable(r.Context(), address) { // Afweer (abuse.go): said openly
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "disposable address", "field": "email", "refused": "disposable"})
+			return
+		}
 	}
 	s.organiserMu.RLock()
 	defer s.organiserMu.RUnlock()

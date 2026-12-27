@@ -170,11 +170,11 @@ export async function musicianJoin(tok: string, info: Info, banner: Banner, leav
     const r = await api('POST', '/api/join', { token: tok, name, instruments: inst ? [inst] : [], region, age16: true });
     sending = false;
     if (r.ok) { welcome(r.j, typeof r.j?.land === 'string' && r.j.land.startsWith('/scene/') ? r.j.land : undefined); return }
-    const msg = r.status === 423 ? uiText('uiBand.aanmeldenStaatOpDezeServer') + (r.j?.message ? ` ${uiText('uiBand.berichtVanDeBeheerder')}${esc(r.j.message)}”` : '')
+    const msg = serverProblem(r.j) ?? (r.status === 423 ? uiText('uiBand.aanmeldenStaatOpDezeServer') + (r.j?.message ? ` ${uiText('uiBand.berichtVanDeBeheerder')}${esc(r.j.message)}”` : '')
       : r.status === 409 ? uiText('uiBand.ditApparaatIsAlIngelogd')
       : r.status === 429 ? uiText('uiBand.teVeelPogingenProbeerHet')
       : r.status === 404 ? uiText('uiBand.dezeUitnodigingIsAlGebruikt')
-      : !r.status || r.status >= 500 ? uiText('account.restoreOffline') : uiText('uiBand.datLukteNietControleerJe');
+      : !r.status || r.status >= 500 ? uiText('account.restoreOffline') : uiText('uiBand.datLukteNietControleerJe'));
     toast(msg, 8000, 'shake');
   }
 }

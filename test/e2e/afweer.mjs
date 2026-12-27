@@ -66,6 +66,7 @@ try {
   check(await V.until(`return /volgen=tijdelijk/.test(location.search)&&document.readyState==='complete'&&document.getElementById('volgErr')?.textContent===${JSON.stringify(LINE)}`, 10000),
     'a disposable address is refused openly, in Dutch, before any puzzle', await V.ev(`return location.href+' '+(document.getElementById('volgErr')?.textContent||'')`));
   check(await V.ev(`return document.getElementById('volgErr').getAttribute('role')==='alert'`), 'the refusal is announced');
+  check(await V.ev(`return document.getElementById('volgAddr').value==='fan@mailinator.com'&&!location.href.includes('mailinator')`), 'the typed address is kept in the form, never in the address bar');
   await shots(V, 'volgen', '#volgen');
 
   // ----- Vraag het de band with a disposable contact: refused, the text kept -----

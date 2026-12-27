@@ -81,6 +81,10 @@ func (s *server) organiserSubscribe(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "consent required")
 		return
 	}
+	if s.disposable(r.Context(), address) { // Afweer (abuse.go): said openly
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "disposable address", "refused": "disposable"})
+		return
+	}
 	s.organiserMu.RLock()
 	defer s.organiserMu.RUnlock()
 	id, list := s.organiserRequest(w, r, req.organiserKey, false)
